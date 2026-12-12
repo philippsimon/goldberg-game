@@ -5,7 +5,7 @@
  * gives big boxes. Pure so it can be unit-tested.
  */
 
-import { AIR, isSlope, isSolid, materialOf } from '../map/blocks.ts';
+import { AIR, BLOCK_IDS, isSlope, isSolid, materialOf } from '../map/blocks.ts';
 import { chunkAt, CHUNK_SIZE, getBlock, type VoxelWorld } from '../map/model.ts';
 import { PLATE_HEIGHT } from '../map/scale.ts';
 import {
@@ -95,7 +95,10 @@ export function updateColumnTops(
       tops.topId[i] = top > 0 ? materialOf(getBlock(world, x, top - 1, z)) : AIR;
       // Under a roof of slope bricks (REQ-041) the side is the wall below.
       let sy = Math.max(0, top - 1 - SIDE_DEPTH);
-      while (sy > 0 && isSlope(getBlock(world, x, sy, z))) sy--;
+      // Roof bricks of the top's material count as roof too (REQ-042).
+      const roofTop = tops.topId[i] === BLOCK_IDS.tile || tops.topId[i] === BLOCK_IDS.roof;
+      const roofOf = (id: number) => isSlope(id) || (roofTop && materialOf(id) === tops.topId[i]);
+      while (sy > 0 && roofOf(getBlock(world, x, sy, z))) sy--;
       const side = materialOf(getBlock(world, x, sy, z));
       tops.sideId[i] = isSolid(side) ? side : tops.topId[i]!;
     }
@@ -144,6 +147,7 @@ export function coarseCell(
 ): Cell | null {
   if (gx < 0 || gz < 0 || gx >= tops.sizeX || gz >= tops.sizeZ) return null;
   let max = -1;
+  let maxAt = 0;
   let min = Infinity;
   let sideId = AIR;
   const x1 = Math.min(tops.sizeX, gx + factor);
@@ -154,6 +158,7 @@ export function coarseCell(
       const t = tops.top[i]!;
       if (t > max) {
         max = t;
+        maxAt = i;
         sideId = tops.sideId[i]!;
       }
       min = Math.min(min, t);
@@ -169,6 +174,9 @@ export function coarseCell(
       if (tops.top[i]! < max - 3) continue;
       const id = tops.topId[i]!;
       counts.set(id, (counts.get(id) ?? 0) + 1);
+      // Sides: a wall under the roof beats the roof itself, which a column
+      // over a hollow inside reports (REQ-041).
+      if (sideId === tops.topId[maxAt] && tops.sideId[i] !== id) sideId = tops.sideId[i]!;
     }
   }
   let topId = AIR;

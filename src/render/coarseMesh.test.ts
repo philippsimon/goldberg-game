@@ -94,3 +94,19 @@ test('a roof overhang over air does not raise the column (REQ-041)', () => {
   assert.equal(tops.top[16 * 32 + 20], 3);
   assert.equal(tops.topId[16 * 32 + 20], BLOCK_IDS.grass);
 });
+
+test('coarse sides of a hollow house show its walls, not its roof (REQ-041)', () => {
+  const world = createWorld(32, 32, 20, 3);
+  for (let x = 0; x < 4; x++) {
+    for (let z = 0; z < 4; z++) {
+      const edge = x === 0 || z === 0 || x === 3 || z === 3;
+      for (let y = 3; y < 9; y++) if (edge) setBlock(world, x, y, z, BLOCK_IDS.plaster);
+      for (let y = 9; y < 12; y++) setBlock(world, x, y, z, BLOCK_IDS.tile);
+    }
+  }
+  setBlock(world, 1, 12, 1, BLOCK_IDS.tile); // the inner column is highest
+  const tops = createColumnTops(world);
+  // A cell holding the house's corner and its inner column (1, 1).
+  assert.equal(tops.sideId[17 * 32 + 17], BLOCK_IDS.tile);
+  assert.equal(coarseCell(tops, 16, 16, 2)!.sideId, BLOCK_IDS.plaster);
+});
