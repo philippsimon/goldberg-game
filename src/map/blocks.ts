@@ -45,6 +45,8 @@ export const BLOCK_IDS = {
   // More school details (REQ-051): pale green roof, orange facade panels.
   palegreen: 28,
   orange: 29,
+  // Snow (REQ-064): white 1x1 plates lying on grass, plants and roofs.
+  snow: 30,
 } as const;
 
 export type BlockName = keyof typeof BLOCK_IDS;
@@ -81,6 +83,7 @@ export const BLOCK_NAMES: readonly BlockName[] = [
   'fence',
   'palegreen',
   'orange',
+  'snow',
 ];
 
 /**
@@ -170,6 +173,7 @@ const PLATE_BLOCKS: ReadonlySet<number> = new Set<number>([
   BLOCK_IDS.soil,
   BLOCK_IDS.flowers,
   BLOCK_IDS.rail,
+  BLOCK_IDS.snow,
 ]);
 
 export function blockShape(id: number): BlockShape {

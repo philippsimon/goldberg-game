@@ -142,6 +142,8 @@ const BLOCK_PIXELS: Partial<Record<BlockName, PixelFn>> = {
   // facade panels.
   palegreen: plastic([170, 196, 160], 0.05),
   orange: plastic([226, 120, 40], 0.05),
+  // Snow plates (REQ-064): bright white plastic.
+  snow: plastic([246, 248, 252], 0.03),
 };
 
 /** Representative CSS colors for the piece picker swatch (REQ-030). */
@@ -176,6 +178,7 @@ export const BLOCK_SWATCH: Record<BlockName, string> = {
   fence: 'rgb(78 104 90)',
   palegreen: 'rgb(170 196 160)',
   orange: 'rgb(226 120 40)',
+  snow: 'rgb(246 248 252)',
 };
 
 /**

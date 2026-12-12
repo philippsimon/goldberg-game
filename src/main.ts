@@ -22,6 +22,8 @@ import { CHUNK_SIZE, getBlock, hasColumn, inGrid, type VoxelWorld } from './map/
 import { raycastBlock, type RayHit, REACH as RAYCAST_REACH } from './map/raycast.ts';
 import { advancePhase, behindCamera, type CameraMode, MotionFilter, nextCameraMode, teddyPose } from './character.ts';
 import { createTeddy, placeTeddy } from './render/teddy.ts';
+import { scatterSnow } from './map/snow.ts';
+import { seasonFor } from './season.ts';
 import { decodeOverview, type SurroundingsMeta, TILE_STUDS } from './map/surroundings.ts';
 import { DuploChunks } from './map/duploChunks.ts';
 import { SurroundingsWorld } from './map/surroundingsWorld.ts';
@@ -123,6 +125,7 @@ const MATERIAL_LABELS: Record<BlockName, string> = {
   fence: 'Gitterzaun / lattice fence',
   palegreen: 'Hellgrünes Dach / pale green roof',
   orange: 'Orange Fassade / orange panel',
+  snow: 'Schnee / snow',
 };
 
 /** One entry of the size picker. */
@@ -337,6 +340,8 @@ function createGame(
   legoTiles: LegoTiles | null,
   /** Quality of the first picture (REQ-054). */
   firstQuality: Quality,
+  /** Snow plates on arriving toy-brick chunks (REQ-064). */
+  snowy: boolean,
 ): Game {
   const first = QUALITY_SETTINGS[firstQuality];
   const scene = new Scene(engine);
@@ -537,6 +542,7 @@ function createGame(
         legoTiles.evict(player.x, player.z, radius + LEGO_SLACK, topsRadius + TILE_SPAN);
       }
       const { arrived, thinned, left } = legoTiles.takeChanges();
+      if (snowy) for (const [cx, cz] of arrived) scatterSnow(world, cx, cz);
       if (arrived.length + thinned.length + left.length > 0) renderer.chunksChanged(arrived, left, thinned);
     }
     if (surroundings && ++evictFrames % 120 === 0) {
@@ -737,6 +743,8 @@ async function main(): Promise<void> {
     window.matchMedia?.('(pointer: coarse)').matches ?? false,
     Math.min(window.innerWidth, window.innerHeight),
   );
+  // Winter brings snow plates and snowballs (REQ-063, REQ-064).
+  const winter = seasonFor(new Date(), window.location.search) === 'winter';
   showLoading('Karte wird geladen … / Loading the map …', 0.15);
   let world: VoxelWorld;
   // The area map comes in toy-brick tiles (REQ-047), other maps whole.
@@ -790,8 +798,10 @@ async function main(): Promise<void> {
           stepFraction(0.35, 0.8, done, total),
         ),
     );
-    // The renderer reads what is loaded when it starts.
-    legoTiles.takeChanges();
+    // The renderer reads what is loaded when it starts; snow first
+    // (REQ-064).
+    const first = legoTiles.takeChanges().arrived;
+    if (winter) for (const [cx, cz] of first) scatterSnow(world, cx, cz);
     if (legoTiles.loadedTiles === 0) {
       showHintError('Karte konnte nicht geladen werden. / The map could not be loaded.');
       return;
@@ -850,7 +860,7 @@ async function main(): Promise<void> {
   // Building the first meshes takes a moment: show that first.
   showLoading('Welt wird aufgebaut … / Building the world …', 0.9);
   await nextPaint();
-  const game = createGame(engine, canvas, world, showPicker, touch, surroundings, legoTiles, firstQuality);
+  const game = createGame(engine, canvas, world, showPicker, touch, surroundings, legoTiles, firstQuality, winter && legoTiles !== null);
   gameRef = game;
   // Remove the loading screen once the first frame is on screen.
   void nextPaint().then(hideLoading);
