@@ -26,8 +26,11 @@ import { scatterSnow } from './map/snow.ts';
 import { type Season, seasonFor } from './season.ts';
 import { createThrowFx } from './render/splash.ts';
 import { launch, type Projectile, stepProjectile, type Target, ThrowTimer } from './throwing.ts';
-import type { Throw } from './net/protocol.ts';
+import type { ClientMessage, Edit, Pose, Throw } from './net/protocol.ts';
 import type { InstancedMesh } from '@babylonjs/core/Meshes/instancedMesh.js';
+import { Menu } from './menu.ts';
+import { NetClient, serverUrl } from './net/client.ts';
+import { Session } from './net/session.ts';
 import { decodeOverview, type SurroundingsMeta, TILE_STUDS } from './map/surroundings.ts';
 import { DuploChunks } from './map/duploChunks.ts';
 import { SurroundingsWorld } from './map/surroundingsWorld.ts';
@@ -99,6 +102,14 @@ interface Game {
   showThrow: (t: Throw) => void;
   /** A burst at a point, e.g. on a hit player (REQ-062). */
   burstAt: (x: number, y: number, z: number) => void;
+  /** Water bombs or snowballs for this game (REQ-063). */
+  setSeason: (s: Season) => void;
+  /** Apply another player's edit (REQ-060); waits until its area loads. */
+  applyEdit: (e: Edit) => void;
+  /** Position, facing and motion for the other players (REQ-060). */
+  getPose: () => Pose;
+  /** The player's own teddy colour (REQ-059). */
+  setFur: (rgb: readonly [number, number, number]) => void;
   /** Hooks for multiplayer (REQ-060, REQ-062); no-ops in single player. */
   hooks: GameHooks;
 }
@@ -111,6 +122,10 @@ interface GameHooks {
   canThrow: () => boolean;
   onThrow: (t: Throw) => void;
   onHit: (target: number) => void;
+  /** The player placed or broke a piece (REQ-060). */
+  onEdit: (e: Edit) => void;
+  /** Every frame, after the player moved. */
+  frame: (dt: number) => void;
 }
 
 /** Materials the player can place: every map block (REQ-030). */
@@ -365,8 +380,9 @@ function createGame(
   /** Snow plates on arriving toy-brick chunks (REQ-064). */
   snowy: boolean,
   /** Water bombs in summer, snowballs in winter (REQ-063). */
-  season: Season,
+  initialSeason: Season,
 ): Game {
+  let season = initialSeason;
   const first = QUALITY_SETTINGS[firstQuality];
   const scene = new Scene(engine);
   // No pointer picking is used; skip its per-move scene traversal.
@@ -484,7 +500,13 @@ function createGame(
     canThrow: () => true,
     onThrow: () => undefined,
     onHit: () => undefined,
+    onEdit: () => undefined,
+    frame: () => undefined,
   };
+  /** Motion of the player for the animation, every frame (REQ-056). */
+  let motion = { speed: 0, onGround: true, vy: 0 };
+  /** Others' edits whose area is not loaded yet (REQ-060). */
+  let pendingEdits: Edit[] = [];
   const addFlying = (t: Throw, own: boolean): void => {
     const mesh = throwFx.ball(t.kind);
     mesh.position.set(t.x, t.y, t.z);
@@ -599,6 +621,11 @@ function createGame(
       }
       const { arrived, thinned, left } = legoTiles.takeChanges();
       if (snowy) for (const [cx, cz] of arrived) scatterSnow(world, cx, cz);
+      if (arrived.length > 0 && pendingEdits.length > 0) {
+        const waiting = pendingEdits;
+        pendingEdits = [];
+        for (const e of waiting) applyEdit(e);
+      }
       if (arrived.length + thinned.length + left.length > 0) renderer.chunksChanged(arrived, left, thinned);
     }
     if (surroundings && ++evictFrames % 120 === 0) {
@@ -612,6 +639,14 @@ function createGame(
     if (player.onGround && player.y - prevY > 0.2) stepLift -= player.y - prevY;
     stepLift *= Math.exp(-dt * 18);
     const eye: [number, number, number] = [player.x, player.y + EYE_HEIGHT + stepLift + eyeLift, player.z];
+    motion = motionFilter.update(
+      {
+        speed: dt > 0 ? Math.hypot(player.x - prevX, player.z - prevZ) / dt : 0,
+        onGround: player.onGround,
+        vy: player.vy,
+      },
+      dt,
+    );
     if (cameraMode === 'first') {
       camera.position.set(...eye);
       cameraBack = 0;
@@ -621,20 +656,13 @@ function createGame(
       camera.position.set(...behind.position);
       cameraBack = behind.distance;
       // Animate the teddy by its walking speed (REQ-056).
-      const motion = motionFilter.update(
-        {
-          speed: dt > 0 ? Math.hypot(player.x - prevX, player.z - prevZ) / dt : 0,
-          onGround: player.onGround,
-          vy: player.vy,
-        },
-        dt,
-      );
       walkPhase = advancePhase(walkPhase, motion, dt);
       clock += dt;
       placeTeddy(teddy, player.x, player.y + stepLift, player.z, camera.rotation.y);
       teddy.pose(teddyPose(motion, walkPhase, clock));
     }
     updateFlying(dt);
+    hooks.frame(dt);
     updateTarget();
     renderer.update(player.x, player.z);
   });
@@ -658,6 +686,7 @@ function createGame(
     if (!piece || piece.y <= UNBREAKABLE_Y) return false;
     removePiece(world, target.x, target.y, target.z, PLATES_PER_BRICK);
     duploEdited(piece);
+    hooks.onEdit({ op: 'break', x: piece.x, y: piece.y, z: piece.z });
     renderer.areaChanged(
       piece.x,
       piece.z,
@@ -668,6 +697,30 @@ function createGame(
     return true;
   };
 
+  /** Another player's edit (REQ-060), once its columns are loaded. */
+  const applyEdit = (e: Edit): void => {
+    const area = e.op === 'place' ? e.piece : { x: e.x, z: e.z, w: 1, d: 1 };
+    const corners = [
+      [area.x, area.z],
+      [area.x + area.w - 1, area.z + area.d - 1],
+    ] as const;
+    if (!corners.every(([x, z]) => hasColumn(world, x, z))) {
+      pendingEdits.push(e);
+      return;
+    }
+    let piece: Piece | null;
+    if (e.op === 'place') {
+      piece = e.piece;
+      placePiece(world, piece);
+    } else {
+      piece = pieceAt(world, e.x, e.y, e.z, PLATES_PER_BRICK);
+      if (!piece || piece.y <= UNBREAKABLE_Y) return;
+      removePiece(world, e.x, e.y, e.z, PLATES_PER_BRICK);
+    }
+    duploEdited(piece);
+    renderer.areaChanged(piece.x, piece.z, piece.x + piece.w - 1, piece.z + piece.d - 1);
+  };
+
   const placeTarget = (hit?: RayHit): boolean => {
     updateTarget();
     if (hit) target = hit;
@@ -675,6 +728,7 @@ function createGame(
     if (!planned) return false;
     placePiece(world, planned);
     duploEdited(planned);
+    hooks.onEdit({ op: 'place', piece: planned });
     renderer.areaChanged(
       planned.x,
       planned.z,
@@ -741,6 +795,19 @@ function createGame(
     },
     showThrow: (t: Throw) => addFlying(t, false),
     burstAt: (x: number, y: number, z: number) => throwFx.burst(season, x, y, z),
+    setSeason: (s: Season) => {
+      season = s;
+    },
+    applyEdit,
+    getPose: () => ({
+      x: player.x,
+      y: player.y,
+      z: player.z,
+      yaw: camera.rotation.y,
+      speed: motion.speed,
+      air: !motion.onGround,
+    }),
+    setFur: (rgb) => teddy.setFur(rgb),
     hooks,
   };
 }
@@ -787,6 +854,42 @@ function showHintError(message: string): void {
   if (hint) hint.textContent = message;
   // The loading screen still covers the page (REQ-050).
   showLoadingError(message);
+}
+
+/**
+ * Start menu (REQ-061): single player, or a group game on the test
+ * server (REQ-059, REQ-060). After a round the page reloads into the
+ * menu, so the next round starts with an unchanged world.
+ */
+function startMenu(game: Game, season: Season): void {
+  const menu = new Menu();
+  const back = (): void => window.location.reload();
+  const handlers = {
+    single: () => menu.hide(),
+    create: (maxPlayers: number, minutes: number) => void connect({ t: 'create', maxPlayers, minutes, season }),
+    join: (code: string) => void connect({ t: 'join', code }),
+  };
+  const connect = async (first: ClientMessage): Promise<void> => {
+    menu.showMessage('Verbinde … / Connecting …', () => menu.showStart(handlers));
+    let session: Session | null = null;
+    let client: NetClient;
+    try {
+      client = await NetClient.connect(
+        serverUrl(window.location.search, window.location.hostname),
+        (msg) => session?.handle(msg),
+        () => session?.lost(),
+      );
+    } catch {
+      menu.showStart(
+        handlers,
+        'Der Spiele-Server ist nicht erreichbar (npm run server). / The game server cannot be reached (npm run server).',
+      );
+      return;
+    }
+    session = new Session(game, menu, client, (message) => menu.showStart(handlers, message), back);
+    client.send(first);
+  };
+  menu.showStart(handlers);
 }
 
 async function main(): Promise<void> {
@@ -947,6 +1050,7 @@ async function main(): Promise<void> {
   gameRef = game;
   // Remove the loading screen once the first frame is on screen.
   void nextPaint().then(hideLoading);
+  startMenu(game, winter ? 'winter' : 'summer');
   const locked = (): boolean => document.pointerLockElement === canvas;
 
   canvas.addEventListener('pointerdown', (e) => {

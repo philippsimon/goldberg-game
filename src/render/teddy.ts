@@ -22,6 +22,8 @@ export interface Teddy {
   setVisible(visible: boolean): void;
   /** Remove the teddy from the scene (a player left). */
   dispose(): void;
+  /** Change the fur colour (each player has their own, REQ-059). */
+  setFur(rgb: readonly [number, number, number]): void;
 }
 
 function material(scene: Scene, name: string, rgb: [number, number, number]): StandardMaterial {
@@ -104,6 +106,9 @@ export function createTeddy(scene: Scene, fur: [number, number, number] = [150, 
     },
     dispose(): void {
       root.dispose(false, true);
+    },
+    setFur(rgb): void {
+      furMat.diffuseColor = new Color3(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255);
     },
   };
 }

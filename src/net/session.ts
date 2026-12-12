@@ -1,0 +1,273 @@
+/**
+ * A group game seen from one player (REQ-059 to REQ-062, REQ-065): other
+ * players as teddies, edits and throws from and to the server, hits and
+ * lives, the round timer and the ranking.
+ */
+
+import type { Scene } from '@babylonjs/core/scene.js';
+import { advancePhase, MotionFilter, teddyPose } from '../character.ts';
+import type { Menu } from '../menu.ts';
+import { createTeddy, placeTeddy, type Teddy } from '../render/teddy.ts';
+import type { Target } from '../throwing.ts';
+import type { NetClient } from './client.ts';
+import { formatTime } from './client.ts';
+import {
+  type Edit,
+  type JoinError,
+  LIVES,
+  type PlayerInfo,
+  type Pose,
+  type Season,
+  type ServerMessage,
+  TEDDY_COLORS,
+  type Throw,
+} from './protocol.ts';
+
+/** What the session needs from the game (main.ts's Game fits). */
+export interface SessionGame {
+  scene: Scene;
+  hooks: {
+    targets: () => Target[];
+    canThrow: () => boolean;
+    onThrow: (t: Throw) => void;
+    onHit: (target: number) => void;
+    onEdit: (e: Edit) => void;
+    frame: (dt: number) => void;
+  };
+  applyEdit: (e: Edit) => void;
+  getPose: () => Pose;
+  showThrow: (t: Throw) => void;
+  burstAt: (x: number, y: number, z: number) => void;
+  setSeason: (s: Season) => void;
+  setFur: (rgb: readonly [number, number, number]) => void;
+}
+
+/** Position updates sent per second. */
+const POSE_RATE = 10;
+/** A jump this far (studs) is a teleport: no gliding. */
+const SNAP_DISTANCE = 30;
+
+const JOIN_ERRORS: Record<JoinError, string> = {
+  unknown: 'Diesen Code gibt es nicht. / There is no game with this code.',
+  full: 'Das Spiel ist schon voll. / The game is full.',
+  started: 'Die Runde hat schon begonnen. / The round has already started.',
+  invalid: 'Der Code hat 6 Ziffern. / The code has six digits.',
+};
+
+interface Remote {
+  teddy: Teddy;
+  target: Pose;
+  shown: { x: number; y: number; z: number; yaw: number };
+  filter: MotionFilter;
+  phase: number;
+  clock: number;
+  /** Whether a position arrived yet. */
+  seen: boolean;
+}
+
+/** Smallest turn from angle a to b. */
+function angleDelta(a: number, b: number): number {
+  return Math.atan2(Math.sin(b - a), Math.cos(b - a));
+}
+
+export class Session {
+  private you = 0;
+  private code = '';
+  private maxPlayers = 0;
+  private minutes = 0;
+  private players: PlayerInfo[] = [];
+  private readonly remotes = new Map<number, Remote>();
+  private endsAt: number | null = null;
+  private poseTimer = 0;
+  private hudTimer = 0;
+  private ended = false;
+
+  constructor(
+    private readonly game: SessionGame,
+    private readonly menu: Menu,
+    private readonly client: NetClient,
+    /** Joining failed: back to the start menu with a message. */
+    private readonly onFail: (message: string) => void,
+    /** After the ranking or a lost connection. */
+    private readonly onBack: () => void,
+  ) {
+    const h = game.hooks;
+    h.targets = () => this.targets();
+    h.canThrow = () => this.myLives() > 0;
+    h.onThrow = (t) => client.send({ t: 'throw', throw: t });
+    h.onHit = (target) => client.send({ t: 'hit', target });
+    h.onEdit = (edit) => client.send({ t: 'edit', edit });
+    h.frame = (dt) => this.frame(dt);
+  }
+
+  private myLives(): number {
+    return this.players.find((p) => p.id === this.you)?.lives ?? LIVES;
+  }
+
+  private targets(): Target[] {
+    const out: Target[] = [];
+    for (const [id, r] of this.remotes) {
+      const p = this.players.find((q) => q.id === id);
+      if (p && p.lives > 0 && r.seen) out.push({ id, x: r.shown.x, y: r.shown.y, z: r.shown.z });
+    }
+    return out;
+  }
+
+  /** The connection closed. */
+  lost(): void {
+    if (this.ended) return;
+    this.ended = true;
+    this.menu.hideHud();
+    document.exitPointerLock?.();
+    this.menu.showMessage('Verbindung zum Server verloren. / Lost the connection to the server.', this.onBack);
+  }
+
+  handle(msg: ServerMessage): void {
+    switch (msg.t) {
+      case 'error':
+        if (!this.code) {
+          this.client.close();
+          this.onFail(msg.reason in JOIN_ERRORS ? JOIN_ERRORS[msg.reason as JoinError] : '');
+        }
+        return;
+      case 'joined':
+        this.you = msg.you;
+        this.code = msg.code;
+        this.maxPlayers = msg.maxPlayers;
+        this.minutes = msg.minutes;
+        this.game.setSeason(msg.season);
+        // Bricks built and broken earlier in the round (REQ-060).
+        for (const e of msg.edits) this.game.applyEdit(e);
+        this.setPlayers(msg.players);
+        return;
+      case 'players':
+        this.setPlayers(msg.players);
+        return;
+      case 'started':
+        this.endsAt = performance.now() + msg.remaining;
+        for (const p of this.players) {
+          p.lives = LIVES;
+          p.hits = 0;
+        }
+        this.menu.hide();
+        this.menu.showHud(formatTime(msg.remaining), LIVES);
+        return;
+      case 'pos': {
+        const r = this.remotes.get(msg.id);
+        if (!r) return;
+        if (!r.seen || Math.hypot(msg.pose.x - r.shown.x, msg.pose.z - r.shown.z) > SNAP_DISTANCE) {
+          r.seen = true;
+          r.shown = { x: msg.pose.x, y: msg.pose.y, z: msg.pose.z, yaw: msg.pose.yaw };
+        }
+        r.target = msg.pose;
+        return;
+      }
+      case 'edit':
+        this.game.applyEdit(msg.edit);
+        return;
+      case 'throw':
+        this.game.showThrow(msg.throw);
+        return;
+      case 'hit': {
+        const target = this.players.find((p) => p.id === msg.target);
+        const by = this.players.find((p) => p.id === msg.by);
+        if (target) target.lives = msg.lives;
+        if (by) by.hits = msg.hits;
+        if (msg.target === this.you) {
+          const pose = this.game.getPose();
+          this.game.burstAt(pose.x, pose.y + 4, pose.z);
+          this.menu.showHit(msg.lives === 0);
+        } else if (msg.by !== this.you) {
+          // The thrower already showed their own splash.
+          const r = this.remotes.get(msg.target);
+          if (r) this.game.burstAt(r.shown.x, r.shown.y + 3, r.shown.z);
+        }
+        this.updateHud();
+        return;
+      }
+      case 'left':
+        this.remotes.get(msg.id)?.teddy.dispose();
+        this.remotes.delete(msg.id);
+        return;
+      case 'ended':
+        this.ended = true;
+        this.endsAt = null;
+        this.client.close();
+        document.exitPointerLock?.();
+        this.menu.showRanking(msg.ranking, this.you, this.onBack);
+        return;
+    }
+  }
+
+  private setPlayers(players: PlayerInfo[]): void {
+    const wasSoaked = this.myLives() === 0;
+    this.players = players.map((p) => ({ ...p }));
+    const me = this.players.find((p) => p.id === this.you);
+    if (me) this.game.setFur(TEDDY_COLORS[me.slot % TEDDY_COLORS.length]!);
+    if (wasSoaked && this.myLives() > 0) this.menu.clearSoaked();
+    // Teddies for everyone else.
+    for (const p of this.players) {
+      if (p.id === this.you || this.remotes.has(p.id)) continue;
+      const teddy = createTeddy(this.game.scene, [...TEDDY_COLORS[p.slot % TEDDY_COLORS.length]!]);
+      const pose = this.game.getPose();
+      this.remotes.set(p.id, {
+        teddy,
+        target: { ...pose, speed: 0, air: false },
+        shown: { x: pose.x, y: pose.y, z: pose.z, yaw: pose.yaw },
+        filter: new MotionFilter(),
+        phase: 0,
+        clock: 0,
+        seen: false,
+      });
+      // Hidden until its first position arrives.
+      teddy.setVisible(false);
+    }
+    for (const [id, r] of this.remotes) {
+      if (!this.players.some((p) => p.id === id)) {
+        r.teddy.dispose();
+        this.remotes.delete(id);
+      }
+    }
+    if (this.endsAt === null && !this.ended) {
+      this.menu.showWaiting(this.code, this.players, this.you, this.maxPlayers, this.minutes, () =>
+        this.client.send({ t: 'start' }),
+      );
+    } else {
+      this.updateHud();
+    }
+  }
+
+  private updateHud(): void {
+    if (this.endsAt === null) return;
+    this.menu.showHud(formatTime(this.endsAt - performance.now()), this.myLives());
+  }
+
+  private frame(dt: number): void {
+    if (this.ended) return;
+    this.poseTimer += dt;
+    if (this.poseTimer >= 1 / POSE_RATE) {
+      this.poseTimer = 0;
+      this.client.send({ t: 'pos', pose: this.game.getPose() });
+    }
+    const k = 1 - Math.exp(-dt * 12);
+    for (const r of this.remotes.values()) {
+      if (!r.seen) continue;
+      const t = r.target;
+      r.shown.x += (t.x - r.shown.x) * k;
+      r.shown.y += (t.y - r.shown.y) * k;
+      r.shown.z += (t.z - r.shown.z) * k;
+      r.shown.yaw += angleDelta(r.shown.yaw, t.yaw) * k;
+      const motion = r.filter.update({ speed: t.speed, onGround: !t.air, vy: 0 }, dt);
+      r.phase = advancePhase(r.phase, motion, dt);
+      r.clock += dt;
+      r.teddy.setVisible(true);
+      placeTeddy(r.teddy, r.shown.x, r.shown.y, r.shown.z, r.shown.yaw);
+      r.teddy.pose(teddyPose(motion, r.phase, r.clock));
+    }
+    this.hudTimer += dt;
+    if (this.hudTimer >= 0.25) {
+      this.hudTimer = 0;
+      this.updateHud();
+    }
+  }
+}

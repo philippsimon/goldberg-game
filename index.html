@@ -244,10 +244,201 @@
         touch-action: none;
         cursor: pointer;
       }
-      .hidden {
+      .hidden,
+      #menu.hidden,
+      #hud.hidden,
+      #soak.hidden {
         display: none;
       }
       /* Loading screen (REQ-050): shown by the page itself, before the game code arrives. */
+      /* Start menu, waiting room and ranking (REQ-059, REQ-061, REQ-065). */
+      #menu {
+        position: fixed;
+        inset: 0;
+        z-index: 8;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: rgba(20, 40, 70, 0.55);
+        font-family: system-ui, sans-serif;
+        color: #fff;
+        user-select: none;
+      }
+      body.inMenu #hint,
+      body.inMenu #touch,
+      body.inMenu #crosshair {
+        display: none;
+      }
+      .menuBox {
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 12px;
+        width: min(420px, 88vw);
+        max-height: 90vh;
+        overflow: auto;
+        padding: 22px 24px;
+        border-radius: 14px;
+        background: rgba(0, 0, 0, 0.6);
+        text-align: center;
+      }
+      .menuBox h1 {
+        margin: 0;
+        font-size: 36px;
+      }
+      .menuBox h2 {
+        margin: 0 0 6px;
+        font-size: 17px;
+        font-weight: 500;
+      }
+      .menuBox p {
+        margin: 0;
+      }
+      .menuBox button,
+      .menuBox select,
+      .menuBox input {
+        font: inherit;
+        font-size: 16px;
+        padding: 10px 14px;
+        border-radius: 10px;
+        border: 2px solid rgba(255, 255, 255, 0.7);
+        background: rgba(255, 255, 255, 0.12);
+        color: #fff;
+      }
+      .menuBox button.big {
+        font-size: 18px;
+        padding: 14px;
+        background: #d33;
+        border-color: #f77;
+        box-shadow: inset 0 -4px rgba(0, 0, 0, 0.2);
+      }
+      .menuBox button.start {
+        background: #2a9d3a;
+        border-color: #7d7;
+      }
+      .menuBox button:disabled {
+        opacity: 0.45;
+      }
+      .menuBox select option {
+        color: #000;
+      }
+      .menuRow {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+      }
+      .codeInput {
+        font-size: 34px !important;
+        letter-spacing: 8px;
+        text-align: center;
+        user-select: text;
+        -webkit-user-select: text;
+      }
+      .code {
+        font-size: 46px;
+        font-weight: 700;
+        letter-spacing: 6px;
+      }
+      .menuError {
+        color: #ffd27a;
+      }
+      .menuHint {
+        opacity: 0.8;
+        font-size: 14px;
+      }
+      .players,
+      .ranking {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        text-align: left;
+      }
+      .players li,
+      .ranking li {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 5px 0;
+      }
+      .ranking {
+        counter-reset: rank;
+      }
+      .ranking li::before {
+        counter-increment: rank;
+        content: counter(rank) '.';
+        width: 26px;
+        font-weight: 700;
+      }
+      .ranking li.you {
+        color: #ffd27a;
+      }
+      .ranking .name {
+        flex: 1;
+      }
+      .menuBox .swatch {
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        border: 2px solid #fff;
+      }
+      /* Round time and lives (REQ-062, REQ-065). */
+      #hud {
+        position: absolute;
+        top: calc(10px + env(safe-area-inset-top));
+        right: calc(12px + env(safe-area-inset-right));
+        display: flex;
+        gap: 14px;
+        align-items: center;
+        padding: 6px 12px;
+        border-radius: 8px;
+        background: rgba(0, 0, 0, 0.5);
+        color: #fff;
+        font: 600 20px system-ui, sans-serif;
+        pointer-events: none;
+      }
+      #hud .lives {
+        display: flex;
+        gap: 5px;
+      }
+      #hud .life {
+        width: 16px;
+        height: 16px;
+        border-radius: 50% 50% 50% 0;
+        transform: rotate(-45deg);
+        background: #3d9df5;
+      }
+      #hud .life.lost {
+        background: rgba(255, 255, 255, 0.25);
+      }
+      /* A hit: blue flash; soaked: blue screen with a notice (REQ-062). */
+      #soak {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        pointer-events: none;
+        color: #fff;
+        font: 700 26px system-ui, sans-serif;
+        text-shadow: 0 2px 4px rgba(0, 0, 0, 0.5);
+        text-align: center;
+      }
+      #soak.flash {
+        animation: soakFlash 0.7s ease-out forwards;
+      }
+      #soak.soaked {
+        animation: none;
+        background: rgba(60, 140, 230, 0.45);
+      }
+      @keyframes soakFlash {
+        from {
+          background: rgba(60, 140, 230, 0.6);
+        }
+        to {
+          background: rgba(60, 140, 230, 0);
+        }
+      }
       #loading {
         position: fixed;
         inset: 0;
@@ -353,6 +544,9 @@
       </div>
     </div>
     <div id="crosshair" class="hidden"></div>
+    <div id="hud" class="hidden" aria-live="polite"></div>
+    <div id="soak" class="hidden" aria-live="assertive"></div>
+    <div id="menu" class="hidden"></div>
     <button
       id="fullscreen"
       type="button"
