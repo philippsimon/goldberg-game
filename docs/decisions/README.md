@@ -14,6 +14,9 @@ Routine task steps do not need a record.
 - [Second iteration: gravity, jumping, and block breaking](second-iteration-physics-and-breaking.md) -
   Accepted: player physics, in-session block breaking, and chunked meshes
   (REQ-024, REQ-025).
+- [GitHub Pages test site](delivery-github-pages-test-site.md) - Accepted
+  workflow (REQ-033); publishing waits for the owner's push and a check
+  that the map and school name may be public.
 - [Brick-toy world](product-brick-world.md) - Accepted direction, details
   proposed: toy-brick look and voxel dimensions, minifigure scale
   (REQ-026, REQ-027); replaces the Minecraft-like look of REQ-012.
