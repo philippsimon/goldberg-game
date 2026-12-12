@@ -172,6 +172,24 @@ export function chunkCount(world: VoxelWorld): { cx: number; cz: number } {
   };
 }
 
+/**
+ * Horizontal distance from a point to the nearest point of a chunk (0 when
+ * the point is inside it); used to show studs only nearby (REQ-031).
+ */
+export function chunkDistance(
+  world: VoxelWorld,
+  cx: number,
+  cz: number,
+  x: number,
+  z: number,
+): number {
+  const x0 = cx * CHUNK_SIZE - world.sizeX / 2;
+  const z0 = cz * CHUNK_SIZE - world.sizeZ / 2;
+  const dx = Math.max(x0 - x, 0, x - (x0 + CHUNK_SIZE));
+  const dz = Math.max(z0 - z, 0, z - (z0 + CHUNK_SIZE));
+  return Math.hypot(dx, dz);
+}
+
 /** Chunk index of a block coordinate. */
 export function chunkOf(
   world: VoxelWorld,

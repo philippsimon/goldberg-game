@@ -7,6 +7,7 @@ import {
   affectedChunks,
   buildChunkGeometry as build,
   buildStudGeometry,
+  chunkDistance,
   CHUNK_SIZE,
   type MeshOptions,
   STUD_SEGMENTS,
@@ -105,4 +106,13 @@ test('studs are built separately, one per exposed top', () => {
   const faces = build(world, 1, 1, {});
   const ys = faces.positions.filter((_, i) => i % 3 === 1);
   assert.ok(Math.max(...ys) <= 2 * 0.4 + 1e-9);
+});
+
+test('chunk distance measures to the nearest chunk edge', () => {
+  const world = createWorld(64, 64, 4, 0);
+  // Chunk (2, 2) covers x, z in [0, 16).
+  assert.equal(chunkDistance(world, 2, 2, 5, 5), 0);
+  assert.equal(chunkDistance(world, 2, 2, -3, 5), 3);
+  assert.equal(chunkDistance(world, 2, 2, 19, 20), 5);
+  assert.equal(chunkDistance(world, 0, 0, 0, 0), Math.hypot(16, 16));
 });

@@ -35,13 +35,19 @@ import {
   affectedChunks,
   buildChunkGeometry,
   buildStudGeometry,
-  CHUNK_SIZE,
   type ChunkGeometry,
   chunkCount,
+  chunkDistance,
 } from './render/chunkMesh.ts';
 import { BLOCK_SWATCH, createAtlasMaterial } from './render/textures.ts';
 
 const MAX_PITCH = Math.PI / 2 - 0.01;
+
+/**
+ * Chunks show studs only within this horizontal distance of the player
+ * (REQ-031, proposed 48 studs = about 17 m); farther tops stay flat.
+ */
+const STUD_DISTANCE = 48;
 
 /** The lowest piece cannot be broken so nobody falls out of the world. */
 const UNBREAKABLE_Y = 0;
@@ -79,7 +85,7 @@ class WorldRenderer {
   private readonly studs = new Map<string, Mesh | null>();
   private readonly material: StandardMaterial;
   /** Horizontal distance (studs) within which chunks show studs. */
-  studDistance = Infinity;
+  studDistance = STUD_DISTANCE;
   /** False on the low quality level: no studs at all. */
   studsEnabled = true;
   /** Stud meshes built per frame at most, to avoid hitches. */
@@ -121,13 +127,9 @@ class WorldRenderer {
     for (let cx = 0; cx < count.cx; cx++) {
       for (let cz = 0; cz < count.cz; cz++) {
         const key = `${cx},${cz}`;
-        // Distance from the camera to the nearest point of the chunk.
-        const x0 = cx * CHUNK_SIZE - this.world.sizeX / 2;
-        const z0 = cz * CHUNK_SIZE - this.world.sizeZ / 2;
-        const dx = Math.max(x0 - camX, 0, camX - (x0 + CHUNK_SIZE));
-        const dz = Math.max(z0 - camZ, 0, camZ - (z0 + CHUNK_SIZE));
         const want =
-          this.studsEnabled && Math.hypot(dx, dz) <= this.studDistance;
+          this.studsEnabled &&
+          chunkDistance(this.world, cx, cz, camX, camZ) <= this.studDistance;
         if (want && !this.studs.has(key)) {
           if (builds >= WorldRenderer.STUD_BUILDS_PER_FRAME) continue;
           builds++;
