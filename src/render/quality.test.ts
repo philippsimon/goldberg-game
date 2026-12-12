@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { FrameRateMonitor, QUALITY_SETTINGS, qualityFromQuery, ViewDistanceTuner } from './quality.ts';
+import {
+  FrameRateMonitor,
+  QUALITY_SETTINGS,
+  qualityFromQuery,
+  SharpnessTuner,
+  sharpScaling,
+  ViewDistanceTuner,
+} from './quality.ts';
 
 /** Feed `seconds` of frames at a steady rate; true if it tripped. */
 function run(m: FrameRateMonitor, fps: number, seconds: number): boolean {
@@ -70,4 +77,23 @@ test('the view distance grows while frames are fast and shrinks when slow', () =
   assert.equal(tuner.view, 1600);
   run(20, 20000);
   assert.equal(tuner.view, 1000, 'never below the minimum');
+});
+
+test('sharper rendering when fast enough, back for good when too slow', () => {
+  const t = new SharpnessTuner(0.5);
+  const feed = (fps: number, seconds: number) => {
+    let last: number | null = null;
+    for (let s = 0; s < seconds * 1000; s += 1000 / fps) {
+      const v = t.frame(1000 / fps);
+      if (v !== null) last = v;
+    }
+    return last;
+  };
+  assert.equal(feed(60, 2), 0.5);
+  assert.equal(feed(30, 2), 1);
+  assert.equal(feed(60, 10), null); // does not try again
+  assert.equal(new SharpnessTuner(1).frame(16), null);
+  assert.equal(sharpScaling(2), 0.5);
+  assert.equal(sharpScaling(3), 0.5);
+  assert.equal(sharpScaling(1), 1);
 });

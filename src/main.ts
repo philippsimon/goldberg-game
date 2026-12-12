@@ -46,6 +46,8 @@ import { TouchControls } from './touch.ts';
 import { debugFromQuery, formatDebugStats } from './render/debugOverlay.ts';
 import {
   FrameRateMonitor,
+  SharpnessTuner,
+  sharpScaling,
   ViewDistanceTuner,
   type Quality,
   QUALITY_LABELS,
@@ -388,7 +390,8 @@ function createGame(
   renderer.update(0, 0, true);
   const eyeY = floorY + EYE_HEIGHT;
   const camera = new UniversalCamera('player', new Vector3(0, eyeY, 0), scene);
-  camera.minZ = 0.05;
+  // Not closer: depth precision far away (z-fighting flicker, REQ-031).
+  camera.minZ = 0.2;
   setViewDistance(QUALITY_SETTINGS.high.viewDistance);
   camera.inertia = 0; // Snappy, Minecraft-like mouse look.
   camera.angularSensibility = 600;
@@ -745,6 +748,8 @@ async function main(): Promise<void> {
   let quality: Quality = forced ?? 'high';
   let autoQuality = forced === null;
   // The fog moves out while the frame rate allows it (owner request).
+  // Anti-aliasing where the frame rate allows it (owner request 2026-12-12).
+  const sharpness = new SharpnessTuner(sharpScaling(window.devicePixelRatio));
   const tuner = new ViewDistanceTuner(
     QUALITY_SETTINGS[quality].viewDistance,
     QUALITY_SETTINGS[quality].viewDistance,
@@ -755,7 +760,6 @@ async function main(): Promise<void> {
     const settings = QUALITY_SETTINGS[q];
     game.renderer.studsEnabled = settings.studs;
     game.renderer.studDistance = settings.studDistance;
-    game.renderer.lineDistance = settings.lineDistance;
     game.renderer.distances = {
       near: settings.nearDistance,
       mid: settings.midDistance,
@@ -767,6 +771,7 @@ async function main(): Promise<void> {
     game.setViewDistance(settings.viewDistance);
     tuner.reset(settings.viewDistance, settings.viewDistance, settings.maxViewDistance);
     engine.setHardwareScalingLevel(settings.hardwareScaling);
+    sharpness.reset();
     if (announce && toast) {
       toast.textContent = QUALITY_LABELS[q];
       toast.classList.remove('hidden');
@@ -862,6 +867,10 @@ async function main(): Promise<void> {
       monitor.frame(engine.getDeltaTime())
     ) {
       applyQuality('low', true);
+    }
+    if (!document.hidden && quality === 'high') {
+      const scaling = sharpness.frame(engine.getDeltaTime());
+      if (scaling !== null) engine.setHardwareScalingLevel(scaling);
     }
     if (!document.hidden) {
       const view = tuner.frame(engine.getDeltaTime());

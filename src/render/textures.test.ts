@@ -3,7 +3,8 @@ import { test } from 'node:test';
 
 import { BLOCK_IDS } from '../map/blocks.ts';
 import { ATLAS_TILES } from './chunkMesh.ts';
-import { atlasPixels } from './textures.ts';
+import { ATLAS_CELL, ATLAS_PAD } from './atlasPlugin.ts';
+import { atlasPixels, padAtlas } from './textures.ts';
 
 const SIZE = 16;
 const px = (data: Uint8Array, id: number, x: number, y: number) => {
@@ -24,4 +25,18 @@ test('plain atlas tiles have no seam lines, see-through texels stay (anti-aliasi
   let holes = 0;
   for (let y = 1; y < SIZE - 1; y++) for (let x = 1; x < SIZE - 1; x++) if (px(plain, fence, x, y)[3] === 0) holes++;
   assert.ok(holes > 50, `${holes} holes`);
+});
+
+test('padded atlas cells repeat their own tile edges, so mipmaps never mix tiles (REQ-031)', () => {
+  const data = atlasPixels();
+  const padded = padAtlas(data);
+  const w = ATLAS_CELL * ATLAS_TILES;
+  const cell = (id: number, x: number, y: number) => {
+    const i = (y * w + id * ATLAS_CELL + x) * 4;
+    return [padded[i]!, padded[i + 1]!, padded[i + 2]!, padded[i + 3]!];
+  };
+  const wall = BLOCK_IDS.wall;
+  assert.deepEqual(cell(wall, ATLAS_PAD + 5, ATLAS_PAD + 7), px(data, wall, 5, 7));
+  assert.deepEqual(cell(wall, 0, 0), px(data, wall, 0, 0));
+  assert.deepEqual(cell(wall, ATLAS_CELL - 1, ATLAS_PAD + 3), px(data, wall, SIZE - 1, 3));
 });

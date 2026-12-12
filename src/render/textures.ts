@@ -12,6 +12,7 @@ import { Color3 } from '@babylonjs/core/Maths/math.color.js';
 import type { Scene } from '@babylonjs/core/scene.js';
 
 import { BLOCK_NAMES, type BlockName } from '../map/blocks.ts';
+import { ATLAS_CELL, ATLAS_PAD, AtlasPlugin } from './atlasPlugin.ts';
 import { ATLAS_TILES } from './chunkMesh.ts';
 
 const TEXTURE_SIZE = 16;
@@ -219,22 +220,51 @@ export function atlasPixels(plain = false): Uint8Array {
 }
 
 /**
+ * The atlas with every 16 px tile in a 32 px cell whose 8 px border
+ * repeats the tile's edge texels, so mipmap levels down to one texel per
+ * cell never mix two tiles (REQ-031).
+ */
+export function padAtlas(data: Uint8Array): Uint8Array {
+  const srcW = TEXTURE_SIZE * ATLAS_TILES;
+  const w = ATLAS_CELL * ATLAS_TILES;
+  const out = new Uint8Array(w * ATLAS_CELL * 4);
+  const clamp = (v: number) => Math.min(TEXTURE_SIZE - 1, Math.max(0, v));
+  for (let t = 0; t < ATLAS_TILES; t++) {
+    for (let y = 0; y < ATLAS_CELL; y++) {
+      for (let x = 0; x < ATLAS_CELL; x++) {
+        const sx = clamp(x - ATLAS_PAD);
+        const sy = clamp(y - ATLAS_PAD);
+        const from = (sy * srcW + t * TEXTURE_SIZE + sx) * 4;
+        out.set(data.subarray(from, from + 4), (y * w + t * ATLAS_CELL + x) * 4);
+      }
+    }
+  }
+  return out;
+}
+
+/**
  * One texture atlas with a 16x16 tile per block id (left to right) and a
  * single material shared by every chunk mesh.
  */
-export function createAtlasMaterial(scene: Scene, plain = false): StandardMaterial {
-  const width = TEXTURE_SIZE * ATLAS_TILES;
-  const data = atlasPixels(plain);
+export function createAtlasMaterial(
+  scene: Scene,
+  plain = false,
+  fadeStuds = false,
+): { material: StandardMaterial; plugin: AtlasPlugin } {
+  // Mipmaps (REQ-031, against aliasing): seams and speckles fade into each
+  // tile's average colour with distance; the padded cells keep tiles apart.
+  // Close up the texels stay sharp (nearest magnification).
   const texture = new RawTexture(
-    data,
-    width,
-    TEXTURE_SIZE,
+    padAtlas(atlasPixels(plain)),
+    ATLAS_CELL * ATLAS_TILES,
+    ATLAS_CELL,
     Constants.TEXTUREFORMAT_RGBA,
     scene,
+    true,
     false,
-    false,
-    Texture.NEAREST_SAMPLINGMODE,
+    Constants.TEXTURE_NEAREST_LINEAR_MIPLINEAR,
   );
+  texture.anisotropicFilteringLevel = 8;
   texture.name = plain ? 'plainAtlas' : 'blockAtlas';
   texture.wrapU = Texture.CLAMP_ADDRESSMODE;
   texture.wrapV = Texture.CLAMP_ADDRESSMODE;
@@ -248,5 +278,6 @@ export function createAtlasMaterial(scene: Scene, plain = false): StandardMateri
   // Low, tight highlight for a molded-plastic sheen.
   material.specularColor = new Color3(0.18, 0.18, 0.18);
   material.specularPower = 48;
-  return material;
+  const plugin = new AtlasPlugin(material, fadeStuds);
+  return { material, plugin };
 }

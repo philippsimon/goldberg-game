@@ -49,6 +49,11 @@ export interface ChunkGeometry {
   normals: number[];
   uvs: number[];
   indices: number[];
+  /**
+   * Stud meshes only: each vertex's height above its top face, so studs
+   * can sink smoothly with distance (REQ-031).
+   */
+  lift?: number[];
 }
 
 export interface Face {
@@ -324,6 +329,7 @@ export function pushStud(
         [tileU(id, 0.7), tileV(0.3)],
       ],
     );
+    geo.lift?.push(0, y1 - top, y1 - top, 0);
   }
   // Top cap as a fan; angles decrease so it faces up (like the +Y face).
   const base = geo.positions.length / 3;
@@ -332,6 +338,7 @@ export function pushStud(
     geo.positions.push(cx + c * r, y1, cz + sn * r);
     geo.normals.push(0, 1, 0);
     geo.uvs.push(tileU(id, 0.5 + c * 0.3), tileV(0.5 + sn * 0.3));
+    geo.lift?.push(y1 - top);
   }
   for (let k = 1; k < STUD_SEGMENTS - 1; k++) {
     geo.indices.push(base, base + k + 1, base + k);
@@ -586,7 +593,7 @@ export function buildStudGeometry(
   options: MeshOptions = {},
 ): ChunkGeometry {
   const h = options.voxelHeight ?? PLATE_HEIGHT;
-  const geo: ChunkGeometry = { positions: [], normals: [], uvs: [], indices: [] };
+  const geo: ChunkGeometry = { positions: [], normals: [], uvs: [], indices: [], lift: [] };
   const x0 = cx * CHUNK_SIZE - world.sizeX / 2;
   const z0 = cz * CHUNK_SIZE - world.sizeZ / 2;
   const x1 = Math.min(x0 + CHUNK_SIZE, chunkEnd(world, 'x'));

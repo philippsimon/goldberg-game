@@ -10,8 +10,6 @@ export interface QualitySettings {
   studs: boolean;
   /** Studs within this distance, studs (their own level against aliasing). */
   studDistance: number;
-  /** Seam lines and textures within this distance; plain colours beyond. */
-  lineDistance: number;
   /** Babylon hardware scaling level: 1 = full resolution, higher = fewer pixels. */
   hardwareScaling: number;
   /** Distance levels (REQ-037): full pieces, then Duplo-size boxes. */
@@ -28,9 +26,8 @@ export const QUALITY_SETTINGS: Record<Quality, QualitySettings> = {
   high: {
     studs: true,
     // Proposed (owner request 2026-12-12, against aliasing): studs up to
-    // about 12 m, lines and textures up to about 23 m.
-    studDistance: 32,
-    lineDistance: 96,
+    // about 17 m, sinking smoothly over the outer half.
+    studDistance: 48,
     hardwareScaling: 1,
     // Full detail up to about 70 m so buildings do not change style just
     // before the player (owner request 2026-12-12).
@@ -46,7 +43,6 @@ export const QUALITY_SETTINGS: Record<Quality, QualitySettings> = {
   low: {
     studs: false,
     studDistance: 0,
-    lineDistance: 40,
     hardwareScaling: 1.25,
     nearDistance: 112,
     midDistance: 320,
@@ -172,4 +168,58 @@ export class ViewDistanceTuner {
     this.time = 0;
     this.frames = 0;
   }
+}
+
+/**
+ * Anti-aliasing by sharper rendering where the device allows it (owner
+ * request 2026-12-12): on high-density screens the game first renders at
+ * CSS pixels (scaling 1); when the average frame rate over `windowMs` is
+ * at or above `raiseFps`, it switches to the full device resolution
+ * (`sharp`, such as 0.5 for twice the pixels per side), which smooths edges
+ * and texture detail. Below `lowerFps` it goes back for the rest of the
+ * session, so it never swings back and forth. Thresholds proposed.
+ */
+export class SharpnessTuner {
+  scaling = 1;
+  private time = 0;
+  private frames = 0;
+  private gaveUp = false;
+
+  constructor(
+    private readonly sharp: number,
+    private readonly options = { windowMs: 1500, raiseFps: 55, lowerFps: 45 },
+  ) {}
+
+  /** Feed one frame's duration; returns the new scaling when it changes. */
+  frame(dtMs: number): number | null {
+    if (dtMs <= 0 || dtMs > 500 || this.sharp >= 1) return null;
+    this.time += dtMs;
+    this.frames++;
+    if (this.time < this.options.windowMs) return null;
+    const fps = (this.frames * 1000) / this.time;
+    this.time = 0;
+    this.frames = 0;
+    if (this.scaling === 1 && !this.gaveUp && fps >= this.options.raiseFps) {
+      this.scaling = this.sharp;
+      return this.scaling;
+    }
+    if (this.scaling < 1 && fps < this.options.lowerFps) {
+      this.scaling = 1;
+      this.gaveUp = true;
+      return 1;
+    }
+    return null;
+  }
+
+  /** Back to CSS pixels, with a new chance (quality change). */
+  reset(): void {
+    this.scaling = 1;
+    this.time = 0;
+    this.frames = 0;
+  }
+}
+
+/** Sharpest scaling worth trying for a device pixel ratio (at most 2x). */
+export function sharpScaling(devicePixelRatio: number): number {
+  return 1 / Math.min(2, Math.max(1, devicePixelRatio || 1));
 }

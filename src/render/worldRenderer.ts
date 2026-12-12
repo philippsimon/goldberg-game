@@ -54,6 +54,7 @@ import {
   squaresWithin,
 } from './levels.ts';
 import { combinedSource } from './surroundingsSource.ts';
+import { AtlasPlugin, STUD_LIFT_ATTRIBUTE } from './atlasPlugin.ts';
 import { createAtlasMaterial } from './textures.ts';
 
 /** Upload geometry into a new mesh, or return null if empty. */
@@ -71,6 +72,7 @@ export function meshFrom(
   data.uvs = geo.uvs;
   data.indices = geo.indices;
   data.applyToMesh(mesh);
+  if (geo.lift) mesh.setVerticesData(STUD_LIFT_ATTRIBUTE, geo.lift, false, 1);
   mesh.material = material;
   mesh.isPickable = false;
   mesh.doNotSyncBoundingInfo = true;
@@ -126,15 +128,16 @@ export class WorldRenderer {
   /** Offset of the voxel world in the map grid, studs. */
   private readonly offset: number;
   private readonly material: StandardMaterial;
-  /** Plain colours without seam lines, for everything farther away. */
+  /** Plain colours without seam lines, for the coarse levels. */
   private readonly plainMaterial: StandardMaterial;
-  /** Horizontal distance (studs) within which chunks show studs. */
-  studDistance: number;
+  /** Studs that sink into their top faces with distance (REQ-031). */
+  private readonly studMaterial: StandardMaterial;
+  private readonly studPlugin: AtlasPlugin;
   /**
-   * Horizontal distance (studs) within which near chunks show seam lines
-   * and textures; farther ones and all coarse levels are plain colours.
+   * Horizontal distance (studs) within which chunks show studs; they
+   * sink smoothly over its outer half.
    */
-  lineDistance = 96;
+  studDistance: number;
   /** False on the low quality level: no studs at all. */
   studsEnabled = true;
   distances: LevelDistances;
@@ -153,11 +156,15 @@ export class WorldRenderer {
     this.studDistance = options.studDistance;
     this.distances = options.distances;
     this.surroundingsDistances = options.surroundingsDistances ?? { far: 900, view: 2600 };
-    this.material = createAtlasMaterial(scene);
+    this.material = createAtlasMaterial(scene).material;
     // The atlas material never changes: skip per-frame shader checks.
     this.material.freeze();
-    this.plainMaterial = createAtlasMaterial(scene, true);
+    this.plainMaterial = createAtlasMaterial(scene, true).material;
     this.plainMaterial.freeze();
+    // Not frozen: the stud fade follows the player every frame.
+    const studs = createAtlasMaterial(scene, false, true);
+    this.studMaterial = studs.material;
+    this.studPlugin = studs.plugin;
     this.tops = createColumnTops(world);
     const sur = options.surroundings;
     this.surroundings = sur ?? null;
@@ -316,7 +323,12 @@ export class WorldRenderer {
     });
 
     this.updateStuds(x, z, nearWanted.map((s) => s.key), unlimited);
-    this.updateLines(x, z);
+    Object.assign(this.studPlugin.studFade, {
+      x,
+      z,
+      start: this.studDistance * 0.5,
+      end: this.studDistance,
+    });
     this.updateDuploStuds(x, z, unlimited);
   }
 
@@ -365,7 +377,7 @@ export class WorldRenderer {
       if (!tile || this.duploStuds.get(s.key)?.signature === tile.signature) continue;
       if (builds-- <= 0) break;
       this.duploStuds.get(s.key)?.mesh?.dispose();
-      const geo: ChunkGeometry = { positions: [], normals: [], uvs: [], indices: [] };
+      const geo: ChunkGeometry = { positions: [], normals: [], uvs: [], indices: [], lift: [] };
       // Four big studs per 2 x 2 Duplo brick (REQ-040).
       const p = DUPLO_STUD_PITCH;
       for (let gz = s.j * MID_TILE; gz < (s.j + 1) * MID_TILE; gz += p) {
@@ -378,7 +390,7 @@ export class WorldRenderer {
         }
       }
       this.duploStuds.set(s.key, {
-        mesh: meshFrom(`duplo_${s.key}`, geo, this.material, this.scene),
+        mesh: meshFrom(`duplo_${s.key}`, geo, this.studMaterial, this.scene),
         signature: tile.signature,
       });
     }
@@ -386,16 +398,6 @@ export class WorldRenderer {
       if (closeKeys.has(key) && mid.tiles.has(key)) continue;
       built.mesh?.dispose();
       this.duploStuds.delete(key);
-    }
-  }
-
-  /** Near chunks: textures and seam lines close by, plain colours farther. */
-  private updateLines(x: number, z: number): void {
-    const close = new Set(this.chunksWithin(x, z, this.lineDistance).map((s) => s.key));
-    for (const [key, mesh] of this.near) {
-      if (!mesh) continue;
-      const material = close.has(key) ? this.material : this.plainMaterial;
-      if (mesh.material !== material) mesh.material = material;
     }
   }
 
@@ -410,7 +412,7 @@ export class WorldRenderer {
         const [cx, cz] = key.split(',').map(Number) as [number, number];
         this.studs.set(
           key,
-          meshFrom(`studs_${key}`, buildStudGeometry(this.world, cx, cz), this.material, this.scene),
+          meshFrom(`studs_${key}`, buildStudGeometry(this.world, cx, cz), this.studMaterial, this.scene),
         );
       }
       this.studs.get(key)?.setEnabled(want);
