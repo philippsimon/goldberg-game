@@ -68,7 +68,8 @@ Each building part keeps its own heights, pitched roofs follow the roof
 surfaces of the data in slope and ridge bricks, and wall and roof colours
 show the building's use ([REQ-041](docs/requirements/REQ-041.md)). Around it the surroundings
 continue to about 4 km in each direction in Duplo bricks: terrain, streets,
-fields, forests, water and every building as a solid block, loaded as you
+fields, forests, water and every building, with pitched roofs of Duplo
+slope bricks, loaded as you
 approach and climbed one Duplo brick at a time
 ([REQ-038](docs/requirements/REQ-038.md)). These are 2 × 2 and 2 × 4 Duplo
 bricks of the usual Duplo size (each Duplo stud covers 2 × 2 toy studs, a
