@@ -233,7 +233,7 @@ export function buildCoarseGeometry(
       const u1 = 1 - (joined & 2 ? UV_NO_SEAM : UV_INSET);
       const v0 = joined & 4 ? UV_NO_SEAM : UV_INSET;
       const v1 = 1 - (joined & 8 ? UV_NO_SEAM : UV_INSET);
-      const su = (id: number, t: number) => (id + t) / ATLAS_TILES;
+      const su = (id: number, t: number) => (materialOf(id) + t) / ATLAS_TILES;
       const tu = (t: number) => su(cell.topId, t);
       pushQuad(
         geo,

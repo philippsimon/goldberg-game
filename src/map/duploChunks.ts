@@ -7,7 +7,7 @@
  * again when needed.
  */
 
-import { AIR, BLOCK_IDS } from './blocks.ts';
+import { AIR, BLOCK_IDS, isSlope, materialOf } from './blocks.ts';
 import {
   type Chunk,
   CHUNK_SIZE,
@@ -17,7 +17,14 @@ import {
   type VoxelWorld,
 } from './model.ts';
 import { packShape } from './pieces.ts';
-import { DUPLO_PLATES, DUPLO_STUDS, duploPartner, duploTreeLevels } from './surroundings.ts';
+import { slopeOf } from './slopes.ts';
+import {
+  DUPLO_PLATES,
+  DUPLO_SLOPE_LAYERS,
+  DUPLO_STUDS,
+  duploPartner,
+  duploTreeLevels,
+} from './surroundings.ts';
 import type { SurroundingsWorld } from './surroundingsWorld.ts';
 
 const AREA = CHUNK_SIZE * CHUNK_SIZE;
@@ -43,9 +50,13 @@ export function columnBlock(col: Column, layer: number): number {
   const { ground, top, topId } = col;
   if (topId === AIR) return AIR;
   if (y < ground - DUPLO_PLATES) return BLOCK_IDS.earth;
-  if (y < ground) return topId === BLOCK_IDS.roof ? BLOCK_IDS.paved : topId;
-  if (topId === BLOCK_IDS.roof && y < top) {
-    return y < top - DUPLO_PLATES ? BLOCK_IDS.wall : BLOCK_IDS.roof;
+  const building = topId === BLOCK_IDS.roof || isSlope(topId);
+  if (y < ground) return building ? BLOCK_IDS.paved : topId;
+  // Buildings: walls under a flat roof brick or a Duplo slope brick
+  // (REQ-041), which fills the top two layers.
+  if (building && y < top) {
+    const layers = isSlope(topId) ? DUPLO_SLOPE_LAYERS : 1;
+    return y < top - layers * DUPLO_PLATES ? BLOCK_IDS.wall : topId;
   }
   const floor = Math.max(ground, top);
   if (y >= floor && y < col.solid) return col.solidId;
@@ -166,6 +177,21 @@ export class DuploChunks implements OuterChunks {
 }
 
 /**
+ * The toy-brick cell at stud (sx, sz) of a Duplo slope brick 2 x 2 x 2
+ * (REQ-041, part 70676) in its upper or lower layer: the uphill half is
+ * plain brick (with the Duplo studs on top), the downhill half falls two
+ * layers over two studs, drawn as 45° slope cells of one layer each.
+ */
+function duploSlopeCell(id: number, sx: number, sz: number, upper: boolean): number {
+  const c = slopeOf(id)!;
+  const along = c.dir < 2 ? sx : sz;
+  const k = c.dir === 0 || c.dir === 2 ? along : DUPLO_STUDS - 1 - along;
+  const plain = materialOf(id);
+  if (upper) return k < 2 ? plain : k === 2 ? id : AIR;
+  return k < 3 ? plain : id;
+}
+
+/**
  * A chunk of Duplo bricks from its 4 x 4 cell columns (row-major), with
  * minimum corner (x0, z0) and map cell coordinates (mx, mz) of its first
  * cell, which decide how cells join into 2 x 4 bricks.
@@ -190,8 +216,16 @@ export function duploChunk(cols: readonly Column[], x0: number, z0: number, mx: 
         const [px, pz] = duploPartner(mx + i, mz + j, L);
         const pi = px - mx;
         const pj = pz - mz;
+        // Duplo slope bricks (REQ-041) stay single bricks.
+        const slope = slopeOf(id);
+        const upper = L * DUPLO_PLATES >= cols[j * CELLS + i]!.top - DUPLO_PLATES;
         const joined =
-          pi >= 0 && pj >= 0 && pi < CELLS && pj < CELLS && columnBlock(cols[pj * CELLS + pi]!, L) === id;
+          !slope &&
+          pi >= 0 &&
+          pj >= 0 &&
+          pi < CELLS &&
+          pj < CELLS &&
+          columnBlock(cols[pj * CELLS + pi]!, L) === id;
         const oi = joined ? Math.min(i, pi) : i;
         const oj = joined ? Math.min(j, pj) : j;
         const w = joined && pi !== i ? 2 * DUPLO_STUDS : DUPLO_STUDS;
@@ -203,7 +237,9 @@ export function duploChunk(cols: readonly Column[], x0: number, z0: number, mx: 
               const lx = i * DUPLO_STUDS + sx;
               const lz = j * DUPLO_STUDS + sz;
               const k = layer * AREA + lz * CHUNK_SIZE + lx;
-              data[k] = id;
+              const cell = slope ? duploSlopeCell(id, sx, sz, upper) : id;
+              if (cell === AIR) continue;
+              data[k] = cell;
               shape[k] = packShape(w, d, lx - oi * DUPLO_STUDS, lz - oj * DUPLO_STUDS, true);
             }
           }

@@ -7,6 +7,7 @@ import { columnBlock, duploChunk } from './duploChunks.ts';
 import { type Chunk, createWorld, getBlock, hasColumn, type VoxelWorld } from './model.ts';
 import { pieceAt, removePiece } from './pieces.ts';
 import { placePiece, planPlacement } from './placement.ts';
+import { slopeId } from './slopes.ts';
 
 const P = 3;
 
@@ -19,7 +20,7 @@ function columns() {
       cols.push({
         ground: 60,
         top: building ? 72 : 60,
-        topId: building ? BLOCK_IDS.roof : BLOCK_IDS.grass,
+        topId: building ? BLOCK_IDS.roof : (BLOCK_IDS.grass as number),
         solid: 0,
         solidId: 0,
         crown: [] as Array<[number, number]>,
@@ -117,4 +118,22 @@ test('a Duplo brick aimed into a gap of its size slides into it (REQ-040)', () =
   assert.deepEqual([piece.x, piece.y, piece.z], [8, 54, -8]);
   // The other way round it does not fit.
   assert.equal(planPlacement(world, hit, { id: BLOCK_IDS.grass, w: 8, d: 4, duplo: true }, P), null);
+});
+
+test('a Duplo slope brick 2 x 2 x 2 fills two layers as a wedge (REQ-041)', () => {
+  const slope = slopeId(0, 0, 1); // tile, falling towards +x
+  const cols = columns();
+  cols[15] = { ...cols[15]!, top: 78, topId: slope };
+  assert.equal(columnBlock(cols[15]!, 10), BLOCK_IDS.wall);
+  assert.equal(columnBlock(cols[15]!, 11), slope);
+  assert.equal(columnBlock(cols[15]!, 12), slope);
+  const chunk = duploChunk(cols, 0, 0, 100, 200);
+  // Cell (3, 3): studs 12..15 along x; upper layer 12, lower layer 11.
+  const at = (sx: number, layer: number) =>
+    chunk.data[(layer * 6 + 3 - chunk.base) * 256 + 12 * 16 + 12 + sx]!;
+  // Upper layer: plain brick (with the studs) on the uphill half, one
+  // slope cell, then open air at the eaves.
+  assert.deepEqual([0, 1, 2, 3].map((sx) => at(sx, 12)), [BLOCK_IDS.tile, BLOCK_IDS.tile, slope, BLOCK_IDS.air]);
+  // Lower layer: plain brick, then the slope cell at the eaves.
+  assert.deepEqual([0, 1, 2, 3].map((sx) => at(sx, 11)), [BLOCK_IDS.tile, BLOCK_IDS.tile, BLOCK_IDS.tile, slope]);
 });

@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { plateLayerOf } from './area.ts';
-import { BLOCK_IDS } from './blocks.ts';
+import { BLOCK_IDS, materialOf } from './blocks.ts';
 import { METERS_PER_STUD } from './scale.ts';
+import { slopeOf } from './slopes.ts';
 import {
   addToOverview,
   createOverview,
@@ -20,6 +21,7 @@ import {
   gridHeight,
   indexSources,
   plantHeights,
+  sideBlockOf,
   type SurroundingsSource,
   TILE_CELLS,
   TILE_STUDS,
@@ -117,6 +119,48 @@ test('buildings become solid roof blocks at their height and forests grow trees'
   assert.equal(heights.solidId[k], BLOCK_IDS.wood);
   assert.ok(heights.solid[k]! >= tile.top[k]! + 3 * DUPLO_PLATES);
   assert.ok(heights.canopy[k]! > heights.solid[k]!);
+});
+
+test('pitched roofs become Duplo slope bricks 2 x 2 x 2 (REQ-041)', () => {
+  const m = METERS_PER_STUD * DUPLO_STUDS;
+  const at = (cells: number) => cells * m - TILE_STUDS * METERS_PER_STUD;
+  // A house of 10 x 7 cells with a 45° gable roof whose ridge runs
+  // east-west over the middle of row 13.
+  const ring: Array<[number, number]> = [
+    [at(10), at(10)],
+    [at(20), at(10)],
+    [at(20), at(17)],
+    [at(10), at(17)],
+  ];
+  const eaves = 386;
+  const ridge = eaves + 3.5 * m;
+  const src = source({
+    buildings: [
+      {
+        g: 380,
+        h: 9,
+        r: [ring],
+        u: '31001_1010',
+        i: 'DEBW1',
+        p: [
+          [[at(10), at(10), eaves], [at(20), at(10), eaves], [at(20), at(13.5), ridge], [at(10), at(13.5), ridge]],
+          [[at(10), at(13.5), ridge], [at(20), at(13.5), ridge], [at(20), at(17), eaves], [at(10), at(17), eaves]],
+        ],
+      },
+    ],
+  });
+  const tile = decodeTile(encodeTile(generateTile(src, indexSources(src), 0, 0)));
+  const n = TILE_CELLS;
+  const cell = (z: number) => z * n + 15;
+  assert.equal(slopeOf(tile.topId[cell(10)]!)?.dir, 3, 'south half falls to the south');
+  assert.equal(slopeOf(tile.topId[cell(16)]!)?.dir, 2, 'north half falls to the north');
+  // One course of two Duplo layers per cell towards the ridge.
+  assert.equal(tile.top[cell(11)]! - tile.top[cell(10)]!, 2 * DUPLO_PLATES);
+  assert.equal(tile.top[cell(12)]! - tile.top[cell(11)]!, 2 * DUPLO_PLATES);
+  assert.equal(tile.top[cell(15)]! - tile.top[cell(16)]!, 2 * DUPLO_PLATES);
+  assert.ok([BLOCK_IDS.tile, BLOCK_IDS.roof].includes(materialOf(tile.topId[cell(10)]!) as 7 | 22));
+  // From afar the sides under a slope roof are walls.
+  assert.equal(sideBlockOf(tile.topId[cell(10)]!), BLOCK_IDS.wall);
 });
 
 test('single trees, tree rows and scrub become plants (REQ-039)', () => {
