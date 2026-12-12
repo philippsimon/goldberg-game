@@ -183,10 +183,10 @@ function stepAt(world: VoxelWorld, x0: number, plates: number): void {
   }
 }
 
-test('walking climbs steps of one and two plates without jumping', () => {
-  assert.equal(STEP_PLATES, 2);
+test('walking climbs steps of one to three plates without jumping', () => {
+  assert.equal(STEP_PLATES, P);
   const east: PlayerInput = { vx: WALK_SPEED, vz: 0, jump: false };
-  for (const plates of [1, 2]) {
+  for (const plates of [1, 2, 3]) {
     const world = flatWorld();
     stepAt(world, 4, plates);
     const s = run(world, spawn(world), east, 1);
@@ -196,9 +196,9 @@ test('walking climbs steps of one and two plates without jumping', () => {
   }
 });
 
-test('a one-brick step still needs a jump', () => {
+test('a step higher than one brick still needs a jump', () => {
   const world = flatWorld();
-  stepAt(world, 4, P);
+  stepAt(world, 4, P + 1);
   const s = run(world, spawn(world), { vx: WALK_SPEED, vz: 0, jump: false }, 1);
   assert.ok(s.x < 4 - PLAYER_RADIUS + 0.01, `x=${s.x}`);
   assert.ok(near(s.y, FLOOR), `y=${s.y}`);

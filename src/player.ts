@@ -52,8 +52,8 @@ export const TERMINAL_SPEED = 60;
  * (60 / 240 = 0.25 < 0.4).
  */
 const MAX_STEP = 1 / 240;
-/** Highest step climbed by walking: two plates (REQ-024). */
-export const STEP_PLATES = 2;
+/** Highest step climbed by walking: one brick, three plates (REQ-024). */
+export const STEP_PLATES = 3;
 /** Gap kept between the player and a touched face. */
 const EPSILON = 1e-4;
 
