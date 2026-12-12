@@ -24,4 +24,7 @@ features: goldberg-area/features.json
 buildingData: goldberg-area/buildings.json
 # Buildings are added in reviewed steps of at most two (REQ-036); each
 # entry is a LoD2 building id and includes all of its parts.
-buildings: []
+buildings:
+  # Step 1: the two two-storey school wings west of the centre.
+  - DEBW_001000spBvn
+  - DEBW_001000spBvm
