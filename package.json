@@ -18,7 +18,7 @@
     "requirements:generate": "tsx scripts/generate-requirements.ts",
     "requirements:check": "tsx scripts/generate-requirements.ts --check",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test scripts/generate-requirements.test.ts scripts/area-sources.test.ts src/player.test.ts src/map/map.test.ts src/map/model.test.ts src/map/legoTiles.test.ts src/map/area.test.ts src/map/surroundings.test.ts src/map/surroundingsWorld.test.ts src/map/duploChunks.test.ts src/map/raycast.test.ts src/map/pieces.test.ts src/map/placement.test.ts src/map/slopes.test.ts src/map/roofs.test.ts src/map/ground.test.ts src/render/chunkMesh.test.ts src/render/coarseMesh.test.ts src/render/quality.test.ts src/render/textures.test.ts src/render/debugOverlay.test.ts src/touch.test.ts src/gamepad.test.ts src/fullscreen.test.ts src/loading.test.ts"
+    "test": "tsx --test scripts/generate-requirements.test.ts scripts/area-sources.test.ts src/player.test.ts src/map/map.test.ts src/map/model.test.ts src/map/legoTiles.test.ts src/map/area.test.ts src/map/surroundings.test.ts src/map/surroundingsWorld.test.ts src/map/duploChunks.test.ts src/map/raycast.test.ts src/map/pieces.test.ts src/map/placement.test.ts src/map/slopes.test.ts src/map/roofs.test.ts src/map/ground.test.ts src/render/chunkMesh.test.ts src/render/coarseMesh.test.ts src/render/quality.test.ts src/render/textures.test.ts src/render/debugOverlay.test.ts src/touch.test.ts src/gamepad.test.ts src/fullscreen.test.ts src/loading.test.ts src/character.test.ts"
   },
   "dependencies": {
     "@babylonjs/core": "9.39.0"

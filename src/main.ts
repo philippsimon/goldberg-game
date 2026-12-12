@@ -19,7 +19,9 @@ import { SLOPE_PIECES, type SlopeDir, type SlopeKind } from './map/slopes.ts';
 import { type Piece, PIECE_SIZES, pieceAt, removePiece } from './map/pieces.ts';
 import { placePiece, planPlacement } from './map/placement.ts';
 import { CHUNK_SIZE, getBlock, hasColumn, inGrid, type VoxelWorld } from './map/model.ts';
-import { raycastBlock, type RayHit } from './map/raycast.ts';
+import { raycastBlock, type RayHit, REACH as RAYCAST_REACH } from './map/raycast.ts';
+import { advancePhase, behindCamera, type CameraMode, nextCameraMode, teddyPose } from './character.ts';
+import { createTeddy, placeTeddy } from './render/teddy.ts';
 import { decodeOverview, type SurroundingsMeta, TILE_STUDS } from './map/surroundings.ts';
 import { DuploChunks } from './map/duploChunks.ts';
 import { SurroundingsWorld } from './map/surroundingsWorld.ts';
@@ -83,6 +85,8 @@ interface Game {
   teleport: (x: number, z: number) => void;
   /** Fog distance over the surroundings (REQ-038), studs. */
   setViewDistance: (view: number) => void;
+  /** Switch first person / behind the character (REQ-057). */
+  toggleCamera: () => CameraMode;
 }
 
 /** Materials the player can place: every map block (REQ-030). */
@@ -436,6 +440,14 @@ function createGame(
   window.addEventListener('blur', () => pressed.clear());
 
   let target: RayHit | null = null;
+  // The player's teddy (REQ-056), seen in the view from behind (REQ-057).
+  const teddy = createTeddy(scene);
+  teddy.setVisible(false);
+  let cameraMode: CameraMode = 'first';
+  let walkPhase = 0;
+  let clock = 0;
+  /** How far the camera is behind the eyes (0 in first person). */
+  let cameraBack = 0;
   /** Extra camera height for overview screenshots (debug only). */
   let eyeLift = 0;
   /** Camera offset that smooths step climbs (negative, decays to 0). */
@@ -449,7 +461,9 @@ function createGame(
   const updateTarget = (): void => {
     const dir = camera.getDirection(Vector3.Forward());
     const p = camera.position;
-    target = raycastBlock(world, [p.x, p.y, p.z], [dir.x, dir.y, dir.z]);
+    // From behind, aim through the screen centre with the same reach
+    // from the character (REQ-057).
+    target = raycastBlock(world, [p.x, p.y, p.z], [dir.x, dir.y, dir.z], RAYCAST_REACH + cameraBack);
     const piece =
       target &&
       pieceAt(world, target.x, target.y, target.z, PLATES_PER_BRICK);
@@ -493,6 +507,8 @@ function createGame(
     const { vx, vz } = walkVelocity(mx, mz, camera.rotation.y, topSpeed(!keys, run));
 
     const prevY = player.y;
+    const prevX = player.x;
+    const prevZ = player.z;
     // In the surroundings (REQ-038) wait until the ground there is loaded;
     // after a teleport, land on it.
     const groundTop = outsideTop(player.x, player.z);
@@ -532,7 +548,26 @@ function createGame(
     // popping: the lift starts below and decays within about 0.2 s.
     if (player.onGround && player.y - prevY > 0.2) stepLift -= player.y - prevY;
     stepLift *= Math.exp(-dt * 18);
-    camera.position.set(player.x, player.y + EYE_HEIGHT + stepLift + eyeLift, player.z);
+    const eye: [number, number, number] = [player.x, player.y + EYE_HEIGHT + stepLift + eyeLift, player.z];
+    if (cameraMode === 'first') {
+      camera.position.set(...eye);
+      cameraBack = 0;
+    } else {
+      const f = camera.getDirection(Vector3.Forward());
+      const behind = behindCamera(world, eye, [f.x, f.y, f.z]);
+      camera.position.set(...behind.position);
+      cameraBack = behind.distance;
+      // Animate the teddy by its walking speed (REQ-056).
+      const motion = {
+        speed: dt > 0 ? Math.hypot(player.x - prevX, player.z - prevZ) / dt : 0,
+        onGround: player.onGround,
+        vy: player.vy,
+      };
+      walkPhase = advancePhase(walkPhase, motion, dt);
+      clock += dt;
+      placeTeddy(teddy, player.x, player.y + stepLift, player.z, camera.rotation.y);
+      teddy.pose(teddyPose(motion, walkPhase, clock));
+    }
     updateTarget();
     renderer.update(player.x, player.z);
   });
@@ -621,6 +656,11 @@ function createGame(
       eyeLift = units;
     },
     picker,
+    toggleCamera: () => {
+      cameraMode = nextCameraMode(cameraMode);
+      teddy.setVisible(cameraMode === 'behind');
+      return cameraMode;
+    },
   };
 }
 
@@ -795,6 +835,7 @@ async function main(): Promise<void> {
           else if (act === 'rotate') g.picker.rotate();
           else if (act === 'materialPrev') g.picker.cycleMaterial(-1);
           else if (act === 'materialNext') g.picker.cycleMaterial(1);
+          else if (act === 'camera') g.toggleCamera();
         },
         activated: () => {
           hint?.classList.add('hidden');
@@ -921,6 +962,8 @@ async function main(): Promise<void> {
   document.addEventListener('webkitfullscreenchange', onFullscreenChange);
   window.addEventListener('keydown', (e) => {
     if (e.code === 'KeyF' && !e.repeat) fullscreenAction();
+    // Camera behind the character (REQ-057).
+    if (e.code === 'KeyV' && !e.repeat) game.toggleCamera();
   });
 
   // Debug overlay (REQ-032): off by default, F3 toggles, ?debug=1 starts on.
@@ -988,6 +1031,11 @@ async function main(): Promise<void> {
       rotY: game.camera.rotation.y,
     }),
     teleport: (x: number, z: number) => game.teleport(x, z),
+    toggleCamera: () => game.toggleCamera(),
+    getCamera: () => {
+      const p = game.camera.position;
+      return { x: p.x, y: p.y, z: p.z };
+    },
     setView: (rotX: number, rotY: number) => {
       game.camera.rotation.x = rotX;
       game.camera.rotation.y = rotY;

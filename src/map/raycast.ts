@@ -28,6 +28,8 @@ export function raycastBlock(
   maxDistance: number = REACH,
   /** World units per grid layer (a plate, REQ-028); 1 for cubic voxels. */
   voxelHeight: number = PLATE_HEIGHT,
+  /** Which blocks stop the ray; every solid block by default. */
+  stops: (id: number) => boolean = isSolid,
 ): RayHit | null {
   const len = Math.hypot(direction[0], direction[1], direction[2]);
   if (len === 0) return null;
@@ -61,7 +63,7 @@ export function raycastBlock(
   let normal: [number, number, number] = [0, 0, 0];
   let distance = 0;
   while (distance <= maxDistance) {
-    if (isSolid(getBlock(world, cell[0], cell[1], cell[2]))) {
+    if (stops(getBlock(world, cell[0], cell[1], cell[2]))) {
       return { x: cell[0], y: cell[1], z: cell[2], distance, normal };
     }
     const axis =
