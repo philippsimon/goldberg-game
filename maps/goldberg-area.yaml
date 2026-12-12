@@ -4,11 +4,14 @@
 # - heights.bin.gz: LGL Baden-Württemberg DGM1 terrain model, 1 m grid
 #   (Datenlizenz Deutschland, © LGL, www.lgl-bw.de);
 # - features.json: OpenStreetMap ground features
-#   (© OpenStreetMap contributors, ODbL 1.0).
+#   (© OpenStreetMap contributors, ODbL 1.0);
+# - buildings.json: LGL 3D building model LoD2 building parts
+#   (Datenlizenz Deutschland, © LGL, www.lgl-bw.de).
 # Centre (owner-chosen site, REQ-036): 48.6989 N, 9.0130 E; 300 m to each side.
 # Import command used:
 #   npx tsx scripts/import-area.ts --osm <map.osm> --dgm <dgm1 dir>
-#     --lat 48.6989 --lon 9.0130 --half 300 --name goldberg-area
+#     --lod2 <LoD2 gml dir> --lat 48.6989 --lon 9.0130 --half 300
+#     --name goldberg-area
 
 name: goldberg-area
 type: area
@@ -18,3 +21,7 @@ depth: 10
 headroom: 30
 heights: goldberg-area/heights.bin.gz
 features: goldberg-area/features.json
+buildingData: goldberg-area/buildings.json
+# Buildings are added in reviewed steps of at most two (REQ-036); each
+# entry is a LoD2 building id and includes all of its parts.
+buildings: []

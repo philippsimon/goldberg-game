@@ -6,7 +6,7 @@
  */
 
 import { BLOCK_IDS, BLOCK_NAMES, type BlockName } from './blocks.ts';
-import { CHUNK_SIZE, createWorld, type VoxelWorld } from './model.ts';
+import { CHUNK_SIZE, createWorld, getBlock, setBlock, type VoxelWorld } from './model.ts';
 import { applyPieceRecipe, PIECE_STYLES, type PieceStyle } from './pieces.ts';
 import { METERS_PER_BRICK, METERS_PER_STUD, PLATES_PER_BRICK } from './scale.ts';
 
@@ -28,6 +28,22 @@ export interface AreaFeature {
   line?: Array<[number, number]>;
   /** Full width of a line feature in metres. */
   width?: number;
+}
+
+/**
+ * One building part from the LGL LoD2 model (REQ-036): ground outline in
+ * metres [east, north] around the centre, heights in metres above sea
+ * level, and the LoD2 roof type code (1000 = flat).
+ */
+export interface AreaBuilding {
+  id: string;
+  ground: number;
+  /** Lowest roof point (top of the walls). */
+  eaves: number;
+  /** Highest roof point. */
+  ridge: number;
+  roof: number;
+  rings: Array<Array<[number, number]>>;
 }
 
 /**
@@ -85,6 +101,8 @@ export interface AreaSource {
   /** Terrain heights in metres, row by row from south-west. */
   heights: Float32Array;
   features: AreaFeature[];
+  /** Building parts to build (REQ-036 steps), from the LoD2 data. */
+  buildings?: AreaBuilding[];
   /** Diggable ground below the lowest point, metres. */
   depth: number;
   /** Free space above the highest point, metres. */
@@ -173,6 +191,17 @@ function fillRings(
   rings: Array<Array<[number, number] | number[]>>,
   id: number,
 ): void {
+  forEachInRings(size, rings, (c) => {
+    out[c] = id;
+  });
+}
+
+/** Call `visit` with the grid index of every column inside the rings. */
+function forEachInRings(
+  size: number,
+  rings: Array<Array<[number, number] | number[]>>,
+  visit: (index: number) => void,
+): void {
   let z0 = Infinity;
   let z1 = -Infinity;
   for (const ring of rings) {
@@ -201,7 +230,7 @@ function fillRings(
     for (let k = 0; k + 1 < xs.length; k += 2) {
       const c0 = Math.max(0, Math.ceil(xs[k]! - 0.5));
       const c1 = Math.min(size - 1, Math.floor(xs[k + 1]! - 0.5));
-      for (let c = c0; c <= c1; c++) out[row * size + c] = id;
+      for (let c = c0; c <= c1; c++) visit(row * size + c);
     }
   }
 }
@@ -250,6 +279,68 @@ export function sampleHeight(src: AreaSource, east: number, north: number): numb
     h(i, j + 1) * (1 - u) * v +
     h(i + 1, j + 1) * u * v
   );
+}
+
+/** Storey height used to count floors from the wall height, metres. */
+const STOREY_M = 3.5;
+
+/**
+ * Stamp one LoD2 building part (REQ-036): brick walls on the outline
+ * with window ribbons per floor and solid corners, a hollow inside on a
+ * paved floor, and a flat roof slab one brick thick at the eaves height.
+ * The terrain inside the outline is levelled to the floor: gravel plates
+ * fill dips, higher ground is cut away. Pitched roofs are flattened for
+ * now.
+ */
+export function stampAreaBuilding(
+  world: VoxelWorld,
+  b: AreaBuilding,
+  toPlates: (heightM: number) => number,
+): void {
+  const size = world.sizeX;
+  const half = size / 2;
+  const gx = (m: number) => m / METERS_PER_STUD + half;
+  const inside = new Set<number>();
+  forEachInRings(size, b.rings.map((r) => r.map(([x, z]) => [gx(x), gx(z)])), (c) =>
+    inside.add(c),
+  );
+  if (inside.size === 0) return;
+  const P = PLATES_PER_BRICK;
+  // Floor level: first air layer above the ground, on a brick boundary.
+  const base = Math.ceil(toPlates(b.ground) / P) * P;
+  const wallBricks = Math.max(2, Math.round((b.eaves - b.ground) / METERS_PER_BRICK) - 1);
+  const floors = Math.max(1, Math.round((b.eaves - b.ground) / STOREY_M));
+  const floorBricks = Math.max(3, Math.floor(wallBricks / floors));
+  const { wall, window: glass, roof, paved, gravel } = BLOCK_IDS;
+  const hasCol = (x: number, z: number) =>
+    x >= 0 && z >= 0 && x < size && z < size && inside.has(z * size + x);
+  for (const c of inside) {
+    const cx = c % size;
+    const cz = Math.floor(c / size);
+    const x = cx - half;
+    const z = cz - half;
+    // Level the ground under the building.
+    let top = world.height;
+    while (top > 0 && getBlock(world, x, top - 1, z) === BLOCK_IDS.air) top--;
+    for (let y = base; y < top; y++) setBlock(world, x, y, z, BLOCK_IDS.air);
+    for (let y = top; y < base - 1; y++) setBlock(world, x, y, z, gravel);
+    setBlock(world, x, base - 1, z, paved);
+    const outX = !hasCol(cx - 1, cz) || !hasCol(cx + 1, cz);
+    const outZ = !hasCol(cx, cz - 1) || !hasCol(cx, cz + 1);
+    const perimeter = outX || outZ;
+    const corner = outX && outZ;
+    const brick = (row: number, id: number) => {
+      for (let p = 0; p < P; p++) setBlock(world, x, base + row * P + p, z, id);
+    };
+    if (perimeter) {
+      for (let row = 0; row < wallBricks; row++) {
+        const r = row % floorBricks;
+        const ribbon = r >= 2 && r <= floorBricks - 3 && row < floors * floorBricks;
+        brick(row, ribbon && !corner ? glass : wall);
+      }
+    }
+    brick(wallBricks, roof);
+  }
 }
 
 /** Compile an area into a voxel world (REQ-036, REQ-037). */
@@ -318,6 +409,9 @@ export function compileArea(src: AreaSource): VoxelWorld {
       }
     }
   }
+  const toPlates = (heightM: number) =>
+    depthPlates + Math.round((heightM - minH) / plateM) + 1;
+  for (const b of src.buildings ?? []) stampAreaBuilding(world, b, toPlates);
   world.pieceRecipe = {
     seed: AREA_PIECE_SEED,
     styles: Uint8Array.from(BLOCK_NAMES, (n) =>

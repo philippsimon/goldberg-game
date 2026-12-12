@@ -97,3 +97,49 @@ test('the area map loads unless ?map= names another map', () => {
   assert.equal(mapFromQuery('?map=goldberg'), 'goldberg');
   assert.equal(mapFromQuery('?map=../secret'), AREA_MAP);
 });
+
+test('LoD2 building parts become walls, window ribbons and a flat roof', () => {
+  const half = 20;
+  const n = 2 * half + 1;
+  const heights = new Float32Array(n * n).fill(450);
+  const m = METERS_PER_STUD;
+  // A 12 x 8 stud box, 7.9 m to the eaves (two storeys).
+  const ring: Array<[number, number]> = [
+    [0, 0],
+    [12 * m, 0],
+    [12 * m, 8 * m],
+    [0, 8 * m],
+  ];
+  const world = compileArea({
+    name: 't',
+    halfSize: half,
+    samples: n,
+    heights,
+    features: [],
+    buildings: [{ id: 'B', ground: 450, eaves: 457.9, ridge: 457.9, roof: 1000, rings: [ring] }],
+    depth: 2,
+    headroom: 12,
+  });
+  const ground = world.groundTop;
+  const base = Math.ceil(ground / P) * P;
+  const column = (x: number, z: number) => {
+    const ids: number[] = [];
+    for (let y = base; y < world.height; y++) ids.push(getBlock(world, x, y, z));
+    return ids;
+  };
+  const wallSide = column(5, 0);
+  const roofRow = wallSide.lastIndexOf(BLOCK_IDS.roof);
+  // About 7.9 m of brick walls and roof, within a brick.
+  assert.ok(Math.abs((roofRow + 1) * (METERS_PER_BRICK / P) - 7.9) < METERS_PER_BRICK);
+  assert.ok(wallSide.includes(BLOCK_IDS.window), 'window ribbon');
+  assert.ok(wallSide.includes(BLOCK_IDS.wall));
+  assert.ok(!column(0, 0).includes(BLOCK_IDS.window), 'corners are solid');
+  // Hollow inside on a paved floor, under the roof slab.
+  const inside = column(5, 4);
+  assert.equal(inside[0], BLOCK_IDS.air);
+  assert.equal(inside[roofRow], BLOCK_IDS.roof);
+  assert.equal(getBlock(world, 5, base - 1, 4), BLOCK_IDS.paved);
+  // Outside the outline the ground is untouched.
+  assert.equal(getBlock(world, 5, base, -3), BLOCK_IDS.air);
+  assert.equal(getBlock(world, 5, ground - 1, -3), BLOCK_IDS.grass);
+});

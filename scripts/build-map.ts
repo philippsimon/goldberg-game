@@ -10,7 +10,12 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { parse } from 'yaml';
 
-import { type AreaFeature, compileArea, decodeHeights } from '../src/map/area.ts';
+import {
+  type AreaBuilding,
+  type AreaFeature,
+  compileArea,
+  decodeHeights,
+} from '../src/map/area.ts';
 import { encodeWorld } from '../src/map/binary.ts';
 import { compileMap, type MapDefinition } from '../src/map/compile.ts';
 import type { VoxelWorld } from '../src/map/model.ts';
@@ -25,6 +30,9 @@ interface AreaDefinition {
   headroom: number;
   heights: string;
   features: string;
+  /** LoD2 building file and the buildings (ids, with all parts) to build. */
+  buildingData?: string;
+  buildings?: string[];
 }
 
 function compileSource(source: string): { name: string; world: VoxelWorld } {
@@ -41,6 +49,20 @@ function compileSource(source: string): { name: string; world: VoxelWorld } {
     if (grid.samples !== 2 * data.halfSize + 1) {
       throw new Error(`${source}: height grid does not match the feature area`);
     }
+    let buildings: AreaBuilding[] = [];
+    if (def.buildings?.length) {
+      if (!def.buildingData) throw new Error(`${source}: buildings need buildingData`);
+      const all = (
+        JSON.parse(readFileSync(`maps/${def.buildingData}`, 'utf8')) as {
+          buildings: AreaBuilding[];
+        }
+      ).buildings;
+      for (const id of def.buildings) {
+        const parts = all.filter((b) => b.id === id || b.id.startsWith(`${id}#`));
+        if (parts.length === 0) throw new Error(`${source}: unknown building ${id}`);
+        buildings = buildings.concat(parts);
+      }
+    }
     return {
       name: def.name,
       world: compileArea({
@@ -49,6 +71,7 @@ function compileSource(source: string): { name: string; world: VoxelWorld } {
         samples: grid.samples,
         heights: grid.heights,
         features: data.features,
+        buildings,
         depth: def.depth,
         headroom: def.headroom,
       }),

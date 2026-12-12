@@ -4,11 +4,15 @@
  * - heights.bin.gz: LGL DGM1 terrain heights on a 1 m grid around the
  *   centre (Datenlizenz Deutschland, © LGL, www.lgl-bw.de);
  * - features.json: ground features from OpenStreetMap (ODbL,
- *   © OpenStreetMap contributors) in metres relative to the centre.
+ *   © OpenStreetMap contributors) in metres relative to the centre;
+ * - buildings.json (with --lod2): building parts from the LGL 3D building
+ *   model LoD2 (Datenlizenz Deutschland, © LGL, www.lgl-bw.de): ground
+ *   outline, ground and roof heights, roof type.
  *
  * The raw downloads stay outside the repository. Usage:
  *   npx tsx scripts/import-area.ts --osm <map.osm> --dgm <dir with .xyz>
  *     --lat <deg> --lon <deg> [--half 300] [--name goldberg-area]
+ *     [--lod2 <dir with LoD2 .gml>]
  * Get the OSM file from https://api.openstreetmap.org/api/0.6/map?bbox=...
  * and the DGM1 tiles (dgm1_32_<E>_<N>_2_bw.zip, unzipped) from
  * https://opengeodata.lgl-bw.de/.
@@ -18,7 +22,12 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 
-import { encodeHeights, type AreaFeature, type FeatureKind } from '../src/map/area.ts';
+import {
+  type AreaBuilding,
+  type AreaFeature,
+  encodeHeights,
+  type FeatureKind,
+} from '../src/map/area.ts';
 import { latLonToUtm32 } from '../src/map/geo.ts';
 
 function arg(name: string, fallback?: string): string {
@@ -34,6 +43,7 @@ const lat = Number(arg('lat'));
 const lon = Number(arg('lon'));
 const half = Number(arg('half', '300'));
 const name = arg('name', 'goldberg-area');
+const lod2Dir = process.argv.includes('--lod2') ? arg('lod2') : null;
 const [E0, N0] = latLonToUtm32(lat, lon);
 const MARGIN = 15;
 
@@ -213,6 +223,51 @@ for (const m of xml.matchAll(/<relation id="(\d+)"[^>]*>([\s\S]*?)<\/relation>/g
   if (rings.length > 0 && rings.some(near)) features.push({ kind, rings });
 }
 
+// --- LGL LoD2 building parts (CityGML, ETRS89 / UTM 32 like the DGM). ---
+const buildings: AreaBuilding[] = [];
+if (lod2Dir) {
+  const round = (v: number) => Math.round(v * 100) / 100;
+  const gmls = readdirSync(lod2Dir, { recursive: true, encoding: 'utf8' }).filter((f) =>
+    f.toLowerCase().endsWith('.gml'),
+  );
+  for (const file of gmls) {
+    const gml = readFileSync(join(lod2Dir, file), 'utf8');
+    for (const m of gml.matchAll(
+      /<bldg:Building gml:id="([^"]+)">([\s\S]*?)<\/bldg:Building>\s*<\/core:cityObjectMember>/g,
+    )) {
+      // The building itself, then each BuildingPart, carries its own data.
+      m[2]!.split('<bldg:BuildingPart ').forEach((part, k) => {
+        const grounds = [
+          ...part.matchAll(/<bldg:GroundSurface[\s\S]*?<gml:posList[^>]*>([^<]+)</g),
+        ].map((g) => g[1]!.trim().split(/\s+/).map(Number));
+        if (grounds.length === 0) return;
+        const roofZ = [
+          ...part.matchAll(/<bldg:RoofSurface[\s\S]*?<gml:posList[^>]*>([^<]+)</g),
+        ].flatMap((g) => g[1]!.trim().split(/\s+/).map(Number).filter((_, i) => i % 3 === 2));
+        if (roofZ.length === 0) return;
+        const rings = grounds.map((v) => {
+          const ring: Array<[number, number]> = [];
+          for (let i = 0; i + 2 < v.length; i += 3) {
+            ring.push([round(v[i]! - E0), round(v[i + 1]! - N0)]);
+          }
+          return ring;
+        });
+        const zs = grounds.flatMap((v) => v.filter((_, i) => i % 3 === 2));
+        if (!near(rings.flat())) return;
+        const roof = /<bldg:roofType[^>]*>(\d+)</.exec(part)?.[1] ?? '1000';
+        buildings.push({
+          id: k === 0 ? m[1]! : `${m[1]!}#${k}`,
+          ground: round(Math.min(...zs)),
+          eaves: round(Math.min(...roofZ)),
+          ridge: round(Math.max(...roofZ)),
+          roof: Number(roof),
+          rings,
+        });
+      });
+    }
+  }
+}
+
 // --- Write. ---
 const dir = `maps/${name}`;
 mkdirSync(dir, { recursive: true });
@@ -230,4 +285,13 @@ writeFileSync(
     .map((f) => JSON.stringify(f))
     .join(',\n')}\n]}\n`,
 );
+if (lod2Dir) {
+  writeFileSync(
+    `${dir}/buildings.json`,
+    `{"source":"LGL Baden-Württemberg, 3D-Gebäudemodell LoD2, © LGL, www.lgl-bw.de","buildings":[\n${buildings
+      .map((b) => JSON.stringify(b))
+      .join(',\n')}\n]}\n`,
+  );
+  console.log(`Wrote ${dir}/buildings.json: ${buildings.length} building parts`);
+}
 console.log(`Wrote ${dir}: ${n}x${n} heights, features ${JSON.stringify(counts)}`);

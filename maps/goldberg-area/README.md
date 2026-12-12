@@ -9,6 +9,9 @@ files are not covered by the repository's MIT license:
   Baden-Württemberg (LGL), www.lgl-bw.de, under the Datenlizenz
   Deutschland included with the download (exact variant to confirm).
   Attribution: © LGL, www.lgl-bw.de.
+- `buildings.json`: building parts (outline, ground, eaves and ridge
+  heights, roof type) from the LGL 3D building model LoD2, under the same
+  Datenlizenz Deutschland. Attribution: © LGL, www.lgl-bw.de.
 - `features.json`: ground features extracted from OpenStreetMap,
   © OpenStreetMap contributors, available under the Open Database License
   (ODbL) 1.0, https://www.openstreetmap.org/copyright. This file is a
