@@ -14,7 +14,7 @@ import {
   validateDefinition,
   WINDOW_ROWS,
 } from './compile.ts';
-import { getBlock } from './model.ts';
+import { getBlock, storedBytes, tileAll } from './model.ts';
 import { metersToStuds, PLATES_PER_BRICK as P } from './scale.ts';
 
 const def = parse(
@@ -113,10 +113,17 @@ test('binary encoding round-trips exactly', () => {
   assert.equal(back.sizeZ, world.sizeZ);
   assert.equal(back.height, world.height);
   assert.equal(back.groundTop, world.groundTop);
-  assert.equal(Buffer.compare(back.data, world.data), 0);
-  assert.equal(Buffer.compare(back.shape, world.shape), 0);
-  // RLE should compress the flat world far below raw size.
-  assert.ok(bytes.length < world.data.length / 10);
+  tileAll(back);
+  tileAll(world);
+  assert.equal(back.chunks.length, world.chunks.length);
+  world.chunks.forEach((c, i) => {
+    const b = back.chunks[i]!;
+    assert.deepEqual([b.base, b.layers, b.fill], [c.base, c.layers, c.fill]);
+    assert.equal(Buffer.compare(b.data, c.data), 0);
+    assert.equal(Buffer.compare(b.shape, c.shape), 0);
+  });
+  // RLE should compress the flat world far below its stored size.
+  assert.ok(bytes.length < storedBytes(world) / 2 / 10);
 });
 
 test('invalid definitions are rejected', () => {
@@ -228,7 +235,11 @@ test('gravel plates are 1x1; other materials mix many sizes', () => {
 
 test('piece layout is deterministic and validated', () => {
   const again = compileMap(def);
-  assert.equal(Buffer.compare(again.shape, world.shape), 0);
+  tileAll(again);
+  tileAll(world);
+  again.chunks.forEach((c, i) => {
+    assert.equal(Buffer.compare(c.shape, world.chunks[i]!.shape), 0);
+  });
   const bad: MapDefinition = structuredClone(def);
   (bad.pieces as Record<string, string>).street = 'huge';
   assert.throws(() => validateDefinition(bad), /unknown style huge/);

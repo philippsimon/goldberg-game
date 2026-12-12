@@ -7,6 +7,8 @@
 
 import { AIR, pieceLayers } from './blocks.ts';
 import {
+  CHUNK_SIZE,
+  chunkAt,
   getBlock,
   getShape,
   setBlock,
@@ -176,38 +178,51 @@ function candidates(
 }
 
 /**
- * Split every solid cell of the world into pieces, layer by layer.
- * Plates are tiled per layer; bricks per brick row (three aligned layers,
- * all of the same material). `styleOf` picks the style for a block id.
+ * Split the solid cells of one chunk's stored window into pieces, layer by
+ * layer. Plates are tiled per layer; bricks per brick row (three aligned
+ * layers, all of the same material). Pieces stay inside the chunk, so
+ * chunks can be tiled lazily in any order (REQ-037). Cells below the
+ * window keep the 1x1 default.
  */
-export function tilePieces(
+export function tileChunk(
   world: VoxelWorld,
+  cx: number,
+  cz: number,
   styleOf: (id: number) => PieceStyle,
   platesPerBrick: number,
   seed = 1,
 ): void {
-  world.shape.fill(0);
-  const hx = world.sizeX / 2;
-  const hz = world.sizeZ / 2;
-  const assigned = new Uint8Array(world.data.length);
-  const idx = (x: number, y: number, z: number): number =>
-    (y * world.sizeZ + (z + hz)) * world.sizeX + (x + hx);
-  for (let y = 0; y < world.height; y++) {
-    const rand = seededRandom(seed * 7919 + y * 104729);
-    for (let z = -hz; z < hz; z++) {
-      for (let x = -hx; x < hx; x++) {
-        if (assigned[idx(x, y, z)]) continue;
-        const id = getBlock(world, x, y, z);
+  const chunk = chunkAt(world, cx, cz);
+  if (!chunk || chunk.layers === 0) return;
+  const { base, layers, data, shape } = chunk;
+  shape.fill(0);
+  const n = CHUNK_SIZE;
+  const maxX = Math.min(n, world.sizeX - cx * n);
+  const maxZ = Math.min(n, world.sizeZ - cz * n);
+  const assigned = new Uint8Array(data.length);
+  const at = (lx: number, layer: number, lz: number): number =>
+    (layer * n + lz) * n + lx;
+  const chunkSeed = Math.imul(cz * world.chunksX + cx + 1, 15485863);
+  for (let layer = 0; layer < layers; layer++) {
+    const y = base + layer;
+    const rand = seededRandom(seed * 7919 + y * 104729 + chunkSeed);
+    for (let lz = 0; lz < maxZ; lz++) {
+      for (let lx = 0; lx < maxX; lx++) {
+        const i = at(lx, layer, lz);
+        if (assigned[i]) continue;
+        const id = data[i]!;
         if (id === AIR) continue;
         const [from, to] = pieceLayers(id, y, platesPerBrick);
         if (from !== y) continue; // Brick rows are tiled at their base.
+        const last = to - base;
+        if (last >= layers) continue; // Cut by the window top: stays 1x1.
         const fits = (w: number, d: number): boolean => {
-          if (x + w > hx || z + d > hz) return false;
-          for (let py = from; py <= to; py++) {
+          if (lx + w > maxX || lz + d > maxZ) return false;
+          for (let l = layer; l <= last; l++) {
             for (let dz = 0; dz < d; dz++) {
               for (let dx = 0; dx < w; dx++) {
-                if (assigned[idx(x + dx, py, z + dz)]) return false;
-                if (getBlock(world, x + dx, py, z + dz) !== id) return false;
+                const j = at(lx + dx, l, lz + dz);
+                if (assigned[j] || data[j] !== id) return false;
               }
             }
           }
@@ -216,11 +231,13 @@ export function tilePieces(
         const [w, d] = candidates(styleOf(id), rand).find(([cw, cd]) =>
           fits(cw, cd),
         ) ?? [1, 1];
-        const piece = { id, x, y: from, z, w, h: to - from + 1, d };
-        stampPiece(world, piece);
-        for (let py = from; py <= to; py++) {
+        for (let l = layer; l <= last; l++) {
           for (let dz = 0; dz < d; dz++) {
-            for (let dx = 0; dx < w; dx++) assigned[idx(x + dx, py, z + dz)] = 1;
+            for (let dx = 0; dx < w; dx++) {
+              const j = at(lx + dx, l, lz + dz);
+              assigned[j] = 1;
+              shape[j] = packShape(w, d, dx, dz);
+            }
           }
         }
       }
@@ -228,14 +245,38 @@ export function tilePieces(
   }
 }
 
-/** Lay out pieces from the world's stored recipe (if any). */
+/** Style for a block id from a stored recipe. */
+function recipeStyle(styles: Uint8Array): (id: number) => PieceStyle {
+  return (id) => PIECE_STYLES[styles[id] ?? 0] ?? 'mixed';
+}
+
+/**
+ * Tile every chunk now with the given styles (tests and tools); the game
+ * uses the lazy tiler installed by applyPieceRecipe instead.
+ */
+export function tilePieces(
+  world: VoxelWorld,
+  styleOf: (id: number) => PieceStyle,
+  platesPerBrick: number,
+  seed = 1,
+): void {
+  for (let cz = 0; cz < world.chunksZ; cz++) {
+    for (let cx = 0; cx < world.chunksX; cx++) {
+      tileChunk(world, cx, cz, styleOf, platesPerBrick, seed);
+      world.chunks[cz * world.chunksX + cx]!.tiled = true;
+    }
+  }
+}
+
+/**
+ * Install the lazy piece tiler for the world's stored recipe (if any):
+ * each chunk is laid out the first time its pieces are read or changed.
+ */
 export function applyPieceRecipe(world: VoxelWorld, platesPerBrick: number): void {
   const recipe = world.pieceRecipe;
   if (!recipe) return;
-  tilePieces(
-    world,
-    (id) => PIECE_STYLES[recipe.styles[id] ?? 0] ?? 'mixed',
-    platesPerBrick,
-    recipe.seed,
-  );
+  const styleOf = recipeStyle(recipe.styles);
+  for (const chunk of world.chunks) chunk.tiled = false;
+  world.tiler = (w, cx, cz) =>
+    tileChunk(w, cx, cz, styleOf, platesPerBrick, recipe.seed);
 }

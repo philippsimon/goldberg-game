@@ -15,7 +15,7 @@ import {
   GROUND_BLOCKS,
   UNDERLAY_BLOCKS,
 } from './blocks.ts';
-import { createWorld, setBlock, type VoxelWorld } from './model.ts';
+import { createWorld, reserveLayers, setBlock, type VoxelWorld } from './model.ts';
 import { applyPieceRecipe, PIECE_STYLES, type PieceStyle } from './pieces.ts';
 import { metersToBricks, metersToStuds, PLATES_PER_BRICK } from './scale.ts';
 
@@ -66,6 +66,8 @@ export interface MapDefinition {
 
 /** Seed for the deterministic piece layout (REQ-029). */
 export const PIECE_SEED = 1;
+/** Ground bricks kept in the stored window; deeper dirt is implicit. */
+const STORED_GROUND_BRICKS = 4;
 
 /** Brick layers per floor: about 3 m at figure scale (7 x 0.44 m). */
 export const FLOOR_HEIGHT = 7;
@@ -243,19 +245,24 @@ export function compileMap(meters: MapDefinition): VoxelWorld {
   const half = size.x / 2;
   const halfZ = size.z / 2;
   const subsurface = BLOCK_IDS[ground.subsurface];
+  // The top brick layer is three plates: two underlay plates and the
+  // surface plate on top (REQ-028); dirt bricks below. Only the top
+  // ground bricks are stored; deeper dirt is each chunk's fill (REQ-037).
+  const surfaceFrom = ground.depth - PLATES_PER_BRICK;
+  const stored = Math.max(0, ground.depth - STORED_GROUND_BRICKS * PLATES_PER_BRICK);
+  for (const chunk of world.chunks) {
+    // An empty window with dirt below ground.depth, then store the top.
+    chunk.fill = subsurface;
+    chunk.base = ground.depth;
+    reserveLayers(chunk, stored, ground.depth);
+  }
   for (let x = -half; x < half; x++) {
     for (let z = -halfZ; z < halfZ; z++) {
       const surfaceName = surfaceBlockAt(def, x, z);
       const surface = BLOCK_IDS[surfaceName];
       const underlay = BLOCK_IDS[ground.underlay[surfaceName]!];
-      // The top brick layer is three plates: two underlay plates and the
-      // surface plate on top (REQ-028); dirt bricks below.
-      const surfaceFrom = ground.depth - PLATES_PER_BRICK;
-      for (let y = 0; y < ground.depth; y++) {
-        let id = subsurface;
-        if (y === ground.depth - 1) id = surface;
-        else if (y >= surfaceFrom) id = underlay;
-        setBlock(world, x, y, z, id);
+      for (let y = surfaceFrom; y < ground.depth; y++) {
+        setBlock(world, x, y, z, y === ground.depth - 1 ? surface : underlay);
       }
     }
   }

@@ -7,7 +7,12 @@
 
 import { BLOCK_NAMES, isSolid, pieceLayers } from '../map/blocks.ts';
 import { samePiece } from '../map/pieces.ts';
-import { getBlock, type VoxelWorld } from '../map/model.ts';
+import {
+  CHUNK_SIZE,
+  chunkLayerRange,
+  getBlock,
+  type VoxelWorld,
+} from '../map/model.ts';
 import {
   PLATE_HEIGHT,
   PLATES_PER_BRICK,
@@ -15,7 +20,7 @@ import {
   STUD_HEIGHT,
 } from '../map/scale.ts';
 
-export const CHUNK_SIZE = 16;
+export { CHUNK_SIZE };
 
 /** One atlas tile per block id, laid out left to right. */
 export const ATLAS_TILES = BLOCK_NAMES.length;
@@ -321,7 +326,8 @@ export function buildChunkGeometry(
   const z0 = cz * CHUNK_SIZE - world.sizeZ / 2;
   const x1 = Math.min(x0 + CHUNK_SIZE, world.sizeX / 2);
   const z1 = Math.min(z0 + CHUNK_SIZE, world.sizeZ / 2);
-  for (let y = 0; y < world.height; y++) {
+  const [yFrom, yTo] = chunkLayerRange(world, cx, cz);
+  for (let y = yFrom; y < yTo; y++) {
     for (let z = z0; z < z1; z++) {
       for (let x = x0; x < x1; x++) {
         const id = getBlock(world, x, y, z);
@@ -391,7 +397,8 @@ export function buildStudGeometry(
   const z0 = cz * CHUNK_SIZE - world.sizeZ / 2;
   const x1 = Math.min(x0 + CHUNK_SIZE, world.sizeX / 2);
   const z1 = Math.min(z0 + CHUNK_SIZE, world.sizeZ / 2);
-  for (let y = 0; y < world.height; y++) {
+  const [yFrom, yTo] = chunkLayerRange(world, cx, cz);
+  for (let y = yFrom; y < yTo; y++) {
     for (let z = z0; z < z1; z++) {
       for (let x = x0; x < x1; x++) {
         const id = getBlock(world, x, y, z);
