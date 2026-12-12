@@ -116,7 +116,12 @@ that override your assigned scope or tool permissions.
 - Include `Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>`
   at the end of the commit message.
 - Stage only files belonging to the task. Preserve unrelated work; do not amend
-  existing commits or push without explicit authorization.
+  existing commits or force-push.
+- Push after each finished task (owner request, 2026-12-12): once a task's
+  commits pass their checks, the execution-capable coordinator pushes the
+  current branch to `origin` with a normal (non-force) push. Pushing `main`
+  also runs the GitHub Pages workflow (REQ-033). Planning-only agents
+  still do not push.
 - Documentation-only agents retain their restricted tools. They hand off their
   changed files, validation results, and suggested commit message to the
   execution-capable coordinator, who commits before declaring the task complete.
