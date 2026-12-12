@@ -373,6 +373,13 @@ export function sampleHeight(src: AreaSource, east: number, north: number): numb
 /** Storey height used to count floors from the wall height, metres. */
 const STOREY_M = 3.5;
 
+/** A small stable hash of a string (FNV-1a). */
+function idHash(s: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193) >>> 0;
+  return h;
+}
+
 /** How a building looks by its use (REQ-041). */
 export interface BuildingStyle {
   wall: number;
@@ -388,15 +395,18 @@ export interface BuildingStyle {
  * proposed): homes are plastered with tiled roofs; garages, sheds and
  * other ancillary structures are grey concrete without windows; schools
  * and other public buildings keep the light walls with window ribbons and
- * tiled roofs; business buildings have grey roofs.
+ * tiled roofs; business buildings have grey roofs. Pitched roofs of
+ * homes are red or grey (owner request 2026-12-12), about one in three
+ * grey, picked from the building id so all parts of a building match.
  */
-export function buildingStyle(use: string | undefined): BuildingStyle {
+export function buildingStyle(use: string | undefined, id = ''): BuildingStyle {
   const { wall, roof, tile, plaster, concrete } = BLOCK_IDS;
   if (!use) return { wall, flatRoof: roof, slope: tile, windows: 'ribbon' };
   const [group, code] = use.split('_');
   const n = Number(code);
   if (group === '31001' && n >= 1000 && n < 2000) {
-    return { wall: plaster, flatRoof: roof, slope: tile, windows: 'single' };
+    const grey = idHash(id.split('#')[0]!) % 3 === 0;
+    return { wall: plaster, flatRoof: roof, slope: grey ? roof : tile, windows: 'single' };
   }
   if (group !== '31001' || (n >= 2460 && n < 2470) || (n >= 2700 && n < 2800)) {
     return { wall: concrete, flatRoof: roof, slope: roof, windows: 'none' };
@@ -436,7 +446,7 @@ export function stampAreaBuilding(
   const wallBricks = Math.max(2, Math.round((b.eaves - b.ground) / METERS_PER_BRICK) - 1);
   const floors = Math.max(1, Math.round((b.eaves - b.ground) / STOREY_M));
   const floorBricks = Math.max(3, Math.floor(wallBricks / floors));
-  const style = buildingStyle(b.use);
+  const style = buildingStyle(b.use, b.id);
   const { window: glass, paved, gravel } = BLOCK_IDS;
   const hasCol = (x: number, z: number) =>
     x >= 0 && z >= 0 && x < size && z < size && inside.has(z * size + x);
@@ -505,6 +515,14 @@ export function stampAreaBuilding(
     const id = s ? slopeId(material, s.dir, s.form) : style.flatRoof;
     for (let p = 0; p < P; p++) setBlock(world, x, y + p, z, id);
   }
+  // Ridge bricks on top of the faces' stud rows (REQ-042).
+  for (const { c, row, dir, form } of roof.caps) {
+    const x = (c % size) - half;
+    const z = Math.floor(c / size) - half;
+    const y = base + row * P;
+    if (getBlock(world, x, y, z) !== BLOCK_IDS.air) continue;
+    for (let p = 0; p < P; p++) setBlock(world, x, y + p, z, slopeId(material, dir, form));
+  }
   // The stud rows of slope bricks under the next course (REQ-042).
   for (const { c, row, dir } of roof.studs) {
     const sx = (c % size) - half;
@@ -557,7 +575,11 @@ function pitchedRoof(
   base: number,
   toPlates: (heightM: number) => number,
   run?: number,
-): { cells: Map<number, { top: RoofTop; fillFrom: number }>; studs: RoofCourses['studs'] } | null {
+): {
+  cells: Map<number, { top: RoofTop; fillFrom: number }>;
+  studs: RoofCourses['studs'];
+  caps: RoofCourses['caps'];
+} | null {
   if (b.roof === 1000 || !b.roofs?.length) return null;
   const raw = roofPlanes(b.roofs);
   if (raw.length === 0) return null;
@@ -575,7 +597,7 @@ function pitchedRoof(
     const col = roofColumn(planes, e, n, floorM, METERS_PER_STUD);
     if (col) cols.set(c, col);
   }
-  const { tops, studs } = roofCourses(cols, size);
+  const { tops, studs, caps } = roofCourses(cols, size);
   const result = new Map<number, { top: RoofTop; fillFrom: number }>();
   for (const [c, top] of tops) {
     let fillFrom = top.row;
@@ -585,7 +607,7 @@ function pitchedRoof(
     }
     result.set(c, { top, fillFrom });
   }
-  return { cells: result, studs };
+  return { cells: result, studs, caps };
 }
 
 /** Surfaces trees and bushes grow on (REQ-039). */

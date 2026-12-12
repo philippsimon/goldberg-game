@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { BLOCK_IDS } from '../map/blocks.ts';
 import { createWorld, setBlock } from '../map/model.ts';
 import { PLATE_HEIGHT } from '../map/scale.ts';
+import { slopeId } from '../map/slopes.ts';
 import type { ChunkGeometry } from './chunkMesh.ts';
 import { buildCoarseGeometry, coarseCell, createColumnTops, updateColumnTops } from './coarseMesh.ts';
 import { squaresWithin, tileOfChunk, tileOfTile } from './levels.ts';
@@ -83,4 +84,13 @@ test('level squares are listed nearest first within the radius', () => {
   assert.equal(squaresWithin(1648, 1648, 256, 0, 0, Infinity).length, 49);
   assert.equal(tileOfChunk(5, 9, 64), '1,2');
   assert.equal(tileOfTile(5, 9, 64, 256), '1,2');
+});
+
+test('a roof overhang over air does not raise the column (REQ-041)', () => {
+  const world = sample();
+  // A slope brick one stud outside the tower, floating at the roof.
+  for (let y = 9; y < 12; y++) setBlock(world, 4, y, 0, slopeId(0, 0, 1));
+  const tops = createColumnTops(world);
+  assert.equal(tops.top[16 * 32 + 20], 3);
+  assert.equal(tops.topId[16 * 32 + 20], BLOCK_IDS.grass);
 });

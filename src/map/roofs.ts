@@ -7,7 +7,7 @@
  */
 
 import { BRICK_HEIGHT } from './scale.ts';
-import { SLOPE_STEP, type SlopeDir, slopeForm, TOP_FORM } from './slopes.ts';
+import { RIDGE25_FORM, SLOPE_STEP, type SlopeDir, slopeForm, TOP_FORM } from './slopes.ts';
 
 /** A roof surface: plane h = h0 + ge * e + gn * n over a 2D polygon. */
 export interface RoofPlane {
@@ -191,15 +191,19 @@ export interface RoofCourses {
   tops: Map<number, RoofTop>;
   /** Stud rows of slope bricks below a column's top: column, row, dir. */
   studs: Array<{ c: number; row: number; dir: SlopeDir }>;
+  /** Ridge bricks above the top, on two faces' stud rows back to back. */
+  caps: Array<{ c: number; row: number; dir: SlopeDir; form: number }>;
 }
 
 /**
  * Lay the roof columns out as courses of real slope bricks (REQ-042).
  * Columns are indexed z * size + x. Along each fall line, neighbouring
- * columns on the same brick row form one course: one column makes a 45°
- * slope, two a 25° and three an 18° slope, whose row of studs lies in the
+ * columns on the same brick row form one course of the building's one
+ * slope (run r: 1 = 45°, 2 = 25°, 3 = 18°), whose row of studs lies in the
  * next column uphill, under that column's top. A longer course is flat
- * bricks up to the last three columns. The uppermost course of a fall
+ * bricks up to its own stud row and the last r columns; a shorter one is
+ * bricks with studs. Where the faces' stud rows meet back to back, a
+ * ridge brick lies on top. The uppermost course of a fall
  * line has no column above it: its first column is the stud row itself,
  * unless the opposite face meets it with a single column on the same row,
  * where the two become a 45° ridge brick.
@@ -240,12 +244,13 @@ export function roofCourses(cols: Map<number, RoofColumn>, size: number): RoofCo
       aboveCol.dir === col.dir &&
       neighbours(first, above, size) &&
       rowOf(above) > row;
+    const r = Math.min(3, col.run);
     let slopeCells = k;
     let i = up;
     if (!hasAbove) {
-      // A single column meeting the opposite face on its row: ridge brick.
+      // A single column meeting the opposite face on its row: 45° ridge brick.
       const opposite = aboveCol !== undefined && aboveCol.run > 0 && stepOf(aboveCol.dir) === -step;
-      if (k === 1 && opposite && rowOf(above) === row && courseLength(cols, above, size, rowOf) === 1) {
+      if (r === 1 && k === 1 && opposite && rowOf(above) === row && courseLength(cols, above, size, rowOf) === 1) {
         tops.set(c, { row, slope: { dir: col.dir, form: slopeForm(1, 0) } });
         continue;
       }
@@ -257,18 +262,39 @@ export function roofCourses(cols: Map<number, RoofColumn>, size: number): RoofCo
       slopeCells = k - 1;
       i -= 1;
     }
-    if (slopeCells > 3) {
-      // Flat bricks, then the stud row and an 18° slope.
-      const flat = slopeCells - 4;
-      if (i < flat) tops.set(c, { row, slope: null });
-      else if (i === flat) tops.set(c, { row, slope: { dir: col.dir, form: TOP_FORM } });
-      else tops.set(c, { row, slope: { dir: col.dir, form: slopeForm(3, i - flat - 1) } });
+    // One angle per building: a course has exactly r slope cells. A
+    // shorter one is bricks with studs; a longer one is plain bricks,
+    // then its own stud row and the slope.
+    if (slopeCells < r) {
+      tops.set(c, { row, slope: { dir: col.dir, form: TOP_FORM } });
       continue;
     }
-    tops.set(c, { row, slope: { dir: col.dir, form: slopeForm(slopeCells, i) } });
+    if (slopeCells > r) {
+      const flat = slopeCells - r - 1;
+      if (i < flat) tops.set(c, { row, slope: null });
+      else if (i === flat) tops.set(c, { row, slope: { dir: col.dir, form: TOP_FORM } });
+      else tops.set(c, { row, slope: { dir: col.dir, form: slopeForm(r, i - flat - 1) } });
+      continue;
+    }
+    tops.set(c, { row, slope: { dir: col.dir, form: slopeForm(r, i) } });
     if (hasAbove && i === 0) studs.push({ c: above, row, dir: col.dir });
   }
-  return { tops, studs };
+  // Ridge bricks as the last piece: where the stud rows of two faces meet
+  // back to back on the same row, a ridge brick lies on top of them.
+  const caps: RoofCourses['caps'] = [];
+  for (const [a, ta] of tops) {
+    if (ta.slope?.form !== TOP_FORM) continue;
+    const ca = cols.get(a)!;
+    const b = a - stepOf(ca.dir);
+    const tb = tops.get(b);
+    const cb = cols.get(b);
+    if (!tb || !cb || tb.slope?.form !== TOP_FORM || tb.row !== ta.row || !neighbours(a, b, size)) continue;
+    if (stepOf(cb.dir) !== -stepOf(ca.dir) || a > b) continue;
+    const form = ca.run <= 1 ? slopeForm(1, 0) : RIDGE25_FORM;
+    caps.push({ c: a, row: ta.row + 1, dir: ca.dir, form });
+    caps.push({ c: b, row: ta.row + 1, dir: cb.dir, form });
+  }
+  return { tops, studs, caps };
 }
 
 /** Whether two column indices are grid neighbours (no row wrap). */

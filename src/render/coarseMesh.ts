@@ -33,6 +33,8 @@ export interface ColumnTops {
   sideId: Uint8Array;
 }
 
+/** Layers below a slope brick's top that are air under an overhang. */
+const OVERHANG_GAP = 3;
 /** Layers below the top whose block colours a coarse box side. */
 const SIDE_DEPTH = 4;
 /** Drops up to this many layers count as terrain steps, not walls. */
@@ -74,7 +76,14 @@ export function updateColumnTops(
       const z = gz - hz;
       let top = 0;
       for (let y = chunk.base + chunk.layers - 1; y >= 0; y--) {
-        if (isSolid(getBlock(world, x, y, z))) {
+        const id = getBlock(world, x, y, z);
+        // A roof overhang (REQ-041) floats over air: a height field
+        // cannot show it, so the column goes on below it.
+        if (isSlope(id) && y >= OVERHANG_GAP && getBlock(world, x, y - OVERHANG_GAP, z) === AIR) {
+          y -= OVERHANG_GAP - 1;
+          continue;
+        }
+        if (isSolid(id)) {
           top = y + 1;
           break;
         }

@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import {
   type AreaFeature,
   areaGridSize,
+  buildingStyle,
   compileArea,
   decodeHeights,
   encodeHeights,
@@ -294,7 +295,7 @@ test('a gable roof from LoD2 roof surfaces is built of real slope bricks (REQ-04
       }
     }
   }
-  assert.equal(materialOf(top(5, 4)!.id), BLOCK_IDS.tile);
+  assert.ok([BLOCK_IDS.tile, BLOCK_IDS.roof].includes(materialOf(top(5, 4)!.id) as 7 | 22));
   const ridgeTop = (top(5, 4)!.y + 1) * (METERS_PER_BRICK / P);
   const floor = Math.ceil(world.groundTop / P) * P * (METERS_PER_BRICK / P);
   assert.ok(Math.abs(ridgeTop - floor - 7) < METERS_PER_BRICK, `ridge ${ridgeTop - floor}`);
@@ -312,4 +313,13 @@ test('a gable roof from LoD2 roof surfaces is built of real slope bricks (REQ-04
   // Homes are plastered.
   const wall = getBlock(world, 5, Math.ceil(world.groundTop / P) * P, 0);
   assert.ok(wall === BLOCK_IDS.plaster || wall === BLOCK_IDS.window);
+});
+
+test('home roofs are red or grey, the same for all parts of a building (REQ-041)', () => {
+  const slopes = new Set<number>();
+  for (let i = 0; i < 30; i++) slopes.add(buildingStyle('31001_1010', `DEBW${i}`).slope);
+  assert.deepEqual([...slopes].sort(), [BLOCK_IDS.roof, BLOCK_IDS.tile].sort());
+  for (let i = 0; i < 30; i++) {
+    assert.equal(buildingStyle('31001_1010', `DEBW${i}#2`).slope, buildingStyle('31001_1010', `DEBW${i}`).slope);
+  }
 });

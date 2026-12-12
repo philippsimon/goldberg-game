@@ -71,7 +71,7 @@ const BLOCK_PIXELS: Partial<Record<BlockName, PixelFn>> = {
     const glint = (x + y) % 9 === 0 ? 1.5 : 1;
     return [70 * s * glint, 120 * s * glint, 170 * s * glint];
   },
-  roof: plastic([110, 118, 104]),
+  roof: plastic([100, 104, 110]),
   dirt: plastic([124, 88, 58], 0.08),
   // Speckled grey and dark brown plates under the surface (REQ-028).
   gravel: (x, y, rand) => {
@@ -127,7 +127,7 @@ export const BLOCK_SWATCH: Record<BlockName, string> = {
   sport: 'rgb(180 60 45)',
   wall: 'rgb(228 220 196)',
   window: 'rgb(70 120 170)',
-  roof: 'rgb(110 118 104)',
+  roof: 'rgb(100 104 110)',
   dirt: 'rgb(124 88 58)',
   gravel: 'rgb(132 134 136)',
   earth: 'rgb(96 66 44)',

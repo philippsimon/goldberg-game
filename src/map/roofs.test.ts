@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { buildingRun, type RoofColumn, roofColumn, roofCourses, roofPlanes, withPitch } from './roofs.ts';
-import { TOP_FORM } from './slopes.ts';
+import { RIDGE25_FORM, TOP_FORM } from './slopes.ts';
 
 const M = 0.3646;
 
@@ -28,20 +28,30 @@ test('a hip roof falls to all four sides; pitch picks the run (REQ-041)', () => 
 });
 
 test('roof columns become courses of real slope bricks (REQ-042)', () => {
-  const line = (rows: number[], dirs: Array<0 | 1>) => {
+  const line = (rows: number[], dirs: Array<0 | 1>, run: number) => {
     const cols = new Map<number, RoofColumn>();
-    rows.forEach((r, x) => cols.set(x, { rows: r + 0.5, dir: dirs[x]!, run: 1 }));
+    rows.forEach((r, x) => cols.set(x, { rows: r + 0.5, dir: dirs[x]!, run }));
     return roofCourses(cols, 100);
   };
-  // A shed roof falling to +x: courses of 2, 3 and 5 columns.
-  const shed = line([3, 3, 2, 2, 2, 1, 1, 1, 1, 1], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
-  const forms = [...Array(10).keys()].map((x) => shed.tops.get(x)!.slope?.form ?? -1);
-  // Top course: stud row and a 45° slope; then an 18° slope whose stud
-  // row lies under column 1; then a flat brick, a stud row and 18°.
-  assert.deepEqual(forms, [TOP_FORM, 1, 4, 5, 6, -1, TOP_FORM, 4, 5, 6]);
-  assert.deepEqual(shed.studs, [{ c: 1, row: 2, dir: 0 }]);
-  // Two faces meeting with one column each on the same row: a ridge brick.
-  const gable = line([1, 2, 2, 1], [1, 1, 0, 0]);
+  // A 45° shed roof falling to +x: the top course starts with its stud
+  // row, each 45° slope lies on the stud row of the column uphill.
+  const shed = line([3, 3, 2, 1], [0, 0, 0, 0], 1);
+  assert.deepEqual(
+    [0, 1, 2, 3].map((x) => shed.tops.get(x)!.slope?.form),
+    [TOP_FORM, 1, 1, 1],
+  );
+  assert.deepEqual(shed.studs, [
+    { c: 1, row: 2, dir: 0 },
+    { c: 2, row: 1, dir: 0 },
+  ]);
+  // A course longer than the angle allows: plain bricks, stud row, slope.
+  const long = line([2, 2, 1, 1, 1], [0, 0, 0, 0, 0], 1);
+  assert.deepEqual(
+    [2, 3, 4].map((x) => long.tops.get(x)!.slope?.form ?? -1),
+    [-1, TOP_FORM, 1],
+  );
+  // Two 45° faces meeting with one column each on the same row: a ridge brick.
+  const gable = line([1, 2, 2, 1], [1, 1, 0, 0], 1);
   assert.deepEqual(
     [0, 1, 2, 3].map((x) => gable.tops.get(x)!.slope),
     [
@@ -51,9 +61,16 @@ test('roof columns become courses of real slope bricks (REQ-042)', () => {
       { dir: 0, form: 1 },
     ],
   );
-  assert.deepEqual(gable.studs, [
-    { c: 1, row: 1, dir: 1 },
-    { c: 2, row: 1, dir: 0 },
+  // A 25° gable: 25° slopes below, the top courses' stud rows meet back
+  // to back and carry a 25° ridge brick.
+  const g25 = line([1, 1, 2, 2, 2, 2, 1, 1], [1, 1, 1, 1, 0, 0, 0, 0], 2);
+  assert.deepEqual(
+    [...Array(8).keys()].map((x) => g25.tops.get(x)!.slope?.form),
+    [3, 2, TOP_FORM, TOP_FORM, TOP_FORM, TOP_FORM, 2, 3],
+  );
+  assert.deepEqual(g25.caps, [
+    { c: 3, row: 3, dir: 1, form: RIDGE25_FORM },
+    { c: 4, row: 3, dir: 0, form: RIDGE25_FORM },
   ]);
 });
 
