@@ -529,7 +529,7 @@ function createGame(
       // Own throws leave a snow or water tile (REQ-066); others' tiles
       // come as their thrower's edit.
       if (burst.kind === 'block' && f.own) {
-        const cell = tileCell(world, burst.air);
+        const cell = tileCell(world, burst.air, f.kind);
         if (cell) {
           const id = f.kind === 'winter' ? BLOCK_IDS.snowtile : BLOCK_IDS.water;
           const edit: Edit = { op: 'place', piece: { id, x: cell[0], y: cell[1], z: cell[2], w: 1, h: 1, d: 1 } };

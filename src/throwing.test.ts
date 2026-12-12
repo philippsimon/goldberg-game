@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { BLOCK_IDS } from './map/blocks.ts';
-import { createWorld, setBlock } from './map/model.ts';
+import { createWorld, getBlock, setBlock } from './map/model.ts';
 import { PLATE_HEIGHT } from './map/scale.ts';
 import { type Burst, launch, stepProjectile, THROW_COOLDOWN, ThrowTimer, tileCell } from './throwing.ts';
 
@@ -59,10 +59,58 @@ test('the tile of a burst lies on the ground, also below a wall hit (REQ-066)', 
   assert.deepEqual(tileCell(world, [3.5, 1.2 * PLATE_HEIGHT, 2.5]), [3, 1, 2]);
   // A wall hit at 8 plates high: falls to the foot of the wall.
   assert.deepEqual(tileCell(world, [0.5, 8.5 * PLATE_HEIGHT, 7.9]), [0, 1, 7]);
-  // Too high above the ground: nothing.
-  assert.equal(tileCell(world, [0.5, 40 * PLATE_HEIGHT, 7.9]), null);
+  // However high the wall hit: it falls to the ground.
+  assert.deepEqual(tileCell(world, [0.5, 40 * PLATE_HEIGHT, 7.9]), [0, 1, 7]);
   // A whole throw against the wall ends with its air point in front of it.
   const b = fly(world, [], [0, -1.6, 1]);
   assert.equal(b.kind, 'block');
   assert.ok(b.kind === 'block' && tileCell(world, b.air) !== null);
+});
+
+function paved(): ReturnType<typeof createWorld> {
+  const world = createWorld(32, 32, 60, 1);
+  for (let x = -16; x < 16; x++) for (let z = -16; z < 16; z++) setBlock(world, x, 0, z, BLOCK_IDS.paved);
+  return world;
+}
+
+test('water bombs on the same spot spread into a one-tile puddle (REQ-066)', () => {
+  const world = paved();
+  const cells = new Set<string>();
+  for (let i = 0; i < 9; i++) {
+    const c = tileCell(world, [0.5, 6 * PLATE_HEIGHT, 0.5], 'summer');
+    assert.ok(c, `throw ${i}`);
+    assert.equal(c[1], 1, 'stays one tile thick');
+    setBlock(world, c[0], c[1], c[2], BLOCK_IDS.water);
+    cells.add(`${c[0]},${c[2]}`);
+  }
+  assert.equal(cells.size, 9);
+  // A throw that flew into the puddle (water does not stop it) spreads too.
+  const inside = tileCell(world, [0.5, 1.5 * PLATE_HEIGHT, 0.5], 'summer');
+  assert.ok(inside && inside[1] === 1 && !cells.has(`${inside[0]},${inside[2]}`));
+  // Nearest first: everything within two studs of the spot.
+  for (const k of cells) {
+    const [x, z] = k.split(',').map(Number);
+    assert.ok(Math.abs(x!) + Math.abs(z!) <= 2, k);
+  }
+});
+
+test('snowballs on the same spot pile up with steps of at most two plates (REQ-066)', () => {
+  const world = paved();
+  const top = (x: number, z: number) => {
+    let y = 1;
+    while (getBlock(world, x, y, z) !== 0) y++;
+    return y;
+  };
+  for (let i = 0; i < 40; i++) {
+    const c = tileCell(world, [0.5, 20 * PLATE_HEIGHT, 0.5], 'winter');
+    assert.ok(c);
+    setBlock(world, c[0], c[1], c[2], BLOCK_IDS.snowtile);
+  }
+  assert.ok(top(0, 0) > 3, `pile ${top(0, 0)}`);
+  for (let x = -6; x <= 6; x++) {
+    for (let z = -6; z <= 6; z++) {
+      assert.ok(top(x, z) - top(x + 1, z) <= 2 && top(x + 1, z) - top(x, z) <= 2, `step at ${x},${z}`);
+      assert.ok(top(x, z) - top(x, z + 1) <= 2 && top(x, z + 1) - top(x, z) <= 2, `step at ${x},${z}`);
+    }
+  }
 });
