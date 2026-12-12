@@ -5,6 +5,8 @@ import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial.js'
 import { Color3, Color4 } from '@babylonjs/core/Maths/math.color.js';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder.js';
+import { CreateLineSystem } from '@babylonjs/core/Meshes/Builders/linesBuilder.js';
+import type { LinesMesh } from '@babylonjs/core/Meshes/linesMesh.js';
 import { Mesh } from '@babylonjs/core/Meshes/mesh.js';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData.js';
 import { Scene } from '@babylonjs/core/scene.js';
@@ -183,6 +185,45 @@ function createHighlight(scene: Scene): Mesh {
   return box;
 }
 
+/** White edge frame of a unit box, fitted to where a piece would go. */
+function createPreviewFrame(scene: Scene): LinesMesh {
+  const c = (x: number, y: number, z: number): Vector3 =>
+    new Vector3(x * 0.5, y * 0.5, z * 0.5);
+  const frame = CreateLineSystem(
+    'placePreview',
+    {
+      lines: [
+        [c(-1, -1, -1), c(1, -1, -1), c(1, -1, 1), c(-1, -1, 1), c(-1, -1, -1)],
+        [c(-1, 1, -1), c(1, 1, -1), c(1, 1, 1), c(-1, 1, 1), c(-1, 1, -1)],
+        [c(-1, -1, -1), c(-1, 1, -1)],
+        [c(1, -1, -1), c(1, 1, -1)],
+        [c(1, -1, 1), c(1, 1, 1)],
+        [c(-1, -1, 1), c(-1, 1, 1)],
+      ],
+    },
+    scene,
+  );
+  frame.color = Color3.White();
+  frame.isPickable = false;
+  frame.setEnabled(false);
+  return frame;
+}
+
+/** Fit the preview frame to a planned piece, or hide it (REQ-030). */
+function framePiece(frame: LinesMesh, piece: Piece | null): void {
+  if (piece) {
+    const pad = 0.01;
+    const height = piece.h * PLATE_HEIGHT;
+    frame.scaling.set(piece.w + 2 * pad, height + 2 * pad, piece.d + 2 * pad);
+    frame.position.set(
+      piece.x + piece.w / 2,
+      piece.y * PLATE_HEIGHT + height / 2,
+      piece.z + piece.d / 2,
+    );
+  }
+  frame.setEnabled(piece !== null);
+}
+
 /** Fit the highlight around a piece (grid cells, plate layers), or hide it. */
 function highlightPiece(box: Mesh, piece: Piece | null): void {
   if (piece) {
@@ -235,8 +276,10 @@ function createGame(
   camera.inputs.removeByType('FreeCameraKeyboardMoveInput');
   camera.attachControl(canvas, true);
 
-  // Lighter tint over the targeted piece (REQ-025).
+  // Lighter tint over the targeted piece (REQ-025); white line frame
+  // where the selected piece would be placed (REQ-030).
   const highlight = createHighlight(scene);
+  const preview = createPreviewFrame(scene);
   const picker: PiecePicker = new PiecePicker(() => onPickerChange(picker));
 
   // Track physical keys so the controls work on any keyboard layout.
@@ -249,6 +292,12 @@ function createGame(
   window.addEventListener('blur', () => pressed.clear());
 
   let target: RayHit | null = null;
+  /** Where the selected piece would go against the targeted face. */
+  const planNext = (): Piece | null =>
+    target &&
+    planPlacement(world, target, picker.choice, PLATES_PER_BRICK, (p) =>
+      pieceOverlapsPlayer(player, p),
+    );
   const updateTarget = (): void => {
     const dir = camera.getDirection(Vector3.Forward());
     const p = camera.position;
@@ -257,6 +306,7 @@ function createGame(
       target &&
       pieceAt(world, target.x, target.y, target.z, PLATES_PER_BRICK);
     highlightPiece(highlight, piece || null);
+    framePiece(preview, planNext());
   };
 
   scene.onBeforeRenderObservable.add(() => {
@@ -313,11 +363,7 @@ function createGame(
 
   const placeTarget = (): boolean => {
     updateTarget();
-    const planned =
-      target &&
-      planPlacement(world, target, picker.choice, PLATES_PER_BRICK, (p) =>
-        pieceOverlapsPlayer(player, p),
-      );
+    const planned = planNext();
     if (!planned) return false;
     placePiece(world, planned);
     renderer.areaChanged(
