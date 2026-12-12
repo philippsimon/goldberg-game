@@ -34,6 +34,10 @@ On phones and tablets a touch overlay appears instead
 walks, dragging anywhere else turns the view, the round buttons place,
 break and jump, and the buttons under the piece bar change material, size
 and rotation.
+The button in the top left corner (or `F`) switches to fullscreen
+([REQ-035](docs/requirements/REQ-035.md)). iPhone Safari cannot show web
+pages in fullscreen; add the game to the home screen instead (Share → Add
+to Home Screen), and it then opens without Safari's bars.
 `F3` (or `?debug=1`) shows a debug overlay with the frame rate
 ([REQ-032](docs/requirements/REQ-032.md)).
 
