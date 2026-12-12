@@ -50,8 +50,11 @@ to Home Screen), and it then opens without Safari's bars.
 and the camera behind your teddy ([REQ-057](docs/requirements/REQ-057.md)).
 Phones start with the low graphics quality
 ([REQ-054](docs/requirements/REQ-054.md)).
-`F3` (or `?debug=1`) shows a debug overlay with the frame rate
-([REQ-032](docs/requirements/REQ-032.md)).
+`F3` (or `?debug=1`) shows a debug overlay with the frame rate, the
+lowest frame rate of the last 60 seconds and the slowest frame with what
+took the time in it ([REQ-032](docs/requirements/REQ-032.md)). Building
+the world while walking is spread over frames so new areas do not make
+the frame rate drop ([REQ-068](docs/requirements/REQ-068.md)).
 `T`, the middle mouse button or the blue touch button throws a snowball or
 a water bomb, as chosen in the start menu
 ([REQ-062](docs/requirements/REQ-062.md),
