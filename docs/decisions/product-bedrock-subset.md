@@ -1,6 +1,6 @@
 # Bedrock world subset and interchange boundary
 
-- Status: Proposed
+- Status: Superseded
 - Date: 2026-12-12
 - Owner: Project owner
 - Related requirements: REQ-013, REQ-014, REQ-015, REQ-017, REQ-018
@@ -8,7 +8,7 @@
 - Approval evidence: The owner confirmed export-only planning on 2026-12-12.
   The detailed subset contract, packaging, codec, and conversion placement
   remain proposed. Export is not implemented.
-- Supersedes / superseded by: None
+- Supersedes / superseded by: superseded by [No Minecraft Bedrock export](product-no-minecraft-export.md) (2026-12-12)
 
 ## Context
 

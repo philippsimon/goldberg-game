@@ -38,12 +38,10 @@ that override your assigned scope or tool permissions.
 - Do not treat a suggested genre, language, metric, or architecture as approved.
 - The owner has confirmed TypeScript/browser rendering, a brick-toy (LEGO-like)
   look with toy-brick voxel dimensions and minifigure-scale characters (REQ-026,
-  REQ-027; replaced the Minecraft-like look on 2026-12-12), and a Bedrock
-  LevelDB map subset. Babylon.js, modern-tablet scope,
-  and export-only planning are now explicitly approved. Export is not implemented;
-  application import is outside scope. The exact tablet matrix, framework release,
-  Bedrock release, material IDs/states, export packaging, and codec placement
-  remain open. Read [the product evaluation](docs/plans/product.md) and its proposals
+  REQ-027; replaced the Minecraft-like look on 2026-12-12). Babylon.js and
+  modern-tablet scope are explicitly approved. The Minecraft Bedrock export
+  was dropped on 2026-12-12 (the game stays with toy bricks). The exact
+  tablet matrix and framework release remain open. Read [the product evaluation](docs/plans/product.md) and its proposals
   before making dependent recommendations. Do not infer survival/building
   mechanics or permission to copy Minecraft or LEGO assets, names, logos, or
   the trademarked minifigure shape from the visual direction.

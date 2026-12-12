@@ -41,15 +41,17 @@ Routine task steps do not need a record.
   (REQ-026, REQ-027); replaces the Minecraft-like look of REQ-012.
 - [Browser rendering framework](product-rendering-framework.md) - Accepted:
   Babylon.js approved by the owner; release/device verification remains pending.
-- [Bedrock world subset](product-bedrock-subset.md) - Proposed:
-  world-data interpretation, subset contract, and interchange boundary.
-- [Bedrock target version](product-bedrock-version.md) - Proposed:
-  one verified current stable release; no exact version or adoption claim yet.
+- [No Minecraft Bedrock export](product-no-minecraft-export.md) - Accepted:
+  the owner dropped the export on 2026-12-12; the game stays with toy
+  bricks (REQ-013, REQ-017, REQ-018 rejected).
+- [Bedrock world subset](product-bedrock-subset.md) - Superseded by the
+  decision above.
+- [Bedrock target version](product-bedrock-version.md) - Superseded by the
+  decision above.
 
-TypeScript and browser rendering are now explicit owner requirements, as is
-Bedrock LevelDB subset compatibility. Babylon.js, modern-tablet scope, and
-export-only planning are owner-approved. Export is not implemented. Genre,
-exact Bedrock release, and export codec/packaging remain open.
+TypeScript and browser rendering are explicit owner requirements.
+Babylon.js and modern-tablet scope are owner-approved. The Bedrock export
+was dropped on 2026-12-12.
 
 ## Convention
 

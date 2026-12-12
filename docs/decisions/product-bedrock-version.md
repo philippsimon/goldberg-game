@@ -1,13 +1,13 @@
 # Bedrock export target-version proposal
 
-- Status: Proposed
+- Status: Superseded
 - Date: 2026-12-12
 - Owner: Project owner
 - Related requirements: REQ-013, REQ-017, REQ-018
 - Related plan: [Version evaluation](../plans/product.md#bedrock-target-version-evaluation)
 - Approval evidence: The owner requested a version evaluation; no exact release
   has been recommended from verified current evidence or approved.
-- Supersedes / superseded by: None
+- Supersedes / superseded by: superseded by [No Minecraft Bedrock export](product-no-minecraft-export.md) (2026-12-12)
 
 ## Context
 
