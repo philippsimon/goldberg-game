@@ -97,9 +97,12 @@ test('a brick of three plate layers textures its sides as one piece', () => {
 
 test('studs are built separately, one per exposed top', () => {
   const world = createWorld(32, 32, 9, 0);
-  setBlock(world, 2, 0, 2, BLOCK_IDS.paved);
-  setBlock(world, 3, 0, 2, BLOCK_IDS.paved);
-  setBlock(world, 3, 1, 2, BLOCK_IDS.paved); // covers the stud below
+  setBlock(world, 2, 0, 2, BLOCK_IDS.grass);
+  setBlock(world, 3, 0, 2, BLOCK_IDS.grass);
+  setBlock(world, 3, 1, 2, BLOCK_IDS.grass); // covers the stud below
+  // Flat tiles (REQ-039) carry no studs.
+  setBlock(world, 5, 0, 2, BLOCK_IDS.street);
+  setBlock(world, 6, 0, 2, BLOCK_IDS.water);
   const studTris = STUD_SEGMENTS * 2 + (STUD_SEGMENTS - 2);
   assert.equal(buildStudGeometry(world, 1, 1).indices.length / 3, 2 * studTris);
   // Faces alone carry no studs by default.

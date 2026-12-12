@@ -8,7 +8,7 @@
  * (REQ-027).
  */
 
-import { isSolid } from './map/blocks.ts';
+import { BLOCK_IDS, blocksMovement } from './map/blocks.ts';
 import { getBlock, type VoxelWorld } from './map/model.ts';
 import { BRICK_HEIGHT, METERS_PER_STUD, PLATE_HEIGHT } from './map/scale.ts';
 
@@ -102,7 +102,7 @@ export function blocksPlayer(
     return top === null || y < top;
   }
   if (y >= world.height) return false;
-  return isSolid(getBlock(world, x, y, z));
+  return blocksMovement(getBlock(world, x, y, z));
 }
 
 interface Box {
@@ -250,6 +250,19 @@ function substep(
   }
 }
 
+/** Walking speed factor while wading through water (REQ-039, proposed). */
+export const WADE_FACTOR = 0.5;
+
+/** Whether the player's feet are in water (REQ-039). */
+export function inWater(world: VoxelWorld, s: PlayerState): boolean {
+  const x = Math.floor(s.x);
+  const z = Math.floor(s.z);
+  const hx = world.sizeX / 2;
+  const hz = world.sizeZ / 2;
+  if (x < -hx || x >= hx || z < -hz || z >= hz) return world.outsideWater?.(x, z) ?? false;
+  return getBlock(world, x, Math.floor(s.y / PLATE_HEIGHT + 1e-6), z) === BLOCK_IDS.water;
+}
+
 /** Advance the player by dt seconds; returns a new state. */
 export function stepPlayer(
   world: VoxelWorld,
@@ -258,6 +271,9 @@ export function stepPlayer(
   dt: number,
 ): PlayerState {
   const s = { ...state };
+  if (inWater(world, s)) {
+    input = { ...input, vx: input.vx * WADE_FACTOR, vz: input.vz * WADE_FACTOR };
+  }
   // Cap huge frame gaps (e.g., a backgrounded tab) to avoid tunneling.
   let remaining = Math.min(dt, 0.25);
   while (remaining > 1e-9) {

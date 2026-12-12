@@ -143,3 +143,34 @@ test('LoD2 building parts become walls, window ribbons and a flat roof', () => {
   assert.equal(getBlock(world, 5, base, -3), BLOCK_IDS.air);
   assert.equal(getBlock(world, 5, ground - 1, -3), BLOCK_IDS.grass);
 });
+
+test('water areas are one brick deep and flat (REQ-039)', () => {
+  const half = 20;
+  const n = 2 * half + 1;
+  const m = METERS_PER_STUD;
+  const world = compileArea({
+    name: 't',
+    halfSize: half,
+    samples: n,
+    heights: new Float32Array(n * n).fill(450),
+    features: [
+      {
+        kind: 'water',
+        rings: [
+          [
+            [0, 0],
+            [6 * m, 0],
+            [6 * m, 6 * m],
+            [0, 6 * m],
+          ],
+        ],
+      },
+    ],
+    depth: 2,
+    headroom: 12,
+  });
+  const top = world.groundTop;
+  for (let y = top - P; y < top; y++) assert.equal(getBlock(world, 3, y, 3), BLOCK_IDS.water);
+  assert.notEqual(getBlock(world, 3, top - P - 1, 3), BLOCK_IDS.water);
+  assert.equal(getBlock(world, 3, top - 1, -4), BLOCK_IDS.grass);
+});

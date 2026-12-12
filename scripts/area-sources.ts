@@ -12,7 +12,7 @@ import type { AreaBuilding, AreaFeature, FeatureKind } from '../src/map/area.ts'
 import { latLonToUtm32 } from '../src/map/geo.ts';
 
 export interface OsmOptions {
-  /** Also import forests, water and fields (REQ-038 surroundings). */
+  /** Also import forests and fields (REQ-038 surroundings). */
   surroundings?: boolean;
 }
 
@@ -55,6 +55,14 @@ export function parseOsmFeatures(
     unclassified: 5,
     service: 3.5,
   };
+  /** Default widths of waterways in metres (REQ-039, proposed). */
+  const WATERWAY_WIDTH: Record<string, number> = {
+    river: 10,
+    canal: 6,
+    stream: 2.5,
+    ditch: 1.2,
+    drain: 1.2,
+  };
   const PATH_WIDTH: Record<string, number> = {
     pedestrian: 4,
     track: 3,
@@ -68,6 +76,16 @@ export function parseOsmFeatures(
   /** Ground kind of an area, or null if it is not imported in step 1. */
   function areaKind(tags: Record<string, string>, opts: OsmOptions): FeatureKind | null {
     if (tags.building || tags['building:part']) return 'building';
+    // Water one can walk into (REQ-039).
+    if (
+      tags.natural === 'water' ||
+      tags.landuse === 'reservoir' ||
+      tags.landuse === 'basin' ||
+      tags.leisure === 'swimming_pool' ||
+      tags.waterway === 'riverbank'
+    ) {
+      return 'water';
+    }
     if (tags.natural === 'sand' || tags.playground === 'sandpit' || tags.leisure === 'sandpit') {
       return 'sand';
     }
@@ -88,9 +106,6 @@ export function parseOsmFeatures(
       return 'paved';
     }
     if (opts.surroundings) {
-      if (tags.natural === 'water' || tags.landuse === 'reservoir' || tags.landuse === 'basin') {
-        return 'water';
-      }
       if (tags.landuse === 'forest' || tags.natural === 'wood') return 'forest';
       if (tags.landuse === 'farmland' || tags.landuse === 'vineyard' || tags.landuse === 'orchard') {
         return 'field';
@@ -122,8 +137,16 @@ export function parseOsmFeatures(
       features.push({ kind, rings: [pts] });
       continue;
     }
-    if (!t.highway || t.tunnel === 'yes' || t.area === 'yes') continue;
     const width = Number.parseFloat(t.width ?? '');
+    if (t.waterway && t.waterway in WATERWAY_WIDTH && !t.tunnel && t.culvert !== 'yes') {
+      features.push({
+        kind: 'water',
+        width: width > 0 ? width : WATERWAY_WIDTH[t.waterway]!,
+        line: pts,
+      });
+      continue;
+    }
+    if (!t.highway || t.tunnel === 'yes' || t.area === 'yes') continue;
     if (t.highway in ROAD_WIDTH) {
       features.push({ kind: 'street', width: width > 0 ? width : ROAD_WIDTH[t.highway]!, line: pts });
     } else if (t.highway in PATH_WIDTH) {

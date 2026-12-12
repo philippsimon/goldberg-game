@@ -24,6 +24,7 @@ import {
   type ChunkGeometry,
   pushStud,
 } from './chunkMesh.ts';
+import { hasStuds } from '../map/blocks.ts';
 import { DUPLO_STUDS } from '../map/surroundings.ts';
 import { PLATE_HEIGHT } from '../map/scale.ts';
 import type { SurroundingsWorld } from '../map/surroundingsWorld.ts';
@@ -304,7 +305,7 @@ export class WorldRenderer {
       for (let gz = s.j * MID_TILE; gz < (s.j + 1) * MID_TILE; gz += DUPLO_STUDS) {
         for (let gx = s.i * MID_TILE; gx < (s.i + 1) * MID_TILE; gx += DUPLO_STUDS) {
           const cell = sur.cellAt(gx, gz);
-          if (!cell) continue;
+          if (!cell || !hasStuds(cell.topId)) continue;
           pushStud(geo, cell.topId, gx - sur.halfStuds, cell.top * PLATE_HEIGHT, gz - sur.halfStuds, DUPLO_STUDS);
         }
       }

@@ -528,6 +528,7 @@ async function main(): Promise<void> {
     if (surroundings) {
       const sur = surroundings;
       world.outside = (x, z) => sur.topAt(x, z);
+      world.outsideWater = (x, z) => sur.waterAt(x, z);
     }
   }
 

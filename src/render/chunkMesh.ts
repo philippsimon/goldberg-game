@@ -5,7 +5,7 @@
  * rebuilt cheaply when a block changes.
  */
 
-import { BLOCK_NAMES, isSolid, pieceLayers } from '../map/blocks.ts';
+import { BLOCK_NAMES, hasStuds, isSolid, pieceLayers } from '../map/blocks.ts';
 import { samePiece } from '../map/pieces.ts';
 import {
   CHUNK_SIZE,
@@ -406,7 +406,7 @@ export function buildStudGeometry(
     for (let z = z0; z < z1; z++) {
       for (let x = x0; x < x1; x++) {
         const id = getBlock(world, x, y, z);
-        if (!isSolid(id) || hidesFace(world, x, y + 1, z)) continue;
+        if (!isSolid(id) || !hasStuds(id) || hidesFace(world, x, y + 1, z)) continue;
         pushStud(geo, id, x, (y + 1) * h, z);
       }
     }

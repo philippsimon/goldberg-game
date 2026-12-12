@@ -67,6 +67,26 @@ export function isSolid(id: number): boolean {
 }
 
 /**
+ * Flat tiles without studs (REQ-039): streets, paving, sports surfaces
+ * and water.
+ */
+const STUDLESS: ReadonlySet<number> = new Set<number>([
+  BLOCK_IDS.street,
+  BLOCK_IDS.paved,
+  BLOCK_IDS.sport,
+  BLOCK_IDS.water,
+]);
+
+export function hasStuds(id: number): boolean {
+  return !STUDLESS.has(id);
+}
+
+/** Whether a block stops the player; water can be walked into (REQ-039). */
+export function blocksMovement(id: number): boolean {
+  return id !== AIR && id !== BLOCK_IDS.water;
+}
+
+/**
  * Shape of each block (REQ-028): a brick fills PLATES_PER_BRICK aligned
  * grid layers and is placed and removed as a whole; a plate fills one.
  */

@@ -16,6 +16,7 @@ import {
   type PlayerInput,
   type PlayerState,
   DUPLO_STEP_PLATES,
+  inWater,
   STEP_PLATES,
   stepPlayer,
   WALK_SPEED,
@@ -248,4 +249,25 @@ test('surroundings outside the grid carry the player and steps of one Duplo bric
   const unloaded = flatWorld();
   unloaded.outside = () => null;
   assert.ok(run(unloaded, createPlayer(9, FLOOR, 1), east, 1).x < 12);
+});
+
+test('the player walks into water one brick deep, wades slower, and climbs out (REQ-039)', () => {
+  const world = flatWorld();
+  // A pond across all z from x = 3 to 6: the top brick of ground is water.
+  for (let x = 3; x < 7; x++) {
+    for (let z = -12; z < 12; z++) {
+      for (let y = GROUND - P; y < GROUND; y++) setBlock(world, x, y, z, BLOCK_IDS.water);
+    }
+  }
+  const east: PlayerInput = { vx: WALK_SPEED, vz: 0, jump: false };
+  let s = run(world, createPlayer(1, FLOOR, 1), east, 0.25);
+  s = run(world, { ...s, x: 5 }, idle, 0.5);
+  assert.ok(near(s.y, FLOOR - H), `stands on the pond floor, y=${s.y}`);
+  assert.ok(inWater(world, s));
+  const before = s.x;
+  const wading = stepPlayer(world, s, east, 0.1);
+  assert.ok(Math.abs(wading.x - before - WALK_SPEED * 0.1 * 0.5) < 1e-6, 'half speed');
+  const out = run(world, s, east, 2);
+  assert.ok(out.x > 8 && near(out.y, FLOOR), `climbed out, x=${out.x} y=${out.y}`);
+  assert.ok(!inWater(world, out));
 });

@@ -19,7 +19,7 @@ import {
 import { SurroundingsWorld } from './surroundingsWorld.ts';
 
 /** Flat surroundings, two tiles per side, toy-brick area 64 studs wide. */
-function setup() {
+function setup(features: SurroundingsSource['features'] = []) {
   const halfStuds = TILE_STUDS;
   const halfM = Math.ceil(halfStuds * METERS_PER_STUD) + 2;
   const samples = halfM + 1;
@@ -27,7 +27,7 @@ function setup() {
     halfStuds,
     innerHalfStuds: 32,
     grid: { samples, step: 2, heights: new Float32Array(samples * samples).fill(400) },
-    features: [],
+    features,
     buildings: [],
     toPlates: plateLayerOf(2, 380),
   };
@@ -87,4 +87,22 @@ test('coarse cells combine the voxel world in the middle with the surroundings',
   await settle();
   assert.equal(source.ready(0, 0, 64, 2), true);
   assert.equal(source.cell(0, 0, 2)?.topId, BLOCK_IDS.grass);
+});
+
+test('surroundings water is one Duplo brick deep and can be walked into (REQ-039)', async () => {
+  const m = METERS_PER_STUD;
+  // A pond around world (-400, -400) studs.
+  const pond: Array<[number, number]> = [
+    [-410 * m, -410 * m],
+    [-390 * m, -410 * m],
+    [-390 * m, -390 * m],
+    [-410 * m, -390 * m],
+  ];
+  const { sur, ground } = setup([{ kind: 'water', rings: [pond] }]);
+  sur.topAt(-400, -400);
+  await settle();
+  assert.equal(sur.topAt(-400, -400), ground - 6);
+  assert.equal(sur.waterAt(-400, -400), true);
+  assert.equal(sur.topAt(-300, -300), ground);
+  assert.equal(sur.waterAt(-300, -300), false);
 });

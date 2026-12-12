@@ -435,8 +435,11 @@ export function compileArea(src: AreaSource): VoxelWorld {
           const surface = surfaces[g]!;
           const underlay = underlayOf[surface]!;
           const d = dirtTop(t);
+          // Water is one brick deep and can be walked into (REQ-039).
+          const waterFrom = surface === BLOCK_IDS.water ? t - PLATES_PER_BRICK : t;
           for (let y = lo; y < t; y++) {
-            const id = y === t - 1 ? surface : y >= d ? underlay : dirt;
+            const id =
+              y === t - 1 || y >= waterFrom ? surface : y >= d ? underlay : dirt;
             chunk.data[((y - lo) * CHUNK_SIZE + lz) * CHUNK_SIZE + lx] = id;
           }
         }

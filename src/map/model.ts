@@ -58,6 +58,8 @@ export interface VoxelWorld {
    * Duplo cell at column (x, z), or null where nothing is loaded (solid).
    */
   outside?: (x: number, z: number) => number | null;
+  /** Whether the surroundings cell at column (x, z) is water (REQ-039). */
+  outsideWater?: (x: number, z: number) => boolean;
 }
 
 function emptyChunk(): Chunk {

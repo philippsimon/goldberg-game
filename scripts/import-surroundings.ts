@@ -10,7 +10,7 @@
  * Features and buildings entirely inside the toy-brick area are left out.
  *
  * The raw downloads stay outside the repository. Usage:
- *   npx tsx scripts/import-surroundings.ts --osm <map.osm> --dgm <dir with
+ *   npx tsx scripts/import-surroundings.ts --osm <map.osm[,more.osm]> --dgm <dir with
  *     dgm1 zips> --lod2 <dir with LoD2 .gml> --lat <deg> --lon <deg>
  *     --half <metres> --inner <metres> [--name goldberg-surroundings]
  * The OSM file needs ways and multipolygons for highway, landuse, leisure,
@@ -98,9 +98,12 @@ const relevant = (pts: Array<[number, number]>): boolean => {
   const inInner = x0 > -inner && x1 < inner && z0 > -inner && z1 < inner;
   return inMap && !inInner;
 };
-const features = parseOsmFeatures(readFileSync(osmPath, 'utf8'), E0, N0, relevant, {
-  surroundings: true,
-});
+// Several OSM files (comma-separated) may come from separate queries.
+const features = osmPath
+  .split(',')
+  .flatMap((file) =>
+    parseOsmFeatures(readFileSync(file, 'utf8'), E0, N0, relevant, { surroundings: true }),
+  );
 const r1 = (v: number) => Math.round(v * 10) / 10;
 const buildings: SurroundingsBuilding[] = parseLod2Buildings(lod2Dir, E0, N0, relevant)
   .filter((b) => b.ridge > b.ground)

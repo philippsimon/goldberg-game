@@ -4,7 +4,7 @@
  * Loading is injected, so this is testable without a browser.
  */
 
-import { AIR } from './blocks.ts';
+import { AIR, BLOCK_IDS } from './blocks.ts';
 import {
   decodeTile,
   DUPLO_PLATES,
@@ -90,8 +90,9 @@ export class SurroundingsWorld {
   }
 
   /**
-   * Top (first air layer) of the Duplo cell holding world column (x, z),
-   * or null while its tile is not loaded or outside the map.
+   * Floor (first air layer the player can stand in) of the Duplo cell
+   * holding world column (x, z), or null while its tile is not loaded or
+   * outside the map.
    */
   topAt(x: number, z: number): number | null {
     const gx = x + this.halfStuds;
@@ -106,7 +107,14 @@ export class SurroundingsWorld {
     }
     const cx = Math.floor((gx - i * TILE_STUDS) / DUPLO_STUDS);
     const cz = Math.floor((gz - j * TILE_STUDS) / DUPLO_STUDS);
-    return tile.top[cz * TILE_CELLS + cx]!;
+    const c = cz * TILE_CELLS + cx;
+    // Water is one Duplo brick deep and can be walked into (REQ-039).
+    return tile.top[c]! - (tile.topId[c] === BLOCK_IDS.water ? DUPLO_PLATES : 0);
+  }
+
+  /** Whether the Duplo cell at world column (x, z) is loaded water. */
+  waterAt(x: number, z: number): boolean {
+    return this.cellAt(x + this.halfStuds, z + this.halfStuds)?.topId === BLOCK_IDS.water;
   }
 
   /** Top and top block of the Duplo cell at map grid (gx, gz), if loaded. */
