@@ -14,6 +14,9 @@ Routine task steps do not need a record.
 - [Second iteration: gravity, jumping, and block breaking](second-iteration-physics-and-breaking.md) -
   Accepted: player physics, in-session block breaking, and chunked meshes
   (REQ-024, REQ-025).
+- [Goldberg surroundings in Duplo bricks](product-duplo-surroundings.md) -
+  Accepted: 8 km × 8 km, Duplo-size bricks outside the 300 m area, tiled
+  heightfield loaded near the player (REQ-038).
 - [Real Goldberg area from open data](product-real-goldberg-area.md) -
   Accepted: LGL heights and OpenStreetMap surfaces, 600 m area at figure
   scale, chunk storage and distance levels (REQ-036, REQ-037).
