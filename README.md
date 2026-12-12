@@ -7,8 +7,13 @@ a single-player voxel walkabout with WASD movement and mouse look, extended with
 gravity and jumping ([REQ-024](docs/requirements/REQ-024.md)) and in-session
 block breaking ([REQ-025](docs/requirements/REQ-025.md)).
 TypeScript and browser rendering are required, and Babylon.js is approved.
-Game genre, backend, and hosting provider remain open. Bedrock export is planned,
-not implemented.
+The game is to become a multiplayer game
+([REQ-058](docs/requirements/REQ-058.md), planned in
+[the multiplayer PRD](docs/plans/multiplayer-prd.md)); backend and hosting
+remain open. Players are animated teddy characters
+([REQ-056](docs/requirements/REQ-056.md)), seen from behind after pressing V
+([REQ-057](docs/requirements/REQ-057.md)). The Minecraft Bedrock export was
+dropped on 2026-12-12.
 
 ## Run the first version
 
@@ -40,6 +45,10 @@ The button in the top left corner (or `F`) switches to fullscreen
 ([REQ-035](docs/requirements/REQ-035.md)). iPhone Safari cannot show web
 pages in fullscreen; add the game to the home screen instead (Share → Add
 to Home Screen), and it then opens without Safari's bars.
+`V` (or the camera button on touch screens) switches between first person
+and the camera behind your teddy ([REQ-057](docs/requirements/REQ-057.md)).
+Phones start with the low graphics quality
+([REQ-054](docs/requirements/REQ-054.md)).
 `F3` (or `?debug=1`) shows a debug overlay with the frame rate
 ([REQ-032](docs/requirements/REQ-032.md)).
 
@@ -160,12 +169,9 @@ initial material set for walls, windows, doors, roofs, trees, and grass, and
 does not authorize LEGO or Minecraft names, logos, assets, or the trademarked
 minifigure shape.
 
-Maps must support a subset of Minecraft Bedrock's LevelDB-based format.
-The owner has confirmed **export only**, planned as
-[REQ-017](docs/requirements/REQ-017.md), with no application import feature.
-The supported release, exact blocks/states, codec, and packaging remain to be defined. The supplied map-item format link is not a complete world/chunk
-specification; [the compatibility proposal](docs/decisions/product-bedrock-subset.md)
-records the interpretation requiring owner confirmation.
+A Minecraft Bedrock export was planned earlier and dropped by the owner on
+2026-12-12; the game stays with toy bricks
+([decision](docs/decisions/product-no-minecraft-export.md)).
 
 Use fictional characters and placeholder locations. Do not collect player
 information or publish real floor plans as part of discovery.
@@ -181,20 +187,20 @@ Confirmed:
 - Documentation and planning agents before application implementation.
 - Brick-toy look with toy-brick voxel dimensions and minifigure-scale
   characters, with a small building/landscape material set.
-- Bedrock LevelDB map compatibility using an explicit subset.
 - A TypeScript application rendered in the browser.
 - A 3D-framework evaluation prioritizing broad tablet compatibility.
 - Babylon.js as the rendering framework, targeting modern tablets.
-- Bedrock export-only planning as a new, not yet implemented requirement.
+- Animated teddy characters of minifigure size and a camera behind them.
+- German-first interface (REQ-007) and data minimisation (REQ-008).
 
 Open:
 
-- Genre, core gameplay loop, learning goals, and win or completion conditions.
+- What players do together in multiplayer, learning goals, and win or
+  completion conditions.
 - Age range, group size, session length, and supervision arrangements.
 - Fidelity of the map and permission to use any real-world assets.
 - Identity, invitations, moderation, communication, and data retention.
 - Supported devices, accessibility targets, architecture, budget, and hosting.
-- Bedrock release, supported block states, export packaging, and codec location.
 - Exact material palette, Babylon.js package release, and tablet model matrix.
 
 Use [the generated requirements index](docs/requirements.md) to select relevant
@@ -212,13 +218,7 @@ certification. The comparison remains documented as selection rationale.
 
 The framework is **approved but not benchmarked or installed**. Current releases and
 source documentation still need verification, followed by tests on actual
-iPadOS/Safari and Android/Chrome tablets. None of these frameworks provides
-Bedrock LevelDB compatibility automatically.
-
-For export, the [version proposal](docs/decisions/product-bedrock-version.md)
-favors one verified current stable Bedrock release when implementation starts.
-No exact version is selected, and no release is claimed "most used" without
-current evidence. Export planning does not authorize implementation.
+iPadOS/Safari and Android/Chrome tablets.
 
 ## Planning agents
 
