@@ -1,12 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import {
-  clampToWorld,
-  EDGE_MARGIN,
-  groundHeight,
-  HALF_SIZE,
-} from './world.ts';
+import { clampToWorld, EDGE_MARGIN, HALF_SIZE } from './world.ts';
 
 test('positions inside the map are unchanged', () => {
   assert.deepEqual(clampToWorld(0, 0), { x: 0, z: 0 });
@@ -29,7 +24,11 @@ test('a corner position clamps on both axes with a custom margin', () => {
   });
 });
 
-test('the first map is flat at ground level zero', () => {
-  assert.equal(groundHeight(0, 0), 0);
-  assert.equal(groundHeight(-HALF_SIZE, HALF_SIZE), 0);
+test('a custom map half-size changes the clamp limits', () => {
+  const half = 16;
+  const limit = half - EDGE_MARGIN;
+  assert.deepEqual(clampToWorld(100, -100, EDGE_MARGIN, half), {
+    x: limit,
+    z: -limit,
+  });
 });

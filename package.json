@@ -8,12 +8,16 @@
   },
   "scripts": {
     "dev": "vite",
+    "predev": "npm run map:generate",
     "build": "vite build",
+    "prebuild": "npm run map:generate",
     "preview": "vite preview",
+    "map:generate": "tsx scripts/build-map.ts",
+    "map:check": "tsx scripts/build-map.ts --check",
     "requirements:generate": "tsx scripts/generate-requirements.ts",
     "requirements:check": "tsx scripts/generate-requirements.ts --check",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test scripts/generate-requirements.test.ts src/world.test.ts src/buildings.test.ts src/ground.test.ts"
+    "test": "tsx --test scripts/generate-requirements.test.ts src/world.test.ts src/map/map.test.ts"
   },
   "dependencies": {
     "@babylonjs/core": "9.39.0"

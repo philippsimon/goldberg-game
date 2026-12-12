@@ -1,0 +1,30 @@
+# GMS Goldberg campus map source (REQ-020/021/022).
+# Human-editable; compile with `npm run map:generate` into the compact
+# binary the game loads. Coordinates are centered blocks (1 block = 1 m):
+# x grows east, z grows north; footprints are inclusive.
+# Approximations of owner-supplied public map imagery, not surveyed plans.
+
+name: goldberg
+size: { x: 64, z: 64, height: 24 }
+
+ground:
+  # Voxels go 10 m deep so floors can be dug out later (REQ-023).
+  depth: 10
+  default: grass
+  subsurface: dirt
+  # Streets surround the campus (Goldbergstrasse and the side streets).
+  streetRing: 3
+  areas:
+    # Red sports field north-west of the school.
+    - { type: sport, minX: -28, maxX: -7, minZ: 9, maxZ: 25 }
+    # Paved central courtyard/plaza.
+    - { type: paved, minX: -13, maxX: 20, minZ: -15, maxZ: 7 }
+
+# Both bottom-left buildings have two floors, each about 3 m high.
+buildings:
+  - name: west-wing
+    footprint: { minX: -27, maxX: -14, minZ: -13, maxZ: -5 }
+    floors: 2
+  - name: south-wing
+    footprint: { minX: -18, maxX: -4, minZ: -26, maxZ: -17 }
+    floors: 2

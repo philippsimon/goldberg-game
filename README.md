@@ -18,9 +18,25 @@ npm run build    # production build in dist/
 ```
 
 Open the printed local URL, click the scene, then walk with `W` `A` `S` `D` and
-look around with the mouse (`Esc` releases the pointer). The first map is flat,
-bounded, single player, and fully client-side; it contains block approximations
-of the first two campus buildings ([REQ-020](docs/requirements/REQ-020.md)).
+look around with the mouse (`Esc` releases the pointer). The map is a voxel
+world with block approximations of the first two campus buildings
+([REQ-020](docs/requirements/REQ-020.md)), satellite-style ground surfaces
+([REQ-021](docs/requirements/REQ-021.md)), and ten blocks of diggable ground
+depth prepared for later destruction ([REQ-023](docs/requirements/REQ-023.md)).
+
+### Editing the map
+
+The map is authored in [maps/goldberg.yaml](maps/goldberg.yaml) and compiled
+to a compact binary the game loads ([REQ-022](docs/requirements/REQ-022.md)):
+
+```sh
+npm run map:generate   # compile maps/goldberg.yaml -> public/maps/goldberg.gmb
+npm run map:check      # verify the compiled map is up to date
+```
+
+Buildings are declared with a footprint and floor count; the compiler
+generates walls, window ribbons, and roofs. `npm run dev` and `npm run build`
+compile the map automatically.
 
 ## Project brief
 
