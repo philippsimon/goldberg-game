@@ -3,8 +3,10 @@
 A planned browser-based multiplayer game set at Gemeinschaftsschule Goldberg
 in Sindelfingen, Germany.
 
-**Status:** project discovery and planning. There is no playable application yet,
-and no technology stack, game genre, or hosting provider has been selected.
+**Status:** project discovery and planning. TypeScript and browser rendering are
+required, and Babylon.js is approved. There is no playable application yet;
+game genre, backend, and hosting provider remain open. Bedrock export is planned,
+not implemented.
 
 ## Project brief
 
@@ -14,6 +16,17 @@ reproduce its buildings, branding, or real people.
 
 Documentation is in English. A German-first game interface is a proposal to
 evaluate during planning, not an approved requirement.
+
+The visual direction is Minecraft-like block-based 3D, with a small initial
+material set for walls, windows, doors, roofs, trees, and grass. This does not
+select Minecraft gameplay mechanics or authorize copied Minecraft assets.
+
+Maps must support a subset of Minecraft Bedrock's LevelDB-based format.
+The owner has confirmed **export only**, planned as
+[REQ-017](docs/requirements/REQ-017.md), with no application import feature.
+The supported release, exact blocks/states, codec, and packaging remain to be defined. The supplied map-item format link is not a complete world/chunk
+specification; [the compatibility proposal](docs/decisions/product-bedrock-subset.md)
+records the interpretation requiring owner confirmation.
 
 The school setting does not imply school endorsement. Use fictional characters
 and placeholder locations until the necessary permissions and safety review are
@@ -29,6 +42,12 @@ Confirmed:
 - School students in private, invite-only groups.
 - English project documentation.
 - Documentation and planning agents before application implementation.
+- Minecraft-like voxel appearance with a small building/landscape material set.
+- Bedrock LevelDB map compatibility using an explicit subset.
+- A TypeScript application rendered in the browser.
+- A 3D-framework evaluation prioritizing broad tablet compatibility.
+- Babylon.js as the rendering framework, targeting modern tablets.
+- Bedrock export-only planning as a new, not yet implemented requirement.
 
 Open:
 
@@ -37,12 +56,31 @@ Open:
 - Fidelity of the school setting and permission to use school-related assets.
 - Identity, invitations, moderation, communication, and data retention.
 - Supported devices, accessibility targets, architecture, budget, and hosting.
+- Bedrock release, supported block states, export packaging, and codec location.
+- Exact material palette, Babylon.js package release, and tablet model matrix.
 
 Use [the generated requirements index](docs/requirements.md) to select relevant
 [individual requirements](docs/requirements) with metadata and acceptance
 criteria. See [open questions](docs/open-questions.md) for discovery blockers and
 [decision records](docs/decisions/README.md) for proposals
 and approved decisions.
+
+## Preliminary 3D-framework evaluation
+
+[The product plan](docs/plans/product.md) compares **Babylon.js**, **Three.js**,
+and **PlayCanvas**. The owner has approved **Babylon.js**. A WebGL2 baseline
+rather than mandatory WebGPU remains a recommendation, not an approved device
+certification. The comparison remains documented as selection rationale.
+
+The framework is **approved but not benchmarked or installed**. Current releases and
+source documentation still need verification, followed by tests on actual
+iPadOS/Safari and Android/Chrome tablets. None of these frameworks provides
+Bedrock LevelDB compatibility automatically.
+
+For export, the [version proposal](docs/decisions/product-bedrock-version.md)
+favors one verified current stable Bedrock release when implementation starts.
+No exact version is selected, and no release is claimed "most used" without
+current evidence. Export planning does not authorize implementation.
 
 ## Planning agents
 
@@ -125,5 +163,6 @@ or changing requirements. Commit source files and regenerated output together;
 do not edit the index manually.
 
 These commands validate documentation tooling, not a game application. The
-architecture plan will define application commands once a stack is approved.
+architecture plan will define application commands once the remaining stack
+choices are approved.
 No live services, accounts, secrets, or paid resources are needed for planning.

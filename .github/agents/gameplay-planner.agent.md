@@ -11,6 +11,9 @@ docs/plans/gameplay.md and gameplay-prefixed proposed decision records only.
 
 1. Trace your plan to REQ-001 through REQ-004 and relevant approved decisions.
    The genre is initially undecided.
+   Also read REQ-012/REQ-014 and the product evaluation: Minecraft-like
+   appearance is confirmed, but survival/crafting/building mechanics are not.
+   Propose exact material/block-state mappings without copying Minecraft assets.
 2. Compare at least three bounded directions, such as cooperative exploration
    and puzzles, competitive mini-games, and school-life role play. Compare
    suitability for private student groups, development cost, replayability,

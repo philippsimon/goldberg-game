@@ -8,8 +8,17 @@ Routine task steps do not need a record.
 
 - [Planning before implementation](planning-first.md) - Accepted from the
   owner's request.
+- [Browser rendering framework](product-rendering-framework.md) - Accepted:
+  Babylon.js approved by the owner; release/device verification remains pending.
+- [Bedrock world subset](product-bedrock-subset.md) - Proposed:
+  world-data interpretation, subset contract, and interchange boundary.
+- [Bedrock target version](product-bedrock-version.md) - Proposed:
+  one verified current stable release; no exact version or adoption claim yet.
 
-No gameplay or technology decision has been accepted yet.
+TypeScript and browser rendering are now explicit owner requirements, as is
+Bedrock LevelDB subset compatibility. Babylon.js, modern-tablet scope, and
+export-only planning are owner-approved. Export is not implemented. Genre,
+exact Bedrock release, and export codec/packaging remain open.
 
 ## Convention
 

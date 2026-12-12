@@ -12,6 +12,11 @@ docs/plans/delivery.md and delivery-prefixed proposed decision records only.
 1. Read existing feature plans, requirement statuses, and decisions. If plans or
    approvals are missing, document blockers and a conditional roadmap instead
    of inventing completed plans or approved scope.
+   Include REQ-012 through REQ-018 and the product evaluation. Distinguish
+   source verification, Bedrock fixture interoperability, visual approval, and
+   actual modern-tablet benchmarks; all proposed numeric targets require approval.
+   Babylon.js is approved. Export is planned, not implemented, under REQ-017;
+   treat its future implementation as a separate deliverable, with no importer.
 2. Sequence small milestones: approved discovery, minimal playable core,
    private multiplayer integration, resilience/accessibility/safety verification,
    and a supervised pilot. Adapt this sequence to actual dependencies.

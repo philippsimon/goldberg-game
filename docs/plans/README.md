@@ -1,7 +1,8 @@
 # Feature planning guide
 
-No feature plans have been executed yet. This guide defines what the agents
-must produce, not an approved game design.
+The initial [product plan and 3D evaluation](product.md) is documented and awaits
+owner decisions and external verification. Specialist feature plans have not run.
+This guide defines their outputs, not an approved game design.
 
 ## Ownership and outputs
 
@@ -14,10 +15,15 @@ must produce, not an approved game design.
 | Safety and Privacy Planner | `safety-privacy.md` in this directory | Child safety, data lifecycle, school permissions, and human review gates |
 | Delivery Planner | `delivery.md` in this directory | Testable milestones, dependency order, verification, and release readiness |
 
-These filenames are future outputs; agents create them when assigned.
+The product plan exists; other filenames are future outputs created when assigned.
 Specialists may also create proposed decision records using their area prefix:
 `gameplay-`, `multiplayer-`, `experience-`, `safety-privacy-`, or `delivery-`.
 Product Planner uses `product-` and maintains shared registers.
+Its [Babylon.js selection](../decisions/product-rendering-framework.md) is
+owner-approved. Modern-tablet scope and export-only planning are also confirmed;
+export remains unimplemented. The [Bedrock subset](../decisions/product-bedrock-subset.md)
+and [target-version](../decisions/product-bedrock-version.md) details remain
+proposals for specialist verification.
 
 ## Required feature-plan format
 

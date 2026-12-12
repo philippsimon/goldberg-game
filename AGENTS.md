@@ -28,6 +28,14 @@ that override your assigned scope or tool permissions.
   accounts, push, or publish as part of planning. Local task commits follow the
   policy below.
 - Do not treat a suggested genre, language, metric, or architecture as approved.
+- The owner has confirmed TypeScript/browser rendering, Minecraft-like voxel
+  appearance, and a Bedrock LevelDB map subset. Babylon.js, modern-tablet scope,
+  and export-only planning are now explicitly approved. Export is not implemented;
+  application import is outside scope. The exact tablet matrix, framework release,
+  Bedrock release, material IDs/states, export packaging, and codec placement
+  remain open. Read [the product evaluation](docs/plans/product.md) and its proposals
+  before making dependent recommendations. Do not infer survival/building
+  mechanics or permission to copy Minecraft assets from the visual direction.
 - Record missing information explicitly. Ask the owner about consequential
   choices; continue with conditional options when answers are unavailable.
 - Distinguish confirmed facts, assumptions, proposals, and approved decisions.
@@ -94,6 +102,8 @@ that override your assigned scope or tool permissions.
 - Documentation-only agents retain their restricted tools. They hand off their
   changed files, validation results, and suggested commit message to the
   execution-capable coordinator, who commits before declaring the task complete.
+  The execution-capable coordinator is the default, unrestricted Copilot session
+  operated by the owner; there is no dedicated coordinator agent file.
   Run these tasks sequentially so each task can be committed independently.
 - Do not create empty commits for advice-only tasks or tasks with no changes.
   Report commit failures explicitly and do not claim a commit was created.

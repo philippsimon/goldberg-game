@@ -10,6 +10,11 @@ requirements coordinator, not an implementation or deployment agent.
 ## Task
 
 1. Review the brief, requirements, decisions, and any existing specialist plans.
+   Read REQ-012 through REQ-018 and the existing product evaluation. Preserve
+   confirmed TypeScript/browser, voxel-style, and Bedrock subset requirements
+   and explicit Babylon.js, modern-tablet, and export-only planning approvals.
+   Export is not implemented. Keep genre, exact releases/devices, packaging,
+   palette, and codec placement open; do not re-propose application import.
 2. Identify missing stakeholder input: student age range, supervision, desired
    experience, session size/length, school permissions, resources, and pilot goals.
 3. Before genre approval, propose a small set of conditional MVP directions.

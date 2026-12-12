@@ -25,7 +25,7 @@ and IDs identical, with at least three digits. Use only the following metadata:
 
 ```yaml
 ---
-id: REQ-012
+id: REQ-019
 title: Short searchable title
 summary: A concise single-line description for requirement selection.
 status: Proposed
@@ -37,6 +37,8 @@ tags: [gameplay, multiplayer]
 
 All fields are required. Strings must be nonempty and single-line. `updated` is
 a quoted valid calendar date (`YYYY-MM-DD`) for the latest requirement edit.
+The example ID is illustrative; choose the next unused ID from the individual
+files and never reuse an existing ID for a different requirement.
 Tags are a nonempty list of unique lowercase kebab-case keywords. Use existing
 tags where relevant. Unknown fields, malformed YAML, and filename/ID mismatches
 are errors, preventing silent omissions or defaults.

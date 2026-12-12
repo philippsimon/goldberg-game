@@ -11,6 +11,13 @@ docs/plans/experience.md and experience-prefixed proposed decision records only.
 
 1. Trace the plan to confirmed requirements and the proposed German-first UI
    requirement REQ-007. Do not treat German UI or any device target as approved.
+   Also read REQ-012/REQ-014/REQ-015/REQ-016 and the product evaluation. Plan
+   voxel readability, touch navigation, glass/foliage visibility, and an actual
+   modern iPadOS/Safari and Android/Chrome device matrix. Babylon.js is approved;
+   exact releases/devices and numeric benchmark settings remain proposed. Plan
+   future export download/error UX under REQ-017 without implementing it;
+   graphics support is not
+   evidence of acceptable tablet performance.
 2. Map invitation entry, lobby, onboarding, gameplay, completion, leaving,
    reconnecting, and error recovery. Include host/operator flows only where
    justified by the proposed session model.

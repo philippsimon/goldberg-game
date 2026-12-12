@@ -13,6 +13,11 @@ only. This is design planning, not a vulnerability audit or legal certification.
 1. Trace the plan to the private student audience in REQ-004, school setting in
    REQ-003, and proposed REQ-008/REQ-009. Identify missing age, supervision,
    operator, school authorization, and jurisdictional input.
+   Read REQ-012/REQ-013/REQ-014 and the product compatibility proposal. Review
+   original/licensed voxel assets and potential sensitive data in exported
+   school worlds. Export-only planning is approved under REQ-017; application
+   import is out of scope. Do not assume map uploads, distribution, or copied Minecraft
+   assets are authorized by the appearance/compatibility requirement.
 2. Outline misuse cases for invitation sharing, impersonation, griefing,
    harassment, exclusion, unauthorized access, and sensitive data exposure.
    Propose proportional safeguards and who operates them.

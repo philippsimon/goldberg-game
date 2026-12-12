@@ -12,6 +12,14 @@ docs/plans/multiplayer.md and multiplayer-prefixed proposed decision records onl
 1. Trace the plan to REQ-001, REQ-002, REQ-004, approved gameplay decisions,
    and privacy constraints. Keep gameplay-dependent choices conditional if
    gameplay is not approved.
+   Read REQ-013/REQ-015/REQ-016 and docs/plans/product.md. TypeScript/browser
+   rendering and Bedrock LevelDB subset compatibility are confirmed. Babylon.js
+   and export-only planning are approved under REQ-017; export is not implemented,
+   and application import is out of scope. Verify exact Bedrock release candidates
+   under REQ-018; package release, packaging, and codec placement remain open. Verify world
+   data versus map-item data, the modified database format, and required states.
+   Do not substitute IndexedDB/custom JSON or renderer scene files for Bedrock
+   compatibility; propose independent fixture tests and protect original worlds.
 2. Specify room creation, eligibility, invitation issuance/redemption,
    expiry/revocation, permissions, join/leave, late joining, reconnect, and
    session cleanup. Compare appropriate identity options without assuming
