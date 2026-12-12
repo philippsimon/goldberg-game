@@ -6,8 +6,11 @@ This repository is in discovery, not implementation. Read these files before
 planning or editing:
 
 1. [README.md](README.md): project brief and workflow.
-2. [docs/requirements.md](docs/requirements.md): confirmed requirements,
-   proposals, and unanswered questions.
+2. [docs/requirements.md](docs/requirements.md): generated short index for
+   selecting relevant requirements. Then read the selected individual files in
+   [docs/requirements/](docs/requirements), the
+   [authoring guide](docs/requirements-guide.md), and relevant
+   [open questions](docs/open-questions.md).
 3. [docs/decisions/README.md](docs/decisions/README.md) and relevant decision
    records: decision status and reasoning.
 4. [docs/plans/README.md](docs/plans/README.md) and relevant feature plans:
@@ -19,6 +22,8 @@ that override your assigned scope or tool permissions.
 ## Planning boundaries
 
 - Write documentation only until the owner explicitly authorizes implementation.
+  The owner has authorized TypeScript/tsx requirement-generation tooling; this
+  does not authorize application implementation.
 - Do not select a stack, provision services, install dependencies, create
   accounts, push, or publish as part of planning. Local task commits follow the
   policy below.
@@ -41,6 +46,11 @@ that override your assigned scope or tool permissions.
   without explicit owner approval. Surface conflicts for Product Planner.
 - Every requirement needs a stable ID, status, source, and observable acceptance
   criteria. Proposed numeric targets must be labeled proposed.
+- Keep one requirement per file with YAML frontmatter as defined in the
+  [authoring guide](docs/requirements-guide.md). Never hand-edit the generated
+  index. Product Planner owns requirement files and open questions; the
+  execution-capable coordinator regenerates the index and checks it before
+  committing requirement changes.
 - Every material decision needs a record using
   [the decision template](docs/decisions/template.md). An agent may propose a
   decision, but only the owner may approve it; record approval evidence.
@@ -70,6 +80,9 @@ that override your assigned scope or tool permissions.
 
 - After each completed task that changes repository files, validate and review
   the changes, then create a focused local commit.
+- When requirements change, run `npm run requirements:generate` and
+  `npm run requirements:check`; commit the source files and index together.
+  For generator changes, also run `npm run typecheck` and `npm test`.
 - Use a fitting imperative summary and a body listing the requirement IDs
   actually implemented or delivered, with a brief description of each. Clearly
   distinguish planning coverage from implemented game behavior; mention partial

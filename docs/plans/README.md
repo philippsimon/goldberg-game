@@ -7,7 +7,7 @@ must produce, not an approved game design.
 
 | Agent | Owned output | Initial focus |
 | --- | --- | --- |
-| Product Planner | `product.md` in this directory and [requirements](../requirements.md) | MVP options, stakeholder questions, scope, dependencies, and approval checklist |
+| Product Planner | `product.md` in this directory, [requirement files](../requirements), and [open questions](../open-questions.md) | MVP options, stakeholder questions, scope, dependencies, and approval checklist |
 | Gameplay Planner | `gameplay.md` in this directory | Compare genre options before choosing mechanics |
 | Multiplayer Architect | `multiplayer.md` in this directory | Private sessions, synchronization, failure recovery, architecture alternatives, and operations |
 | Experience Planner | `experience.md` in this directory | Student journeys, device/input options, localization, and accessibility |
@@ -56,6 +56,9 @@ Delivery planning depends on the feature plans and approved measurable targets.
 Default to sequential agent runs. If work is parallelized, assign disjoint
 feature-plan files and decision filenames in advance. Only Product Planner edits
 shared requirements. Specialists record cross-area issues in their own plans.
+Use [the generated index](../requirements.md) to select requirements, then read
+their individual files. Follow [the authoring guide](../requirements-guide.md);
+the coordinator regenerates the index before committing requirement changes.
 
 Agents never approve their own proposals. Approval needs an explicit owner
 instruction with date and reference; record additional school or qualified

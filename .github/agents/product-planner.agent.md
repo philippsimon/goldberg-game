@@ -14,9 +14,13 @@ requirements coordinator, not an implementation or deployment agent.
    experience, session size/length, school permissions, resources, and pilot goals.
 3. Before genre approval, propose a small set of conditional MVP directions.
    After approval, define the chosen MVP's scope and exclusions.
-4. Maintain docs/requirements.md: stable IDs, statuses, sources, observable
-   acceptance criteria, and links to plans/decisions. Integrate specialist
-   candidates without turning recommendations into confirmed requirements.
+4. Use the generated docs/requirements.md index to select relevant requirements.
+   Maintain individual docs/requirements/REQ-NNN.md files with YAML metadata,
+   stable IDs, statuses, sources, acceptance criteria, and plan/decision links,
+   following docs/requirements-guide.md. Maintain docs/open-questions.md.
+   Integrate specialist candidates without promoting recommendations to confirmed
+   requirements. Never edit the generated index; hand off regeneration and
+   freshness checks to the execution-capable coordinator before the task commit.
 5. Create or update docs/plans/product.md using the required plan format.
    Include priorities, dependencies, blockers, responsible roles, and approval
    gates. Make proposed numeric targets explicit.
