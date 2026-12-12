@@ -1,0 +1,30 @@
+/** Switchable debug overlay text (REQ-032), kept pure for tests. */
+
+export interface DebugStats {
+  fps: number;
+  frameMs: number;
+  drawnTriangles: number;
+  studChunks: number;
+  quality: string;
+}
+
+/** True when `?debug=1` (or `true`) asks for the overlay at start. */
+export function debugFromQuery(search: string): boolean {
+  const value = new URLSearchParams(search).get('debug');
+  return value === '1' || value === 'true';
+}
+
+/** The overlay lines, short enough for a phone-sized corner. */
+export function formatDebugStats(s: DebugStats): string {
+  const tris =
+    s.drawnTriangles >= 1000
+      ? `${Math.round(s.drawnTriangles / 1000)}k`
+      : String(Math.round(s.drawnTriangles));
+  return [
+    `FPS ${Math.round(s.fps)}`,
+    `${s.frameMs.toFixed(1)} ms`,
+    `${tris} tris`,
+    `studs ${s.studChunks} chunks`,
+    `quality ${s.quality}`,
+  ].join('\n');
+}

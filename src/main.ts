@@ -39,6 +39,7 @@ import {
   chunkCount,
   chunkDistance,
 } from './render/chunkMesh.ts';
+import { debugFromQuery, formatDebugStats } from './render/debugOverlay.ts';
 import {
   FrameRateMonitor,
   type Quality,
@@ -593,6 +594,37 @@ async function main(): Promise<void> {
     applyQuality(quality === 'high' ? 'low' : 'high', true);
   });
   const monitor = new FrameRateMonitor();
+
+  // Debug overlay (REQ-032): off by default, F3 toggles, ?debug=1 starts on.
+  const debugBox = document.getElementById('debug');
+  let debugOn = debugFromQuery(window.location.search);
+  let debugTimer = 0;
+  const updateDebug = (): void => {
+    if (!debugBox) return;
+    const stats = game.renderer.stats();
+    debugBox.textContent = formatDebugStats({
+      fps: engine.getFps(),
+      frameMs: engine.getDeltaTime(),
+      drawnTriangles: game.scene.getActiveIndices() / 3,
+      studChunks: stats.studChunks,
+      quality,
+    });
+  };
+  const showDebug = (on: boolean): void => {
+    debugOn = on;
+    debugBox?.classList.toggle('hidden', !on);
+    window.clearInterval(debugTimer);
+    if (on) {
+      updateDebug();
+      debugTimer = window.setInterval(updateDebug, 250);
+    }
+  };
+  showDebug(debugOn);
+  window.addEventListener('keydown', (e) => {
+    if (e.code !== 'F3') return;
+    e.preventDefault(); // F3 is "find next" in some browsers
+    showDebug(!debugOn);
+  });
 
   engine.runRenderLoop(() => {
     game.scene.render();
