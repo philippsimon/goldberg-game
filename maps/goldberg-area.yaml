@@ -87,6 +87,17 @@ beds:
   - [36.2, 5, 40.5, 9.5]
   - [37, -3.3, 41.2, 1.8]
   - [43, 2, 45.5, 24]
+# Covered walkways of the school that the LoD2 data lacks (REQ-052, owner
+# 2026-12-12), outlines in metres from the centre read off the open LGL
+# aerial photo (DOP20, 2025, Datenlizenz Deutschland, © LGL,
+# www.lgl-bw.de), roofs 3 m above the ground: the long corridor north of
+# the south wing and its links to the sports hall, the east wing and the
+# buildings to the south-west. Built like roof-only structures.
+canopies:
+  - { ring: [[-48, -29.2], [64, -13.9], [64, -10.9], [-48, -26.2]], height: 3 }
+  - { ring: [[-33, -40], [-31, -40], [-31, -26], [-33, -26]], height: 3 }
+  - { ring: [[25, -17], [30, -17], [30, 0], [25, 0]], height: 3 }
+  - { ring: [[63, -13], [67, -13], [67, -6], [63, -6]], height: 3 }
 # Surroundings up to about 4 km in Duplo-size bricks (REQ-038), from
 # goldberg-surroundings/ (created by scripts/import-surroundings.ts from
 # two Overpass extracts, ground features and waterways/railways/trees, with

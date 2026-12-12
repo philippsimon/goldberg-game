@@ -64,6 +64,8 @@ interface AreaDefinition {
   sportFences?: { minArea: number; elements: number };
   /** Raised planting beds, metres [west, south, east, north] (REQ-051). */
   beds?: Array<[number, number, number, number]>;
+  /** Covered walkways missing from LoD2 (REQ-052). */
+  canopies?: Array<{ ring: Array<[number, number]>; height: number }>;
   /** Roof details per building or part id (REQ-044). */
   looks?: Record<string, BuildingLook>;
   /** Duplo-size surroundings (REQ-038) generated into public/maps/<name>/. */
@@ -219,6 +221,7 @@ function compileSource(source: string): {
         buildings,
         ...(def.sportFences ? { sportFences: def.sportFences } : {}),
         ...(def.beds ? { beds: def.beds } : {}),
+        ...(def.canopies ? { canopies: def.canopies } : {}),
         ...(def.ground ? { ground: groundOf(`maps/${def.ground}`, grid.samples) } : {}),
         ...(def.region ? { region: decodeRegion(gunzipSync(readFileSync(`maps/${def.region}`))) } : {}),
         ...(def.photoTrees ? photoPlants(`maps/${def.photoTrees}`) : {}),

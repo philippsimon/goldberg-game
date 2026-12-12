@@ -214,6 +214,12 @@ export interface AreaSource {
    */
   beds?: Array<[number, number, number, number]>;
   /**
+   * Covered walkways missing from the LoD2 data (REQ-052): an outline in
+   * metres and the roof height above the lowest ground under its corners;
+   * built like the cadastre's roof-only structures.
+   */
+  canopies?: Array<{ ring: Array<[number, number]>; height: number }>;
+  /**
    * Toy-brick region (REQ-047): only chunks touching it are built; the
    * rest of the grid is left to the Duplo surroundings.
    */
@@ -597,7 +603,8 @@ export function stampAreaBuilding(
   const roof = b.look?.flat ? null : pitchedRoof(b, inside, size, base, toPlates, run);
   const material = SLOPE_MATERIALS.indexOf(style.slope);
   // A roof-only structure (ALKIS 51009_1610, Überdachung; REQ-052): only
-  // the top brick row, held by posts at its corners.
+  // the top brick row, held by posts at its corners and about every 12
+  // studs along its edges.
   const canopy = isCanopy(b);
   for (const c of inside) {
     const cx = c % size;
@@ -625,7 +632,8 @@ export function stampAreaBuilding(
     if (canopy) {
       const cell = roof?.cells.get(c);
       const row = cell ? cell.top.row : wallBricks;
-      if (corner) for (let r = 0; r < row; r++) brick(r, style.wall);
+      const post = corner || (perimeter && (cx + cz) % 12 === 0);
+      if (post) for (let r = 0; r < row; r++) brick(r, style.wall);
       const s = cell?.top.slope;
       brick(row, s ? slopeId(material, s.dir, s.form) : style.flatRoof);
       continue;
@@ -707,8 +715,10 @@ export function stampAreaBuilding(
 
 /** Roof-only structures (REQ-052): ALKIS use 51009_1610, Überdachung. */
 export function isCanopy(b: Pick<AreaBuilding, 'use'>): boolean {
-  return b.use === '51009_1610';
+  return b.use === CANOPY_USE;
 }
+
+const CANOPY_USE = '51009_1610';
 
 /**
  * The plate on a flat roof cell (REQ-044), or null: solar panels in rows
@@ -1127,14 +1137,31 @@ export function compileArea(src: AreaSource): VoxelWorld {
   // One roof angle per building, over all its parts (REQ-041).
   const runs = new Map<string, number>();
   const byBuilding = new Map<string, AreaBuilding[]>();
-  for (const b of src.buildings ?? []) {
+  // Covered walkways from the map file (REQ-052) join the buildings.
+  const extra: AreaBuilding[] = (src.canopies ?? []).map((c, i) => {
+    const ground = Math.min(...c.ring.map(([e, n]) => sampleHeight(src, e, n)));
+    return {
+      id: `canopy${i}`,
+      use: CANOPY_USE,
+      ground,
+      eaves: ground + c.height,
+      ridge: ground + c.height,
+      roof: 1000,
+      rings: [c.ring],
+    };
+  });
+  // Canopies first: a building that overlaps one keeps its own bricks.
+  const buildings = [...extra, ...(src.buildings ?? [])].sort(
+    (a, b) => Number(isCanopy(b)) - Number(isCanopy(a)),
+  );
+  for (const b of buildings) {
     const key = b.id.split('#')[0]!;
     byBuilding.set(key, [...(byBuilding.get(key) ?? []), b]);
   }
   for (const [key, parts] of byBuilding) {
     runs.set(key, buildingRun(parts.flatMap((b) => (b.roof !== 1000 && b.roofs ? roofPlanes(b.roofs) : []))));
   }
-  for (const b of src.buildings ?? []) {
+  for (const b of buildings) {
     stampAreaBuilding(world, b, toPlates, runs.get(b.id.split('#')[0]!));
   }
   world.pieceRecipe = {

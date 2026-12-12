@@ -537,3 +537,41 @@ test('a roof-only structure keeps only its top brick row on corner posts (REQ-05
   // A corner post reaches the roof.
   assert.notEqual(getBlock(world, 0, roofTop - P, 0), BLOCK_IDS.air);
 });
+
+test('covered walkways from the map file are canopies with posts along them (REQ-052)', () => {
+  const half = 20;
+  const n = 2 * half + 1;
+  const heights = new Float32Array(n * n).fill(450);
+  const m = METERS_PER_STUD;
+  const world = compileArea({
+    name: 't',
+    halfSize: half,
+    samples: n,
+    heights,
+    features: [],
+    canopies: [
+      {
+        ring: [
+          [0, 0],
+          [30 * m, 0],
+          [30 * m, 4 * m],
+          [0, 4 * m],
+        ],
+        height: 3,
+      },
+    ],
+    depth: 2,
+    headroom: 12,
+  });
+  const top = (x: number, z: number) => {
+    for (let y = world.height - 1; y > 0; y--) if (getBlock(world, x, y, z) !== BLOCK_IDS.air) return y;
+    return 0;
+  };
+  const roof = top(15, 2);
+  assert.equal(top(5, 2), roof, 'one flat roof');
+  // Posts along the long edge, not only at its ends; open in between.
+  let posts = 0;
+  for (let x = 1; x < 30; x++) if (getBlock(world, x, roof - P, 0) !== BLOCK_IDS.air) posts++;
+  assert.ok(posts >= 1 && posts <= 4, `${posts} posts`);
+  assert.equal(getBlock(world, 15, roof - P, 2), BLOCK_IDS.air);
+});
