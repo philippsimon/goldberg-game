@@ -36,6 +36,7 @@ import {
   tilesPerSide,
 } from '../src/map/surroundings.ts';
 import { encodeWorld } from '../src/map/binary.ts';
+import { encodeTile as encodeLegoTile, legoMetaOf, legoTilesOf } from '../src/map/legoTiles.ts';
 import { compileMap, type MapDefinition } from '../src/map/compile.ts';
 import type { VoxelWorld } from '../src/map/model.ts';
 
@@ -98,7 +99,7 @@ interface PendingSurroundings {
 }
 const pending: PendingSurroundings[] = [];
 
-function compileSource(source: string): { name: string; world: VoxelWorld } {
+function compileSource(source: string): { name: string; world: VoxelWorld; tiled?: boolean } {
   const def = parse(readFileSync(source, 'utf8')) as MapDefinition | AreaDefinition;
   if (!def || typeof def.name !== 'string' || !/^[a-z0-9-]+$/.test(def.name)) {
     throw new Error(`${source}: map needs a kebab-case name`);
@@ -178,14 +179,53 @@ function compileSource(source: string): { name: string; world: VoxelWorld } {
       });
     const last = pending[pending.length - 1];
     if (last && last.name === def.name) last.innerHalfStuds = world.sizeX / 2;
-    return { name: def.name, world };
+    return { name: def.name, world, tiled: true };
   }
   return { name: def.name, world: compileMap(def as MapDefinition) };
 }
 
+/**
+ * Write (or with --check compare) a map as toy-brick tiles (REQ-047):
+ * public/maps/<name>/lego/meta.json plus one gzip file per tile.
+ */
+function writeLegoTiles(source: string, name: string, world: VoxelWorld): void {
+  const dir = `${OUT_DIR}/${name}/lego`;
+  const files = new Map<string, Uint8Array>();
+  files.set('meta.json', Buffer.from(`${JSON.stringify(legoMetaOf(world))}\n`));
+  for (const [i, j] of legoTilesOf(world)) {
+    files.set(`c${i}_${j}.bin`, gzipSync(encodeLegoTile(world, i, j), { level: 9 }));
+  }
+  if (check) {
+    const present = existsSync(dir) ? readdirSync(dir) : [];
+    const stale =
+      present.length !== files.size ||
+      [...files].some(([f, bytes]) => !existsSync(`${dir}/${f}`) || Buffer.compare(readFileSync(`${dir}/${f}`), bytes) !== 0);
+    if (stale) throw new Error(`${dir}/: missing or stale; run npm run map:generate`);
+    console.log(`${dir}/ is up to date.`);
+    return;
+  }
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  let bytes = 0;
+  for (const [f, data] of files) {
+    writeFileSync(`${dir}/${f}`, data);
+    bytes += data.length;
+  }
+  // The single-file form of this map is replaced by the tiles.
+  rmSync(`${OUT_DIR}/${name}.gmb`, { force: true });
+  console.log(
+    `Compiled ${source} -> ${dir}/ (${world.sizeX}x${world.sizeZ}x${world.height} blocks, ` +
+      `${files.size - 1} tiles, ${bytes} bytes)`,
+  );
+}
+
 for (const file of readdirSync('maps').filter((f) => f.endsWith('.yaml')).sort()) {
   const source = `maps/${file}`;
-  const { name, world } = compileSource(source);
+  const { name, world, tiled } = compileSource(source);
+  if (tiled) {
+    writeLegoTiles(source, name, world);
+    continue;
+  }
   // Gzip-compressed; the game unpacks with DecompressionStream.
   const bytes = gzipSync(encodeWorld(world), { level: 9 });
   const outFile = `${OUT_DIR}/${name}.gmb`;
@@ -241,8 +281,9 @@ function generateSurroundings(p: PendingSurroundings): void {
     throw new Error(`${p.name}: surroundings heights do not cover halfStuds`);
   }
   const started = Date.now();
-  rmSync(dir, { recursive: true, force: true });
+  // Replace the surroundings files; the toy-brick tiles stay (REQ-047).
   mkdirSync(dir, { recursive: true });
+  for (const f of readdirSync(dir)) if (f !== 'lego') rmSync(`${dir}/${f}`, { recursive: true, force: true });
   const index = indexSources(src);
   const n = tilesPerSide(src.halfStuds);
   const overview = createOverview(src.halfStuds);

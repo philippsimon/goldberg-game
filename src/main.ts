@@ -12,6 +12,7 @@ import type { Mesh } from '@babylonjs/core/Meshes/mesh.js';
 import { Scene } from '@babylonjs/core/scene.js';
 
 import { AREA_MAP, decodeWorld, mapFromQuery } from './map/binary.ts';
+import { type LegoMeta, LegoTiles, TILE_SPAN, worldFromMeta } from './map/legoTiles.ts';
 import { BLOCK_IDS, BLOCK_NAMES, type BlockName, blockShape, isSolid, SLOPE_MATERIALS } from './map/blocks.ts';
 import { SLOPE_PIECES, type SlopeDir, type SlopeKind } from './map/slopes.ts';
 import { type Piece, PIECE_SIZES, pieceAt, removePiece } from './map/pieces.ts';
@@ -325,6 +326,7 @@ function createGame(
   onPickerChange: (picker: PiecePicker) => void,
   touch: { mx: number; mz: number; jump: boolean },
   surroundings: SurroundingsWorld | null,
+  legoTiles: LegoTiles | null,
 ): Game {
   const scene = new Scene(engine);
   // No pointer picking is used; skip its per-move scene traversal.
@@ -501,6 +503,13 @@ function createGame(
         dt,
       );
     }
+    if (legoTiles) {
+      const radius = legoRadius(Math.max(renderer.distances.mid, renderer.distances.near));
+      legoTiles.request(player.x, player.z, radius);
+      if (evictFrames % 120 === 0) legoTiles.evict(player.x, player.z, radius + 2 * TILE_SPAN);
+      const { arrived, left } = legoTiles.takeChanges();
+      if (arrived.length > 0 || left.length > 0) renderer.chunksChanged(arrived, left);
+    }
     if (surroundings && ++evictFrames % 120 === 0) {
       surroundings.evict(player.x, player.z, renderer.surroundingsDistances.far + 2 * TILE_STUDS);
       if (world.outer instanceof DuploChunks) {
@@ -518,6 +527,10 @@ function createGame(
 
   /** Keep changed Duplo chunks and show the change far away (REQ-040). */
   const duploEdited = (p: Piece): void => {
+    // Changed toy-brick tiles stay loaded (REQ-047).
+    for (const [x, z] of [[p.x, p.z], [p.x + p.w - 1, p.z], [p.x, p.z + p.d - 1], [p.x + p.w - 1, p.z + p.d - 1]]) {
+      legoTiles?.markEdited(x!, z!);
+    }
     if (world.outer instanceof DuploChunks) {
       world.outer.edited(world, p.x, p.z, p.x + p.w - 1, p.z + p.d - 1);
     }
@@ -626,6 +639,11 @@ async function loadSurroundings(mapName: string): Promise<SurroundingsWorld | nu
   }
 }
 
+/** Studs around the player within which toy-brick tiles load (REQ-047). */
+function legoRadius(mid: number): number {
+  return mid + TILE_SPAN;
+}
+
 function showHintError(message: string): void {
   const hint = document.getElementById('hint');
   if (hint) hint.textContent = message;
@@ -651,12 +669,18 @@ async function main(): Promise<void> {
   // earlier hand-made map.
   const mapName = mapFromQuery(window.location.search);
   let world: VoxelWorld;
+  // The area map comes in toy-brick tiles (REQ-047), other maps whole.
+  let legoMeta: LegoMeta | null = null;
   try {
-    const response = await fetch(`maps/${mapName}.gmb`);
-    if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`);
-    // Map files are gzip-compressed (REQ-037).
-    const unzipped = response.body.pipeThrough(new DecompressionStream('gzip'));
-    world = decodeWorld(new Uint8Array(await new Response(unzipped).arrayBuffer()));
+    if (mapName === AREA_MAP) {
+      const response = await fetch(`maps/${mapName}/lego/meta.json`);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      legoMeta = (await response.json()) as LegoMeta;
+      world = worldFromMeta(legoMeta);
+    } else {
+      // Map files are gzip-compressed (REQ-037).
+      world = decodeWorld(await fetchGzip(`maps/${mapName}.gmb`));
+    }
   } catch {
     showHintError(
       'Karte konnte nicht geladen werden. / The map could not be loaded.',
@@ -676,6 +700,21 @@ async function main(): Promise<void> {
       // the highest surroundings plus building headroom.
       world.outer = new DuploChunks(sur, world.sizeX / 2);
       world.height = Math.max(world.height, sur.maxTop() + 120);
+    }
+  }
+  // Toy-brick tiles (REQ-047): those around the start now, the rest while
+  // walking. Without Duplo data inside the toy-brick region nothing else
+  // could show it from afar, so then every tile stays.
+  let legoTiles: LegoTiles | null = null;
+  if (legoMeta) {
+    const keepAll = !surroundings || surroundings.innerHalfStuds > 0;
+    legoTiles = new LegoTiles(world, legoMeta, (i, j) => fetchGzip(`maps/${mapName}/lego/c${i}_${j}.bin`), keepAll);
+    await legoTiles.loadAround(0, 0, keepAll ? Infinity : legoRadius(QUALITY_SETTINGS.high.midDistance));
+    // The renderer reads what is loaded when it starts.
+    legoTiles.takeChanges();
+    if (legoTiles.loadedTiles === 0) {
+      showHintError('Karte konnte nicht geladen werden. / The map could not be loaded.');
+      return;
     }
   }
 
@@ -727,7 +766,7 @@ async function main(): Promise<void> {
         },
       })
     : touchInput;
-  const game = createGame(engine, canvas, world, showPicker, touch, surroundings);
+  const game = createGame(engine, canvas, world, showPicker, touch, surroundings, legoTiles);
   gameRef = game;
   const locked = (): boolean => document.pointerLockElement === canvas;
 

@@ -34,6 +34,7 @@ import {
 import { PLATE_HEIGHT } from '../map/scale.ts';
 import type { SurroundingsWorld } from '../map/surroundingsWorld.ts';
 import {
+  addChunkTops,
   buildCoarseGeometry,
   type CoarseSource,
   type ColumnTops,
@@ -459,6 +460,35 @@ export class WorldRenderer {
     };
   }
 
+  /** Mark the coarse tiles over grid chunk (cx, cz) for rebuilding. */
+  private coarseDirty(cx: number, cz: number): void {
+    let key = `${cx},${cz}`;
+    this.levels.forEach((L, k) => {
+      key = this.parentKey(k, key);
+      L.dirty.add(key);
+    });
+  }
+
+  /**
+   * Toy-brick chunks were loaded or dropped (REQ-047): update the column
+   * tops and rebuild what shows them.
+   */
+  chunksChanged(arrived: Array<[number, number]>, left: Array<[number, number]>): void {
+    for (const [cx, cz] of left) {
+      this.tops.drop(cx, cz);
+      const key = `${cx},${cz}`;
+      this.near.get(key)?.dispose();
+      this.near.delete(key);
+      this.studs.get(key)?.dispose();
+      this.studs.delete(key);
+      this.coarseDirty(cx, cz);
+    }
+    for (const [cx, cz] of arrived) {
+      addChunkTops(this.tops, this.world, cx, cz);
+      this.coarseDirty(cx, cz);
+    }
+  }
+
   /** Rebuild what a change in the given x/z area (inclusive) touches. */
   areaChanged(x0: number, z0: number, x1: number, z1: number): void {
     const hx = this.world.sizeX / 2;
@@ -471,11 +501,7 @@ export class WorldRenderer {
           const key = `${c.cx},${c.cz}`;
           if (seen.has(key)) continue;
           seen.add(key);
-          let k2 = `${c.cx},${c.cz}`;
-          this.levels.forEach((L, k) => {
-            k2 = this.parentKey(k, k2);
-            L.dirty.add(k2);
-          });
+          this.coarseDirty(c.cx, c.cz);
           if (!this.near.has(key)) continue;
           this.near.get(key)?.dispose();
           this.near.set(
