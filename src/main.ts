@@ -32,6 +32,13 @@ import {
   stepPlayer,
   walkVelocity,
 } from './player.ts';
+import {
+  canFullscreen,
+  HOME_SCREEN_HINT,
+  isFullscreen,
+  isStandalone,
+  toggleFullscreen,
+} from './fullscreen.ts';
 import { TouchControls } from './touch.ts';
 import {
   affectedChunks,
@@ -641,6 +648,46 @@ async function main(): Promise<void> {
     applyQuality(quality === 'high' ? 'low' : 'high', true);
   });
   const monitor = new FrameRateMonitor();
+
+  // Fullscreen (REQ-035): button and F key; the whole page goes fullscreen
+  // so the overlays stay visible. iPhone Safari cannot, so the button
+  // explains the home screen app there; it is hidden inside that app.
+  const showNote = (text: string, ms: number): void => {
+    if (!toast) return;
+    toast.textContent = text;
+    toast.classList.remove('hidden');
+    window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => toast.classList.add('hidden'), ms);
+  };
+  const fsButton = document.getElementById('fullscreen');
+  const page = document.documentElement;
+  const fsDoc = document as unknown as Parameters<typeof toggleFullscreen>[0];
+  const fsTarget = page as unknown as Parameters<typeof toggleFullscreen>[1];
+  const standalone = isStandalone(
+    window.matchMedia?.bind(window),
+    (navigator as { standalone?: boolean }).standalone,
+  );
+  const fullscreenAction = (): void => {
+    if (canFullscreen(fsDoc, fsTarget)) void toggleFullscreen(fsDoc, fsTarget);
+    else showNote(HOME_SCREEN_HINT, 5000);
+  };
+  if (fsButton) {
+    fsButton.classList.toggle('hidden', standalone);
+    fsButton.addEventListener('pointerdown', (e) => e.stopPropagation());
+    fsButton.addEventListener('click', (e) => {
+      e.stopPropagation();
+      fullscreenAction();
+    });
+  }
+  const onFullscreenChange = (): void => {
+    if (fsButton) fsButton.textContent = isFullscreen(fsDoc) ? '✕' : '⛶';
+    engine.resize();
+  };
+  document.addEventListener('fullscreenchange', onFullscreenChange);
+  document.addEventListener('webkitfullscreenchange', onFullscreenChange);
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'KeyF' && !e.repeat) fullscreenAction();
+  });
 
   // Debug overlay (REQ-032): off by default, F3 toggles, ?debug=1 starts on.
   const debugBox = document.getElementById('debug');
