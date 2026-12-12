@@ -1,0 +1,60 @@
+# Build the game and publish it as a static GitHub Pages site for browser
+# testing (REQ-033). Enable once under Settings → Pages → Source:
+# "GitHub Actions". Every check must pass before anything is deployed.
+name: Deploy test build to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# One deployment at a time; let a running one finish.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Check
+        run: |
+          npm run typecheck
+          npm test
+          npm run requirements:check
+
+      # Compiles the map (prebuild) and uses relative asset paths so the
+      # site works under /<repo>/.
+      - name: Build
+        run: npm run build -- --base=./
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
