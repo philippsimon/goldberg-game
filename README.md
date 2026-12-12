@@ -25,7 +25,11 @@ pointer). A left click breaks the piece under the crosshair, which is shown in a
 lighter tint; a right
 click places the piece shown in the picker bar
 ([REQ-030](docs/requirements/REQ-030.md)): `1`–`7` choose the size (1×1 to
-2×4), `Q`/`E` or the mouse wheel the material, and `R` rotates it. A white line frame previews where it will go. Changes are not saved; reloading restores
+2×4), `Q`/`E` or the mouse wheel the material, and `R` rotates it. A white line frame previews where it will go.
+Studs are drawn only near the player; slow devices switch to a low graphics
+level without studs automatically, and `G` (or `?quality=low` in the
+address) switches it by hand ([REQ-031](docs/requirements/REQ-031.md)).
+Changes are not saved; reloading restores
 the map. The lowest brick cannot be broken. The world is built from toy-brick voxels at the scale of a figure
 4 bricks tall ([REQ-026](docs/requirements/REQ-026.md)): 1×1 bricks
 (8 × 8 × 9.6 mm proportions) and 1×1 plates a third as high
