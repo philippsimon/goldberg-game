@@ -144,6 +144,7 @@ const BLOCK_PIXELS: Partial<Record<BlockName, PixelFn>> = {
   orange: plastic([226, 120, 40], 0.05),
   // Snow plates (REQ-064): bright white plastic.
   snow: plastic([246, 248, 252], 0.03),
+  snowtile: plastic([240, 244, 250], 0.03),
 };
 
 /** Representative CSS colors for the piece picker swatch (REQ-030). */
@@ -179,6 +180,7 @@ export const BLOCK_SWATCH: Record<BlockName, string> = {
   palegreen: 'rgb(170 196 160)',
   orange: 'rgb(226 120 40)',
   snow: 'rgb(246 248 252)',
+  snowtile: 'rgb(240 244 250)',
 };
 
 /**

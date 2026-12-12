@@ -47,6 +47,8 @@ export const BLOCK_IDS = {
   orange: 29,
   // Snow (REQ-064): white 1x1 plates lying on grass, plants and roofs.
   snow: 30,
+  // Snow tile left by a snowball (REQ-066): a 1x1 tile without studs.
+  snowtile: 31,
 } as const;
 
 export type BlockName = keyof typeof BLOCK_IDS;
@@ -84,6 +86,7 @@ export const BLOCK_NAMES: readonly BlockName[] = [
   'palegreen',
   'orange',
   'snow',
+  'snowtile',
 ];
 
 /**
@@ -137,6 +140,7 @@ const STUDLESS: ReadonlySet<number> = new Set<number>([
   BLOCK_IDS.sport,
   BLOCK_IDS.water,
   BLOCK_IDS.rail,
+  BLOCK_IDS.snowtile,
 ]);
 
 export function hasStuds(id: number): boolean {
@@ -174,6 +178,7 @@ const PLATE_BLOCKS: ReadonlySet<number> = new Set<number>([
   BLOCK_IDS.flowers,
   BLOCK_IDS.rail,
   BLOCK_IDS.snow,
+  BLOCK_IDS.snowtile,
 ]);
 
 export function blockShape(id: number): BlockShape {

@@ -25,7 +25,7 @@ import { createTeddy, placeTeddy } from './render/teddy.ts';
 import { scatterSnow } from './map/snow.ts';
 import { type Season, seasonFor } from './season.ts';
 import { createThrowFx } from './render/splash.ts';
-import { launch, type Projectile, stepProjectile, type Target, ThrowTimer } from './throwing.ts';
+import { launch, type Projectile, stepProjectile, type Target, ThrowTimer, tileCell } from './throwing.ts';
 import type { ClientMessage, Edit, Pose, Throw } from './net/protocol.ts';
 import type { InstancedMesh } from '@babylonjs/core/Meshes/instancedMesh.js';
 import { Menu } from './menu.ts';
@@ -163,6 +163,7 @@ const MATERIAL_LABELS: Record<BlockName, string> = {
   palegreen: 'Hellgrünes Dach / pale green roof',
   orange: 'Orange Fassade / orange panel',
   snow: 'Schnee / snow',
+  snowtile: 'Schneefliese / snow tile',
 };
 
 /** One entry of the size picker. */
@@ -525,6 +526,17 @@ function createGame(
       if (!burst) continue;
       if (burst.kind !== 'gone') throwFx.burst(f.kind, burst.x, burst.y, burst.z);
       if (burst.kind === 'player') hooks.onHit(burst.id);
+      // Own throws leave a snow or water tile (REQ-066); others' tiles
+      // come as their thrower's edit.
+      if (burst.kind === 'block' && f.own) {
+        const cell = tileCell(world, burst.air);
+        if (cell) {
+          const id = f.kind === 'winter' ? BLOCK_IDS.snowtile : BLOCK_IDS.water;
+          const edit: Edit = { op: 'place', piece: { id, x: cell[0], y: cell[1], z: cell[2], w: 1, h: 1, d: 1 } };
+          applyEdit(edit);
+          hooks.onEdit(edit);
+        }
+      }
       f.mesh.dispose();
       flying.splice(i, 1);
     }
