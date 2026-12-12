@@ -59,3 +59,14 @@ elements.
 - Answered on 2026-12-12: buildings keep coming in reviewed steps, now
   five per step, nearest to the school first (REQ-036).
 - Duplo slope bricks for the surroundings (proposed follow-up).
+
+## Amendment 2026-12-12: real parts only
+
+The owner asked on 2026-12-12 to "only allow slopes like they officially
+exist" and to check every brick and plate against a parts catalogue page
+(REQ-042). The invented slopes of the first version (no top stud row,
+a 22° pitch) are replaced by the real slope and ridge bricks of the
+[parts list](../parts.md): 45°, 25° (called 33° elsewhere) and 18°
+slopes with a row of studs on top, 45° and 25° ridge bricks. Roofs are
+built as courses of these pieces. The invented Duplo slope is removed
+until a real Duplo roof piece is modelled.
