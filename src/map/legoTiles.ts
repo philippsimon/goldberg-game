@@ -15,6 +15,7 @@
 import { CHUNK_SIZE, createWorld, isLegoChunk, newChunk, type VoxelWorld } from './model.ts';
 import { applyPieceRecipe } from './pieces.ts';
 import { PLATES_PER_BRICK } from './scale.ts';
+import { frameStats } from '../render/frameStats.ts';
 
 const MAGIC = 'GMT1';
 const WINDOW_BYTES = 5;
@@ -283,7 +284,11 @@ export class LegoTiles {
     if (busy) return busy;
     const job = this.fetchTile(i, j)
       .then((bytes) => {
+        // Unpacking a tile happens between frames: counted for the debug
+        // display (REQ-032).
+        const t0 = performance.now();
         this.arrived.push(...decodeTile(this.world, i, j, bytes));
+        frameStats.add('decode', performance.now() - t0);
         this.loaded.add(key);
         this.thin.delete(key);
       })

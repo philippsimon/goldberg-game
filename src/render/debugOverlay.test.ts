@@ -21,3 +21,17 @@ test('overlay text shows fps first, then rendering figures', () => {
   assert.equal(text, 'FPS 60\n16.8 ms\n157k tris\nstuds 45 chunks\nquality high');
   assert.match(formatDebugStats({ fps: 5, frameMs: 200, drawnTriangles: 640, studChunks: 0, quality: 'low' }), /640 tris/);
 });
+
+test('overlay shows the lowest fps of the last minute and the slowest frame (REQ-032)', () => {
+  const text = formatDebugStats({
+    fps: 58,
+    frameMs: 17.2,
+    drawnTriangles: 2000,
+    studChunks: 3,
+    quality: 'low',
+    minFps: 31,
+    slowest: 'max 48 ms (meshes 20)',
+  });
+  assert.equal(text.split('\n')[0], 'FPS 58 (min 60 s: 31)');
+  assert.equal(text.split('\n')[1], 'max 48 ms (meshes 20)');
+});

@@ -4,6 +4,7 @@
  * Loading is injected, so this is testable without a browser.
  */
 
+import { frameStats } from '../render/frameStats.ts';
 import { AIR, BLOCK_IDS } from './blocks.ts';
 import {
   decodeTile,
@@ -71,9 +72,12 @@ export class SurroundingsWorld {
     this.loading.add(key);
     this.load(i, j)
       .then((bytes) => {
+        const t0 = performance.now();
         const tile = decodeTile(bytes);
         this.plants.set(key, plantHeights(tile));
         this.tiles.set(key, tile);
+        // Counted for the debug display (REQ-032).
+        frameStats.add('duploTile', performance.now() - t0);
       })
       .catch(() => {
         // Retried on the next request.

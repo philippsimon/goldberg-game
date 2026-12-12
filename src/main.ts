@@ -29,6 +29,7 @@ import { launch, type Projectile, stepProjectile, type Target, ThrowTimer, tileC
 import type { ClientMessage, Edit, Pose, Throw } from './net/protocol.ts';
 import type { InstancedMesh } from '@babylonjs/core/Meshes/instancedMesh.js';
 import { Menu } from './menu.ts';
+import { frameStats, formatSlowest } from './render/frameStats.ts';
 import { loadSettings, saveSettings, setLang, type Settings, tr } from './settings.ts';
 import { translatePage } from './i18n-dom.ts';
 import { NetClient, serverUrl } from './net/client.ts';
@@ -629,25 +630,31 @@ function createGame(
       // Bricks close by, column tops for the middle distance.
       const radius = legoRadius(renderer.distances.near);
       const topsRadius = Math.max(renderer.distances.mid, renderer.distances.near) + TILE_SPAN;
-      legoTiles.request(player.x, player.z, radius, topsRadius);
+      const lt = legoTiles;
+      frameStats.time('request', () => lt.request(player.x, player.z, radius, topsRadius));
       // Often: tiles loaded only for their tops hold bricks until then.
       if (evictFrames % 20 === 0) {
-        legoTiles.evict(player.x, player.z, radius + LEGO_SLACK, topsRadius + TILE_SPAN);
+        frameStats.time('evict', () => lt.evict(player.x, player.z, radius + LEGO_SLACK, topsRadius + TILE_SPAN));
       }
       const { arrived, thinned, left } = legoTiles.takeChanges();
-      if (snowy) for (const [cx, cz] of arrived) scatterSnow(world, cx, cz);
+      if (snowy) frameStats.time('snow', () => arrived.forEach(([cx, cz]) => scatterSnow(world, cx, cz)));
       if (arrived.length > 0 && pendingEdits.length > 0) {
         const waiting = pendingEdits;
         pendingEdits = [];
         for (const e of waiting) applyEdit(e);
       }
-      if (arrived.length + thinned.length + left.length > 0) renderer.chunksChanged(arrived, left, thinned);
+      if (arrived.length + thinned.length + left.length > 0) {
+        frameStats.time('tops', () => renderer.chunksChanged(arrived, left, thinned));
+      }
     }
     if (surroundings && ++evictFrames % 120 === 0) {
-      surroundings.evict(player.x, player.z, renderer.surroundingsDistances.far + 2 * TILE_STUDS);
-      if (world.outer instanceof DuploChunks) {
-        world.outer.evict(player.x, player.z, renderer.distances.near + 4 * CHUNK_SIZE);
-      }
+      const sur = surroundings;
+      frameStats.time('duploEvict', () => {
+        sur.evict(player.x, player.z, renderer.surroundingsDistances.far + 2 * TILE_STUDS);
+        if (world.outer instanceof DuploChunks) {
+          world.outer.evict(player.x, player.z, renderer.distances.near + 4 * CHUNK_SIZE);
+        }
+      });
     }
     // Ease the view up after walking onto a step (REQ-024) instead of
     // popping: the lift starts below and decays within about 0.2 s.
@@ -676,10 +683,10 @@ function createGame(
       placeTeddy(teddy, player.x, player.y + stepLift, player.z, camera.rotation.y);
       teddy.pose(teddyPose(motion, walkPhase, clock));
     }
-    updateFlying(dt);
+    frameStats.time('throws', () => updateFlying(dt));
     hooks.frame(dt);
     updateTarget();
-    renderer.update(player.x, player.z);
+    frameStats.time('meshes', () => renderer.update(player.x, player.z));
   });
 
   /** Keep changed Duplo chunks and show the change far away (REQ-040). */
@@ -1219,6 +1226,8 @@ async function main(): Promise<void> {
       drawnTriangles: game.scene.getActiveIndices() / 3,
       studChunks: stats.studChunks,
       quality,
+      minFps: frameStats.minFps(),
+      slowest: formatSlowest(frameStats.slowest()),
     });
   };
   const showDebug = (on: boolean): void => {
@@ -1255,7 +1264,10 @@ async function main(): Promise<void> {
   });
 
   engine.runRenderLoop(() => {
+    const t0 = performance.now();
     game.scene.render();
+    frameStats.add('frame', performance.now() - t0);
+    frameStats.frame(engine.getDeltaTime());
     if (
       autoQuality &&
       quality === 'high' &&
@@ -1290,6 +1302,13 @@ async function main(): Promise<void> {
     teleport: (x: number, z: number) => game.teleport(x, z),
     toggleCamera: () => game.toggleCamera(),
     throwBall: () => game.throwBall(),
+    /** Frame statistics: lowest fps and the slowest frame (REQ-032). */
+    frameStats: () => ({ minFps: frameStats.minFps(), slowest: frameStats.slowest() }),
+    /** Record frames slower than `over` ms with their parts (measuring). */
+    logSlowFrames: (over: number) => {
+      frameStats.log = { over, frames: [] };
+      return frameStats.log.frames;
+    },
     getCamera: () => {
       const p = game.camera.position;
       return { x: p.x, y: p.y, z: p.z };
