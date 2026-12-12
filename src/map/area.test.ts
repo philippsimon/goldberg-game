@@ -428,3 +428,61 @@ test('a high lattice fence stands around a large sports ground (REQ-043)', () =>
   assert.equal(column(edge, 0), 5 * 2 * P);
   assert.equal(column(0, 0), 0);
 });
+
+test('more school details: accent row under the windows, raised beds (REQ-051)', () => {
+  const half = 20;
+  const n = 2 * half + 1;
+  const heights = new Float32Array(n * n).fill(450);
+  const m = METERS_PER_STUD;
+  const world = compileArea({
+    name: 't',
+    halfSize: half,
+    samples: n,
+    heights,
+    features: [],
+    buildings: [
+      {
+        id: 'E',
+        ground: 450,
+        eaves: 458,
+        ridge: 458,
+        roof: 1000,
+        rings: [
+          [
+            [-14 * m, 0],
+            [-2 * m, 0],
+            [-2 * m, 12 * m],
+            [-14 * m, 12 * m],
+          ],
+        ],
+        look: { roof: 'palegreen', accent: 'orange' },
+      },
+    ],
+    beds: [[4 * m, 2 * m, 9.5 * m, 6.5 * m]],
+    depth: 2,
+    headroom: 12,
+  });
+  // A wall column: an orange brick directly under the glass of each floor.
+  let accents = 0;
+  let underGlass = 0;
+  for (let y = 0; y + P < world.height; y += 1) {
+    if (getBlock(world, -8, y, 0) !== BLOCK_IDS.orange) continue;
+    accents++;
+    if (getBlock(world, -8, y + 1, 0) === BLOCK_IDS.window || getBlock(world, -8, y + 1, 0) === BLOCK_IDS.orange) underGlass++;
+  }
+  assert.ok(accents >= P, `${accents} accent plates`);
+  assert.equal(underGlass, accents);
+  let green = 0;
+  for (let y = 0; y < world.height; y++) if (getBlock(world, -8, y, 6) === BLOCK_IDS.palegreen) green++;
+  assert.equal(green, P, 'pale green roof brick');
+  // The bed: a wooden border one brick high, flowers inside, same height.
+  const column = (x: number, z: number, id: number) => {
+    let k = 0;
+    for (let y = 0; y < world.height; y++) if (getBlock(world, x, y, z) === id) k++;
+    return k;
+  };
+  assert.equal(column(4, 4, BLOCK_IDS.wood), P);
+  assert.equal(column(9, 4, BLOCK_IDS.wood), P);
+  assert.equal(column(6, 4, BLOCK_IDS.flowers), P);
+  assert.equal(column(12, 4, BLOCK_IDS.wood), 0);
+});

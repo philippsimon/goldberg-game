@@ -138,6 +138,10 @@ const BLOCK_PIXELS: Partial<Record<BlockName, PixelFn>> = {
     if (isEdge(x, y)) return [64, 86, 74];
     return bar ? [78, 104, 90] : [0, 0, 0, 0];
   },
+  // More school details (REQ-051): pale green roof sheeting, orange
+  // facade panels.
+  palegreen: plastic([170, 196, 160], 0.05),
+  orange: plastic([226, 120, 40], 0.05),
 };
 
 /** Representative CSS colors for the piece picker swatch (REQ-030). */
@@ -170,6 +174,8 @@ export const BLOCK_SWATCH: Record<BlockName, string> = {
   sedum: 'rgb(118 122 70)',
   solar: 'rgb(36 52 104)',
   fence: 'rgb(78 104 90)',
+  palegreen: 'rgb(170 196 160)',
+  orange: 'rgb(226 120 40)',
 };
 
 /**

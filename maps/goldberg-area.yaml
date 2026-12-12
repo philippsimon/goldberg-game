@@ -65,12 +65,28 @@ looks:
   DEBW_001000spzUd#3: { roof: sedum, skylights: true }
   # The east wing's LoD2 roof is a mixed form (5000) that would become a
   # red pitched roof; the photos show a flat roof with solar panels.
-  DEBW_001000spBvf#3: { flat: true, solar: true }
-  DEBW_001000spJdZ: { flat: true, solar: true }
+  # More details (REQ-051, owner 2026-12-12): the east wing's roof is pale
+  # green between the panels and its facade has orange panels under the
+  # windows (owner photos, and the open LGL aerial photo of 2025).
+  DEBW_001000spBvf#3: { flat: true, solar: true, roof: palegreen, accent: orange }
+  DEBW_001000spJdZ: { flat: true, solar: true, roof: palegreen, accent: orange }
+  DEBW_001000spBvf: { roof: palegreen, accent: orange }
   DEBW_001000spBvl#3: { solar: true }
   DEBW_001000spBvl#1: { roof: sedum }
   DEBW_001000spBvl#2: { roof: sedum }
   DEBW_001000spBvl#4: { roof: sedum }
+# Raised planting beds in the schoolyard between the sports hall and the
+# east wing (REQ-051), metres [west, south, east, north] from the centre,
+# read off the open LGL aerial photo (DOP20, 2025, Datenlizenz Deutschland,
+# © LGL, www.lgl-bw.de): four beds in a row and the planted strip along
+# the east wing.
+beds:
+  - [35, 19.5, 38, 22]
+  - [35, 16, 38.5, 19]
+  - [35, 12.5, 38.5, 15.5]
+  - [36.2, 5, 40.5, 9.5]
+  - [37, -3.3, 41.2, 1.8]
+  - [43, 2, 45.5, 24]
 # Surroundings up to about 4 km in Duplo-size bricks (REQ-038), from
 # goldberg-surroundings/ (created by scripts/import-surroundings.ts from
 # two Overpass extracts, ground features and waterways/railways/trees, with

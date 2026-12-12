@@ -42,6 +42,9 @@ export const BLOCK_IDS = {
   solar: 26,
   // Lattice fence elements 1 x 4 x 2 (REQ-043, part 3185), see-through.
   fence: 27,
+  // More school details (REQ-051): pale green roof, orange facade panels.
+  palegreen: 28,
+  orange: 29,
 } as const;
 
 export type BlockName = keyof typeof BLOCK_IDS;
@@ -76,6 +79,8 @@ export const BLOCK_NAMES: readonly BlockName[] = [
   'sedum',
   'solar',
   'fence',
+  'palegreen',
+  'orange',
 ];
 
 /**

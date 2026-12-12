@@ -62,6 +62,8 @@ interface AreaDefinition {
   photoTrees?: string;
   /** Fences around large sports grounds (REQ-043). */
   sportFences?: { minArea: number; elements: number };
+  /** Raised planting beds, metres [west, south, east, north] (REQ-051). */
+  beds?: Array<[number, number, number, number]>;
   /** Roof details per building or part id (REQ-044). */
   looks?: Record<string, BuildingLook>;
   /** Duplo-size surroundings (REQ-038) generated into public/maps/<name>/. */
@@ -167,6 +169,9 @@ function compileSource(source: string): {
             if (look?.roof && !BLOCK_NAMES.includes(look.roof)) {
               throw new Error(`${source}: unknown roof block ${look.roof}`);
             }
+            if (look?.accent && !BLOCK_NAMES.includes(look.accent)) {
+              throw new Error(`${source}: unknown accent block ${look.accent}`);
+            }
             return look ? { ...b, look } : b;
           }),
         );
@@ -213,6 +218,7 @@ function compileSource(source: string): {
         features: data.features,
         buildings,
         ...(def.sportFences ? { sportFences: def.sportFences } : {}),
+        ...(def.beds ? { beds: def.beds } : {}),
         ...(def.ground ? { ground: groundOf(`maps/${def.ground}`, grid.samples) } : {}),
         ...(def.region ? { region: decodeRegion(gunzipSync(readFileSync(`maps/${def.region}`))) } : {}),
         ...(def.photoTrees ? photoPlants(`maps/${def.photoTrees}`) : {}),

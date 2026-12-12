@@ -110,6 +110,8 @@ export interface BuildingLook {
   roof?: BlockName;
   solar?: boolean;
   skylights?: boolean;
+  /** Wall block of the row under each window ribbon (REQ-051). */
+  accent?: BlockName;
 }
 
 /**
@@ -206,6 +208,11 @@ export interface AreaSource {
    * (REQ-043): `elements` lattice fence elements, two bricks each, stacked.
    */
   sportFences?: { minArea: number; elements: number };
+  /**
+   * Raised planting beds (REQ-051), metres [west, south, east, north]: a
+   * wooden border one brick high around a flower bed at the same height.
+   */
+  beds?: Array<[number, number, number, number]>;
   /**
    * Toy-brick region (REQ-047): only chunks touching it are built; the
    * rest of the grid is left to the Duplo surroundings.
@@ -619,7 +626,9 @@ export function stampAreaBuilding(
         const ribbon = r >= 2 && r <= floorBricks - 3 && row < floors * floorBricks;
         const glazed =
           ribbon && !corner && (style.windows === 'ribbon' || (style.windows === 'single' && single));
-        brick(row, glazed ? glass : style.wall);
+        // The row under a window ribbon may be an accent (REQ-051).
+        const accent = b.look?.accent && r === 1 && row < floors * floorBricks;
+        brick(row, glazed ? glass : accent ? BLOCK_IDS[b.look!.accent!] : style.wall);
       }
     }
     const cell = roof?.cells.get(c);
@@ -741,6 +750,38 @@ function stampSportFences(
       for (let y = base; y < base + height && y < world.height; y++) {
         if (getBlock(world, cx - half, y, cz - half) !== BLOCK_IDS.air) break;
         setBlock(world, cx - half, y, cz - half, BLOCK_IDS.fence);
+      }
+    }
+  }
+}
+
+/**
+ * Raised planting beds (REQ-051): over each rectangle (metres) a wooden
+ * border one brick high and flowers inside at the same height, on the
+ * surface where nothing else stands.
+ */
+function stampBeds(
+  world: VoxelWorld,
+  beds: Array<[number, number, number, number]>,
+  tops: ArrayLike<number>,
+): void {
+  const size = world.sizeX;
+  const half = size / 2;
+  const cell = (m: number) => Math.floor(m / METERS_PER_STUD + half);
+  for (const [w, s, e, n] of beds) {
+    const x0 = cell(w);
+    const x1 = cell(e);
+    const z0 = cell(s);
+    const z1 = cell(n);
+    for (let cz = z0; cz <= z1; cz++) {
+      for (let cx = x0; cx <= x1; cx++) {
+        if (cx < 0 || cz < 0 || cx >= size || cz >= size) continue;
+        const border = cx === x0 || cx === x1 || cz === z0 || cz === z1;
+        const base = tops[cz * size + cx]!;
+        for (let y = base; y < base + PLATES_PER_BRICK && y < world.height; y++) {
+          if (getBlock(world, cx - half, y, cz - half) !== BLOCK_IDS.air) break;
+          setBlock(world, cx - half, y, cz - half, border ? BLOCK_IDS.wood : BLOCK_IDS.flowers);
+        }
       }
     }
   }
@@ -1065,6 +1106,7 @@ export function compileArea(src: AreaSource): VoxelWorld {
     src.photoBushes,
   );
   if (src.sportFences) stampSportFences(world, src.features, tops, src.sportFences);
+  if (src.beds) stampBeds(world, src.beds, tops);
   const toPlates = plateLayerOf(src.depth, minH);
   // One roof angle per building, over all its parts (REQ-041).
   const runs = new Map<string, number>();
