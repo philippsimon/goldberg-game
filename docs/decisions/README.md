@@ -41,6 +41,9 @@ Routine task steps do not need a record.
   (REQ-026, REQ-027); replaces the Minecraft-like look of REQ-012.
 - [Browser rendering framework](product-rendering-framework.md) - Accepted:
   Babylon.js approved by the owner; release/device verification remains pending.
+- [Local WebSocket test server](multiplayer-local-test-server.md) -
+  Accepted: multiplayer is tested with a small Node.js WebSocket server
+  without new packages, data in memory only (REQ-060).
 - [No Minecraft Bedrock export](product-no-minecraft-export.md) - Accepted:
   the owner dropped the export on 2026-12-12; the game stays with toy
   bricks (REQ-013, REQ-017, REQ-018 rejected).

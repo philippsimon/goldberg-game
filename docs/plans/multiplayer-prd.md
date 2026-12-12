@@ -115,14 +115,25 @@ part waits for the owner's hosting and safety decisions.
 - CM-1: Frame rate on tablets must not drop below the single-player level.
 - CM-2: No personal data appears in logs or storage.
 
+## Owner decisions (2026-12-12)
+
+- Children create group games for 2 to 8 players themselves and share a
+  six-digit code (REQ-059). This replaces UJ-1's adult host proposal.
+- No chat, not even emojis (REQ-059); FR-6 is dropped.
+- A local WebSocket server for testing (REQ-060,
+  [decision](../decisions/multiplayer-local-test-server.md)).
+- Built and broken bricks are kept on the server for the round and
+  synchronised (REQ-060); a Start button begins the round, single player
+  stays (REQ-061).
+- Gameplay: water bombs with lives (REQ-062), snowballs in winter
+  (REQ-063), snow plates (REQ-064), rounds of 5 to 10 minutes with a hit
+  ranking (REQ-065).
+
 ## Open questions
 
-- OQ-1 (owner): Group size and who may create sessions?
-- OQ-2 (owner): Hosting: options are a small Node.js WebSocket server on
-  a European host, a managed realtime service, or peer-to-peer WebRTC
-  with a signalling server. Budget and operator?
-- OQ-3 (owner): Is any communication wanted (emotes, quick phrases)?
-- OQ-4 (owner): Are shared edits kept after a session ends?
+- OQ-2 (owner): Hosting for real use: a small Node.js WebSocket server on
+  a European host, a managed realtime service, or WebRTC. Budget and
+  operator?
 - OQ-5 (owner, qualified review): consent, operator obligations and
   GDPR for minors.
 
