@@ -7,7 +7,10 @@ Routine task steps do not need a record.
 ## Current records
 
 - [Planning before implementation](planning-first.md) - Accepted from the
-  owner's request.
+  owner's request. Narrowed on 2026-12-12 by the first-version authorization.
+- [First-version implementation start and toolchain](first-version-implementation.md) -
+  Accepted: static single-player flat-map walkabout (REQ-019) with Vite and
+  `@babylonjs/core` 9.39.0.
 - [Browser rendering framework](product-rendering-framework.md) - Accepted:
   Babylon.js approved by the owner; release/device verification remains pending.
 - [Bedrock world subset](product-bedrock-subset.md) - Proposed:

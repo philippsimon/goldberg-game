@@ -3,10 +3,23 @@
 A planned browser-based multiplayer game set at Gemeinschaftsschule Goldberg
 in Sindelfingen, Germany.
 
-**Status:** project discovery and planning. TypeScript and browser rendering are
-required, and Babylon.js is approved. There is no playable application yet;
-game genre, backend, and hosting provider remain open. Bedrock export is planned,
+**Status:** first playable version implemented ([REQ-019](docs/requirements/REQ-019.md)):
+a static single-player flat-map walkabout with WASD movement and mouse look.
+TypeScript and browser rendering are required, and Babylon.js is approved.
+Game genre, backend, and hosting provider remain open. Bedrock export is planned,
 not implemented.
+
+## Run the first version
+
+```sh
+npm ci
+npm run dev      # local dev server
+npm run build    # production build in dist/
+```
+
+Open the printed local URL, click the scene, then walk with `W` `A` `S` `D` and
+look around with the mouse (`Esc` releases the pointer). The first map is flat,
+bounded, single player, and fully client-side.
 
 ## Project brief
 

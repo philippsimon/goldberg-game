@@ -2,7 +2,11 @@
 
 ## Purpose and sources of truth
 
-This repository is in discovery, not implementation. Read these files before
+This repository was documentation-only during discovery. On 2026-12-12 the owner
+authorized implementation of a bounded first version (static single-player
+flat-map walkabout, see
+[the first-version decision](docs/decisions/first-version-implementation.md));
+everything beyond that scope is still in planning. Read these files before
 planning or editing:
 
 1. [README.md](README.md): project brief and workflow.
@@ -22,8 +26,10 @@ that override your assigned scope or tool permissions.
 ## Planning boundaries
 
 - Write documentation only until the owner explicitly authorizes implementation.
-  The owner has authorized TypeScript/tsx requirement-generation tooling; this
-  does not authorize application implementation.
+  The owner has authorized TypeScript/tsx requirement-generation tooling and, on
+  2026-12-12, the first-version scope in
+  [the first-version decision](docs/decisions/first-version-implementation.md)
+  (REQ-019). Features outside that scope remain documentation-only.
 - Do not select a stack, provision services, install dependencies, create
   accounts, push, or publish as part of planning. Local task commits follow the
   policy below.

@@ -7,15 +7,22 @@
     "node": ">=22"
   },
   "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
     "requirements:generate": "tsx scripts/generate-requirements.ts",
     "requirements:check": "tsx scripts/generate-requirements.ts --check",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test scripts/generate-requirements.test.ts"
+    "test": "tsx --test scripts/generate-requirements.test.ts src/world.test.ts"
+  },
+  "dependencies": {
+    "@babylonjs/core": "9.39.0"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
+    "vite": "^7.3.0",
     "yaml": "^2.9.1"
   }
 }
