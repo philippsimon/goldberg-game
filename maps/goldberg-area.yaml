@@ -22,12 +22,21 @@ headroom: 30
 heights: goldberg-area/heights.bin.gz
 features: goldberg-area/features.json
 buildingData: goldberg-area/buildings.json
-# Buildings are added in reviewed steps of at most two (REQ-036); each
-# entry is a LoD2 building id and includes all of its parts.
+# Buildings are added in reviewed steps (REQ-036): first two, then five
+# per step, nearest to the school first; each entry is a LoD2 building id
+# and includes all of its parts.
 buildings:
   # Step 1: the two two-storey school wings west of the centre.
   - DEBW_001000spBvn
   - DEBW_001000spBvm
+  # Step 2 (REQ-041 roofs): the five buildings nearest to these wings: a
+  # nursery building, a canopy, a shed with a gable roof, the east school
+  # wing and a house with a mixed roof.
+  - DEBW_001000spBs1
+  - DEBW_001000spJjv
+  - DEBW_001000spBb4
+  - DEBW_001000spBvl
+  - DEBW_001000spBl5
 # Surroundings up to about 4 km in Duplo-size bricks (REQ-038), from
 # goldberg-surroundings/ (created by scripts/import-surroundings.ts from
 # two Overpass extracts, ground features and waterways/railways/trees, with
