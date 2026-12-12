@@ -20,12 +20,14 @@ import {
   VEG_CONIFER_FOREST,
 } from './vegetation.ts';
 import {
+  buildingRun,
   type RoofColumn,
   roofColumn,
   type RoofCourses,
   roofCourses,
   roofPlanes,
   type RoofTop,
+  withPitch,
 } from './roofs.ts';
 import { METERS_PER_BRICK, METERS_PER_STUD, PLATES_PER_BRICK } from './scale.ts';
 import { slopeId, TOP_FORM } from './slopes.ts';
@@ -417,6 +419,8 @@ export function stampAreaBuilding(
   world: VoxelWorld,
   b: AreaBuilding,
   toPlates: (heightM: number) => number,
+  /** The building's one slope run (REQ-041); from this part if omitted. */
+  run?: number,
 ): void {
   const size = world.sizeX;
   const half = size / 2;
@@ -436,7 +440,7 @@ export function stampAreaBuilding(
   const { window: glass, paved, gravel } = BLOCK_IDS;
   const hasCol = (x: number, z: number) =>
     x >= 0 && z >= 0 && x < size && z < size && inside.has(z * size + x);
-  const roof = pitchedRoof(b, inside, size, base, toPlates);
+  const roof = pitchedRoof(b, inside, size, base, toPlates, run);
   const material = SLOPE_MATERIALS.indexOf(style.slope);
   for (const c of inside) {
     const cx = c % size;
@@ -487,8 +491,25 @@ export function stampAreaBuilding(
     brick(cell.top.row, s ? slopeId(material, s.dir, s.form) : style.flatRoof);
   }
   if (!roof) return;
+  // The overhang: roof bricks only, one stud outside the walls, where
+  // nothing else stands.
+  for (const [c, cell] of roof.cells) {
+    if (inside.has(c)) continue;
+    const x = (c % size) - half;
+    const z = Math.floor(c / size) - half;
+    const y = base + cell.top.row * P;
+    let free = true;
+    for (let p = 0; p < P; p++) if (getBlock(world, x, y + p, z) !== BLOCK_IDS.air) free = false;
+    if (!free) continue;
+    const s = cell.top.slope;
+    const id = s ? slopeId(material, s.dir, s.form) : style.flatRoof;
+    for (let p = 0; p < P; p++) setBlock(world, x, y + p, z, id);
+  }
   // The stud rows of slope bricks under the next course (REQ-042).
   for (const { c, row, dir } of roof.studs) {
+    const sx = (c % size) - half;
+    const sz = Math.floor(c / size) - half;
+    if (!inside.has(c) && getBlock(world, sx, base + row * P, sz) !== BLOCK_IDS.air) continue;
     for (let p = 0; p < P; p++) {
       setBlock(world, (c % size) - half, base + row * P + p, Math.floor(c / size) - half, slopeId(material, dir, TOP_FORM));
     }
@@ -504,7 +525,24 @@ export function stampAreaBuilding(
     z0 = Math.min(z0, Math.floor(c / size));
     z1 = Math.max(z1, Math.floor(c / size));
   }
-  fixSlopeCells(world, x0 - half, z0 - half, x1 - half, z1 - half, base, world.height, P);
+  fixSlopeCells(world, x0 - half - 1, z0 - half - 1, x1 - half + 1, z1 - half + 1, base, world.height, P);
+}
+
+/** The cells and the ring of cells around them (eight neighbours). */
+function withRing(cells: Set<number>, size: number): Set<number> {
+  const out = new Set(cells);
+  for (const c of cells) {
+    const x = c % size;
+    const z = Math.floor(c / size);
+    for (let dz = -1; dz <= 1; dz++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const nx = x + dx;
+        const nz = z + dz;
+        if (nx >= 0 && nz >= 0 && nx < size && nz < size) out.add(nz * size + nx);
+      }
+    }
+  }
+  return out;
 }
 
 /**
@@ -518,15 +556,20 @@ function pitchedRoof(
   size: number,
   base: number,
   toPlates: (heightM: number) => number,
+  run?: number,
 ): { cells: Map<number, { top: RoofTop; fillFrom: number }>; studs: RoofCourses['studs'] } | null {
   if (b.roof === 1000 || !b.roofs?.length) return null;
-  const planes = roofPlanes(b.roofs);
-  if (planes.length === 0) return null;
+  const raw = roofPlanes(b.roofs);
+  if (raw.length === 0) return null;
+  // One pitch for the whole building (owner request 2026-12-12).
+  const r = run ?? buildingRun(raw);
+  const planes = r > 0 ? withPitch(raw, r) : raw;
   const half = size / 2;
   // Floor in metres on the same plate datum as the terrain.
   const floorM = b.ground + ((base - toPlates(b.ground)) * METERS_PER_BRICK) / PLATES_PER_BRICK;
   const cols = new Map<number, RoofColumn>();
-  for (const c of inside) {
+  // The roof hangs one stud over the walls (owner request 2026-12-12).
+  for (const c of withRing(inside, size)) {
     const e = ((c % size) - half + 0.5) * METERS_PER_STUD;
     const n = (Math.floor(c / size) - half + 0.5) * METERS_PER_STUD;
     const col = roofColumn(planes, e, n, floorM, METERS_PER_STUD);
@@ -766,7 +809,19 @@ export function compileArea(src: AreaSource): VoxelWorld {
   }
   plantAreaTrees(world, src.features, surfaces, veg, tops);
   const toPlates = plateLayerOf(src.depth, minH);
-  for (const b of src.buildings ?? []) stampAreaBuilding(world, b, toPlates);
+  // One roof angle per building, over all its parts (REQ-041).
+  const runs = new Map<string, number>();
+  const byBuilding = new Map<string, AreaBuilding[]>();
+  for (const b of src.buildings ?? []) {
+    const key = b.id.split('#')[0]!;
+    byBuilding.set(key, [...(byBuilding.get(key) ?? []), b]);
+  }
+  for (const [key, parts] of byBuilding) {
+    runs.set(key, buildingRun(parts.flatMap((b) => (b.roof !== 1000 && b.roofs ? roofPlanes(b.roofs) : []))));
+  }
+  for (const b of src.buildings ?? []) {
+    stampAreaBuilding(world, b, toPlates, runs.get(b.id.split('#')[0]!));
+  }
   world.pieceRecipe = {
     seed: AREA_PIECE_SEED,
     styles: Uint8Array.from(BLOCK_NAMES, (n) =>

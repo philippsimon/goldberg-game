@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { type RoofColumn, roofColumn, roofCourses, roofPlanes } from './roofs.ts';
+import { buildingRun, type RoofColumn, roofColumn, roofCourses, roofPlanes, withPitch } from './roofs.ts';
 import { TOP_FORM } from './slopes.ts';
 
 const M = 0.3646;
@@ -55,4 +55,25 @@ test('roof columns become courses of real slope bricks (REQ-042)', () => {
     { c: 1, row: 1, dir: 1 },
     { c: 2, row: 1, dir: 0 },
   ]);
+});
+
+test('a building keeps one roof angle; surfaces keep their eaves (REQ-041)', () => {
+  // Faces of 40° and 50°: together closest to the 45° slope brick.
+  const t40 = Math.tan((40 * Math.PI) / 180);
+  const t50 = Math.tan((50 * Math.PI) / 180);
+  const planes = roofPlanes([
+    [[0, 0, 0], [6, 0, 0], [6, 3, 3 * t40], [0, 3, 3 * t40]],
+    [[0, 3, 3 * t50], [6, 3, 3 * t50], [6, 6, 0], [0, 6, 0]],
+  ]);
+  assert.equal(buildingRun(planes), 1);
+  // A 30° roof takes the 25° brick (two studs per brick).
+  const t30 = Math.tan(Math.PI / 6);
+  assert.equal(buildingRun(roofPlanes([[[0, 0, 0], [6, 0, 0], [6, 3, 3 * t30], [0, 3, 3 * t30]]])), 2);
+  // Turned to one brick per stud (1.2 m per metre), the eaves stay at 0.
+  const fixed = withPitch(planes, 1);
+  for (const p of fixed) {
+    assert.ok(Math.abs(Math.hypot(p.ge, p.gn) - 1.2) < 1e-9);
+    const low = Math.min(...p.poly.map(([e, n]) => p.h0 + p.ge * e + p.gn * n));
+    assert.ok(Math.abs(low) < 1e-9);
+  }
 });

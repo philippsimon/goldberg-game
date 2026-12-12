@@ -222,7 +222,8 @@ test('a gable roof from LoD2 roof surfaces is built of real slope bricks (REQ-04
   const n = 2 * half + 1;
   const heights = new Float32Array(n * n).fill(450);
   const m = METERS_PER_STUD;
-  // A 12 x 9 stud house, eaves at 5 m, ridge along x at 9 m in the middle.
+  // A 12 x 9 stud house, eaves at 5 m, ridge along x at 7 m in the middle
+  // (about the 45° of a slope brick).
   const W = 12 * m;
   const D = 9 * m;
   const ring: Array<[number, number]> = [
@@ -242,7 +243,7 @@ test('a gable roof from LoD2 roof surfaces is built of real slope bricks (REQ-04
         id: 'H',
         ground: 450,
         eaves: 455,
-        ridge: 459,
+        ridge: 457,
         roof: 3100,
         use: '31001_1010',
         rings: [ring],
@@ -250,12 +251,12 @@ test('a gable roof from LoD2 roof surfaces is built of real slope bricks (REQ-04
           [
             [0, 0, 455],
             [W, 0, 455],
-            [W, D / 2, 459],
-            [0, D / 2, 459],
+            [W, D / 2, 457],
+            [0, D / 2, 457],
           ],
           [
-            [0, D / 2, 459],
-            [W, D / 2, 459],
+            [0, D / 2, 457],
+            [W, D / 2, 457],
             [W, D, 455],
             [0, D, 455],
           ],
@@ -296,10 +297,18 @@ test('a gable roof from LoD2 roof surfaces is built of real slope bricks (REQ-04
   assert.equal(materialOf(top(5, 4)!.id), BLOCK_IDS.tile);
   const ridgeTop = (top(5, 4)!.y + 1) * (METERS_PER_BRICK / P);
   const floor = Math.ceil(world.groundTop / P) * P * (METERS_PER_BRICK / P);
-  assert.ok(Math.abs(ridgeTop - floor - 9) < METERS_PER_BRICK, `ridge ${ridgeTop - floor}`);
+  assert.ok(Math.abs(ridgeTop - floor - 7) < METERS_PER_BRICK, `ridge ${ridgeTop - floor}`);
+  // No plain brick in the slope faces next to the ridge.
+  for (let z = 0; z < 9; z++) assert.ok(slopeOf(top(5, z)!.id), `roof brick at z ${z}`);
+  // The roof hangs one stud over the eaves wall, on no wall.
+  const eave = slopeOf(top(5, -1)!.id);
+  assert.equal(eave?.dir, 3, 'overhang falls to the south');
+  assert.equal(getBlock(world, 5, top(5, -1)!.y - P, -1), BLOCK_IDS.air);
   assert.ok(top(5, 0)!.y < top(5, 2)!.y && top(5, 2)!.y < top(5, 4)!.y);
-  // Gable walls under the roof ends: plaster below the slope at x = 0.
-  assert.equal(getBlock(world, 0, top(0, 4)!.y - P, 4), BLOCK_IDS.plaster);
+  // Gable walls under the roof ends: plaster below the roof bricks at x = 0.
+  let gy = top(0, 4)!.y;
+  while (slopeOf(getBlock(world, 0, gy, 4))) gy -= P;
+  assert.equal(getBlock(world, 0, gy, 4), BLOCK_IDS.plaster);
   // Homes are plastered.
   const wall = getBlock(world, 5, Math.ceil(world.groundTop / P) * P, 0);
   assert.ok(wall === BLOCK_IDS.plaster || wall === BLOCK_IDS.window);

@@ -84,6 +84,50 @@ function distance(poly: Array<[number, number]>, e: number, n: number): number {
   return best;
 }
 
+/** Area of a polygon seen from above. */
+function area2d(poly: Array<[number, number]>): number {
+  let a = 0;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    a += poly[j]![0] * poly[i]![1] - poly[i]![0] * poly[j]![1];
+  }
+  return Math.abs(a) / 2;
+}
+
+/**
+ * The one slope run (studs per brick: 1 = 45°, 2 = 25°, 3 = 18°) for a
+ * building (owner request 2026-12-12: one roof angle per building), from
+ * the area-weighted pitch of its sloped surfaces; 0 if all are flat.
+ */
+export function buildingRun(planes: RoofPlane[]): number {
+  let sum = 0;
+  let weight = 0;
+  for (const p of planes) {
+    const g = Math.hypot(p.ge, p.gn);
+    if (g / BRICK_HEIGHT < FLAT_PITCH) continue;
+    const a = area2d(p.poly) * Math.sqrt(1 + g * g);
+    sum += g * a;
+    weight += a;
+  }
+  if (weight === 0) return 0;
+  return Math.max(1, Math.min(3, Math.round(BRICK_HEIGHT / (sum / weight))));
+}
+
+/**
+ * The surfaces turned to the building's one pitch: each sloped surface
+ * keeps its direction and its lowest edge (the eaves) and rises one brick
+ * per `run` studs; flat surfaces stay.
+ */
+export function withPitch(planes: RoofPlane[], run: number): RoofPlane[] {
+  const target = BRICK_HEIGHT / run;
+  return planes.map((p) => {
+    const g = Math.hypot(p.ge, p.gn);
+    if (g / BRICK_HEIGHT < FLAT_PITCH) return p;
+    const eaves = Math.min(...p.poly.map(([e, n]) => p.h0 + p.ge * e + p.gn * n));
+    const k = target / g;
+    return { poly: p.poly, h0: eaves + (p.h0 - eaves) * k, ge: p.ge * k, gn: p.gn * k };
+  });
+}
+
 /** The roof surface over a point: the one containing it, else the nearest. */
 export function planeAt(planes: RoofPlane[], e: number, n: number): RoofPlane | null {
   let best: RoofPlane | null = null;
@@ -188,8 +232,14 @@ export function roofCourses(cols: Map<number, RoofColumn>, size: number): RoofCo
     const first = c - up * step;
     const above = first - step;
     const aboveCol = cols.get(above);
+    // Under a column of the opposite face (past the ridge) the stud row
+    // would clash with that face's own: then this course starts with it.
     const hasAbove =
-      aboveCol !== undefined && aboveCol.run > 0 && neighbours(first, above, size) && rowOf(above) > row;
+      aboveCol !== undefined &&
+      aboveCol.run > 0 &&
+      aboveCol.dir === col.dir &&
+      neighbours(first, above, size) &&
+      rowOf(above) > row;
     let slopeCells = k;
     let i = up;
     if (!hasAbove) {
