@@ -60,8 +60,12 @@ The game opens the real Goldberg area
 ([REQ-036](docs/requirements/REQ-036.md)): about 600 m × 600 m around a
 centre point, with the terrain heights and the streets, paths, grass,
 sports pitches, playgrounds and sand of the open data below. Buildings
-follow in reviewed steps of at most two; until then their footprints are
-paved. There are 10 m of ground below the lowest point to dig into
+from the state's 3D building model follow in reviewed steps of at most
+two; until then their footprints are paved. Around it the surroundings
+continue to about 4 km in each direction in Duplo-size bricks (2 × 2 studs,
+two bricks high): terrain, streets, fields, forests, water and every
+building as a solid block, loaded as you approach and climbed one Duplo
+brick at a time ([REQ-038](docs/requirements/REQ-038.md)). There are 10 m of ground below the lowest point to dig into
 ([REQ-023](docs/requirements/REQ-023.md)). Near the player everything is
 made of pieces; farther away the world is drawn as Duplo-size blocks and
 then as big boxes, which keeps large maps fast
@@ -77,12 +81,20 @@ whose terms forbid deriving data from their imagery:
 
 - terrain heights: digital terrain model DGM1, © LGL, www.lgl-bw.de
   (Datenlizenz Deutschland);
+- buildings: 3D building model LoD2, © LGL, www.lgl-bw.de (Datenlizenz
+  Deutschland);
 - ground features: © OpenStreetMap contributors (ODbL).
 
 [scripts/import-area.ts](scripts/import-area.ts) turns the downloads into
-[maps/goldberg-area/](maps/goldberg-area) (see its README for the licences);
-[maps/goldberg-area.yaml](maps/goldberg-area.yaml) records the centre and
-the import command. The game shows the attribution in the bottom corner.
+[maps/goldberg-area/](maps/goldberg-area) and
+[scripts/import-surroundings.ts](scripts/import-surroundings.ts) into
+[maps/goldberg-surroundings/](maps/goldberg-surroundings) (see their
+READMEs for the licences);
+[maps/goldberg-area.yaml](maps/goldberg-area.yaml) records the centre, the
+import options and the buildings added so far. `npm run map:generate`
+also writes the surroundings tiles (about 1 minute, skipped while the
+sources are unchanged). The game shows the attribution in the bottom
+corner.
 
 ### Editing the map
 
@@ -273,7 +285,8 @@ No live services, accounts, secrets, or paid resources are needed for planning.
 ## License
 
 The code is released under the [MIT License](LICENSE). The map data in
-[maps/goldberg-area/](maps/goldberg-area) keeps its own licences (LGL
+[maps/goldberg-area/](maps/goldberg-area) and
+[maps/goldberg-surroundings/](maps/goldberg-surroundings) keeps its own licences (LGL
 Datenlizenz Deutschland and OpenStreetMap ODbL). The MIT License does not grant
 rights to any third-party names, logos or assets
 (LEGO, Minecraft), which the project does not include.
