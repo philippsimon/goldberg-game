@@ -15,9 +15,10 @@ import { AREA_MAP, decodeWorld, mapFromQuery } from './map/binary.ts';
 import { BLOCK_NAMES, type BlockName, blockShape, isSolid } from './map/blocks.ts';
 import { type Piece, PIECE_SIZES, pieceAt, removePiece } from './map/pieces.ts';
 import { placePiece, planPlacement } from './map/placement.ts';
-import { getBlock, type VoxelWorld } from './map/model.ts';
+import { CHUNK_SIZE, getBlock, type VoxelWorld } from './map/model.ts';
 import { raycastBlock, type RayHit } from './map/raycast.ts';
 import { decodeOverview, type SurroundingsMeta, TILE_STUDS } from './map/surroundings.ts';
+import { DuploChunks } from './map/duploChunks.ts';
 import { SurroundingsWorld } from './map/surroundingsWorld.ts';
 import {
   metersToStuds,
@@ -384,6 +385,9 @@ function createGame(
     }
     if (surroundings && ++evictFrames % 120 === 0) {
       surroundings.evict(player.x, player.z, renderer.surroundingsDistances.far + 2 * TILE_STUDS);
+      if (world.outer instanceof DuploChunks) {
+        world.outer.evict(player.x, player.z, renderer.distances.near + 4 * CHUNK_SIZE);
+      }
     }
     // Ease the view up after walking onto a step (REQ-024) instead of
     // popping: the lift starts below and decays within about 0.2 s.
@@ -528,6 +532,7 @@ async function main(): Promise<void> {
   }
 
   let surroundings: SurroundingsWorld | null = null;
+  let duploChunks: DuploChunks | null = null;
   if (mapName === AREA_MAP) {
     document.getElementById('attribution')?.classList.remove('hidden');
     surroundings = await loadSurroundings(mapName);
@@ -535,6 +540,11 @@ async function main(): Promise<void> {
       const sur = surroundings;
       world.outside = (x, z) => sur.topAt(x, z);
       world.outsideWater = (x, z) => sur.waterAt(x, z);
+      // Duplo bricks near the player are voxel chunks (REQ-040); room for
+      // the highest surroundings plus building headroom.
+      duploChunks = new DuploChunks(sur, world.sizeX / 2);
+      world.outer = duploChunks;
+      world.height = Math.max(world.height, sur.maxTop() + 120);
     }
   }
 

@@ -27,7 +27,12 @@ export interface Chunk {
   /** Block ids, index ((y - base) * 16 + lz) * 16 + lx. */
   data: Uint8Array;
   /** Packed piece footprint per stored cell (REQ-029); 0 means 1x1. */
-  shape: Uint8Array;
+  shape: Uint16Array;
+  /**
+   * Duplo chunks of the surroundings (REQ-040): the minimum corner of the
+   * chunk; below its window everything is 2 x 2 Duplo bricks of the fill.
+   */
+  duploOrigin?: readonly [number, number];
   /** Whether the world's piece tiler has laid out this chunk's pieces. */
   tiled: boolean;
 }
@@ -60,7 +65,29 @@ export interface VoxelWorld {
   outside?: (x: number, z: number) => number | null;
   /** Whether the surroundings cell at column (x, z) is water (REQ-039). */
   outsideWater?: (x: number, z: number) => boolean;
+  /**
+   * Voxel chunks of the Duplo surroundings near the player (REQ-040), in
+   * the same chunk numbering as the grid (indices outside [0, chunksX)).
+   * `half` is half the side of the whole map in studs.
+   */
+  outer?: OuterChunks;
 }
+
+export interface OuterChunks {
+  half: number;
+  /** The chunk, built from the surroundings if loaded, else undefined. */
+  chunk(cx: number, cz: number): Chunk | undefined;
+}
+
+/** Packed footprint of a 2 x 2 Duplo brick cell (REQ-040). */
+export function duploFillShape(x: number, z: number): number {
+  const dx = ((x % 4) + 4) % 4;
+  const dz = ((z % 4) + 4) % 4;
+  return 3 | (3 << 3) | (dx << 6) | (dz << 9) | DUPLO_BIT;
+}
+
+/** Shape flag of Duplo pieces: six plates high (REQ-040). */
+export const DUPLO_BIT = 1 << 12;
 
 function emptyChunk(): Chunk {
   return {
@@ -68,7 +95,7 @@ function emptyChunk(): Chunk {
     layers: 0,
     fill: AIR,
     data: new Uint8Array(0),
-    shape: new Uint8Array(0),
+    shape: new Uint16Array(0),
     tiled: false,
   };
 }
@@ -92,22 +119,47 @@ export function inBounds(
   y: number,
   z: number,
 ): boolean {
+  if (y < 0 || y >= world.height) return false;
+  if (world.outer) {
+    const h = world.outer.half;
+    return x >= -h && x < h && z >= -h && z < h;
+  }
   const gx = x + world.sizeX / 2;
   const gz = z + world.sizeZ / 2;
-  return (
-    gx >= 0 &&
-    gx < world.sizeX &&
-    gz >= 0 &&
-    gz < world.sizeZ &&
-    y >= 0 &&
-    y < world.height
-  );
+  return gx >= 0 && gx < world.sizeX && gz >= 0 && gz < world.sizeZ;
+}
+
+/** Half the side of everything addressable: grid plus surroundings. */
+export function worldHalf(world: VoxelWorld): number {
+  return world.outer ? world.outer.half : world.sizeX / 2;
+}
+
+/** Whether column (x, z) lies in the grid (not the surroundings). */
+export function inGrid(world: VoxelWorld, x: number, z: number): boolean {
+  const gx = x + world.sizeX / 2;
+  const gz = z + world.sizeZ / 2;
+  return gx >= 0 && gx < world.sizeX && gz >= 0 && gz < world.sizeZ;
 }
 
 /** The chunk at chunk coordinates, or undefined outside the map. */
 export function chunkAt(world: VoxelWorld, cx: number, cz: number): Chunk | undefined {
-  if (cx < 0 || cz < 0 || cx >= world.chunksX || cz >= world.chunksZ) return undefined;
+  if (cx < 0 || cz < 0 || cx >= world.chunksX || cz >= world.chunksZ) {
+    return world.outer?.chunk(cx, cz);
+  }
   return world.chunks[cz * world.chunksX + cx];
+}
+
+/**
+ * Whether a column has a chunk: in the grid, or a loaded Duplo chunk of
+ * the surroundings (REQ-040). Columns past the grid edge inside its last
+ * partial chunk have none.
+ */
+export function hasColumn(world: VoxelWorld, x: number, z: number): boolean {
+  if (inGrid(world, x, z)) return true;
+  const cx = Math.floor((x + world.sizeX / 2) / CHUNK_SIZE);
+  const cz = Math.floor((z + world.sizeZ / 2) / CHUNK_SIZE);
+  if (cx >= 0 && cz >= 0 && cx < world.chunksX && cz < world.chunksZ) return false;
+  return world.outer?.chunk(cx, cz) !== undefined;
 }
 
 /** Chunk holding a column, and the column's index inside the chunk. */
@@ -116,12 +168,13 @@ function locate(
   x: number,
   z: number,
   tile = false,
-): { chunk: Chunk; column: number } {
+): { chunk: Chunk; column: number } | null {
   const gx = x + world.sizeX / 2;
   const gz = z + world.sizeZ / 2;
   const cx = Math.floor(gx / CHUNK_SIZE);
   const cz = Math.floor(gz / CHUNK_SIZE);
-  const chunk = world.chunks[cz * world.chunksX + cx]!;
+  const chunk = chunkAt(world, cx, cz);
+  if (!chunk) return null;
   if (tile && !chunk.tiled && world.tiler) {
     // Lay out the untouched chunk before its pieces are read or changed.
     chunk.tiled = true;
@@ -155,10 +208,20 @@ export function reserveLayers(chunk: Chunk, lo: number, hi: number): void {
   const newHi = chunk.layers > 0 ? Math.max(hi, oldHi) : hi;
   const layers = newHi - newLo;
   const data = new Uint8Array(layers * AREA);
-  const shape = new Uint8Array(layers * AREA);
+  const shape = new Uint16Array(layers * AREA);
   // Layers below the old window were implicit fill blocks.
   const fillTop = chunk.layers > 0 ? oldLo : Math.max(newLo, Math.min(newHi, oldLo));
-  if (chunk.fill !== AIR) data.fill(chunk.fill, 0, Math.max(0, fillTop - newLo) * AREA);
+  const fillLayers = Math.max(0, fillTop - newLo);
+  if (chunk.fill !== AIR) data.fill(chunk.fill, 0, fillLayers * AREA);
+  if (chunk.duploOrigin && chunk.fill !== AIR) {
+    // Duplo fill is made of 2 x 2 Duplo bricks (REQ-040).
+    const [x0, z0] = chunk.duploOrigin;
+    for (let l = 0; l < fillLayers; l++) {
+      for (let c = 0; c < AREA; c++) {
+        shape[l * AREA + c] = duploFillShape(x0 + (c % CHUNK_SIZE), z0 + Math.floor(c / CHUNK_SIZE));
+      }
+    }
+  }
   if (chunk.layers > 0) {
     const offset = (oldLo - newLo) * AREA;
     data.set(chunk.data, offset);
@@ -178,7 +241,9 @@ export function getBlock(
   z: number,
 ): number {
   if (!inBounds(world, x, y, z)) return AIR;
-  const { chunk, column } = locate(world, x, z);
+  const at = locate(world, x, z);
+  if (!at) return AIR;
+  const { chunk, column } = at;
   if (y < chunk.base) return chunk.fill;
   const layer = y - chunk.base;
   if (layer >= chunk.layers) return AIR;
@@ -193,7 +258,9 @@ export function setBlock(
   id: number,
 ): void {
   if (!inBounds(world, x, y, z)) return;
-  const { chunk, column } = locate(world, x, z, true);
+  const at = locate(world, x, z, true);
+  if (!at) return;
+  const { chunk, column } = at;
   const top = chunk.base + chunk.layers;
   if (y < chunk.base || y >= top) {
     // Outside the window the value is implicit: fill below, air above.
@@ -218,8 +285,11 @@ export function getShape(
   z: number,
 ): number {
   if (!inBounds(world, x, y, z)) return 0;
-  const { chunk, column } = locate(world, x, z, true);
+  const at = locate(world, x, z, true);
+  if (!at) return 0;
+  const { chunk, column } = at;
   const layer = y - chunk.base;
+  if (layer < 0 && chunk.duploOrigin && chunk.fill !== AIR) return duploFillShape(x, z);
   if (layer < 0 || layer >= chunk.layers) return 0;
   return chunk.shape[layer * AREA + column] ?? 0;
 }
@@ -232,7 +302,9 @@ export function setShape(
   shape: number,
 ): void {
   if (!inBounds(world, x, y, z)) return;
-  const { chunk, column } = locate(world, x, z, true);
+  const at = locate(world, x, z, true);
+  if (!at) return;
+  const { chunk, column } = at;
   const layer = y - chunk.base;
   if (layer < 0 || layer >= chunk.layers) {
     if (shape === 0) return;

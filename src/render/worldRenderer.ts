@@ -16,7 +16,7 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh.js';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData.js';
 import type { Scene } from '@babylonjs/core/scene.js';
 
-import { CHUNK_SIZE, type VoxelWorld } from '../map/model.ts';
+import { chunkAt, CHUNK_SIZE, type VoxelWorld } from '../map/model.ts';
 import {
   affectedChunks,
   buildChunkGeometry,
@@ -50,6 +50,7 @@ import {
   type LevelDistances,
   MID_FACTOR,
   MID_TILE,
+  type Square,
   squaresWithin,
 } from './levels.ts';
 import { combinedSource } from './surroundingsSource.ts';
@@ -113,7 +114,7 @@ export class WorldRenderer {
   private readonly near = new Map<string, Mesh | null>();
   private readonly studs = new Map<string, Mesh | null>();
   /** Duplo studs on surroundings cells near the player, per mid tile. */
-  private readonly duploStuds = new Map<string, Mesh | null>();
+  private readonly duploStuds = new Map<string, { mesh: Mesh | null; signature: string }>();
   private readonly surroundings: SurroundingsWorld | null;
   private readonly levels: CoarseLevel[];
   private readonly tops: ColumnTops;
@@ -176,6 +177,21 @@ export class WorldRenderer {
         ];
   }
 
+  /**
+   * Chunks within `radius` studs of (x, z), nearest first: the grid's,
+   * plus those of the Duplo surroundings (REQ-040) in the same numbering.
+   */
+  private chunksWithin(x: number, z: number, radius: number): Square[] {
+    const { world } = this;
+    if (!this.surroundings) return squaresWithin(world.sizeX, world.sizeZ, CHUNK_SIZE, x, z, radius);
+    const shift = this.offset / CHUNK_SIZE;
+    return squaresWithin(this.extent, this.extent, CHUNK_SIZE, x, z, radius).map((s) => {
+      const i = s.i - shift;
+      const j = s.j - shift;
+      return { i, j, key: `${i},${j}`, distance: s.distance };
+    });
+  }
+
   /** Key of the near chunk holding map grid column gx, gz. */
   private chunkKeyOf(gx: number, gz: number): string {
     return `${Math.floor((gx - this.offset) / CHUNK_SIZE)},${Math.floor((gz - this.offset) / CHUNK_SIZE)}`;
@@ -197,14 +213,7 @@ export class WorldRenderer {
   update(x: number, z: number, unlimited = false): void {
     const { world } = this;
     const budget = (n: number) => (unlimited ? Infinity : n);
-    const nearWanted = squaresWithin(
-      world.sizeX,
-      world.sizeZ,
-      CHUNK_SIZE,
-      x,
-      z,
-      this.distances.near,
-    );
+    const nearWanted = this.chunksWithin(x, z, this.distances.near);
     const nearSet = new Set(nearWanted.map((s) => s.key));
     const wantedLists = this.levels.map((L) =>
       squaresWithin(this.extent, this.extent, L.tile, x, z, L.radius()),
@@ -215,6 +224,8 @@ export class WorldRenderer {
     let builds = budget(NEAR_BUILDS_PER_FRAME);
     for (const s of nearWanted) {
       if (this.near.has(s.key)) continue;
+      // Duplo chunks exist once their tiles are loaded (REQ-040).
+      if (!chunkAt(world, s.i, s.j)) continue;
       if (builds-- <= 0) break;
       this.near.set(
         s.key,
@@ -257,7 +268,9 @@ export class WorldRenderer {
         );
         // Tree crowns of the surroundings, one by one in the middle level
         // (REQ-039); farther levels show them as canopy.
-        if (k === 0 && this.surroundings) this.addCrowns(geo, s.i * L.tile, s.j * L.tile, L.tile);
+        if (k === 0 && this.surroundings) {
+          this.addCrowns(geo, s.i * L.tile, s.j * L.tile, L.tile, (gx, gz) => skipped.has(keyOf(gx, gz)));
+        }
         L.tiles.get(s.key)?.mesh?.dispose();
         L.tiles.set(s.key, {
           mesh: meshFrom(`${L.name}_${s.key}`, geo, this.material, this.scene),
@@ -298,11 +311,19 @@ export class WorldRenderer {
   }
 
   /** Crowns of the Duplo trees whose trunks stand in a map grid square. */
-  private addCrowns(geo: ChunkGeometry, gx0: number, gz0: number, size: number): void {
+  private addCrowns(
+    geo: ChunkGeometry,
+    gx0: number,
+    gz0: number,
+    size: number,
+    skip: (gx: number, gz: number) => boolean,
+  ): void {
     const sur = this.surroundings!;
     const leaves = BLOCK_IDS.leaves;
     const h = PLATE_HEIGHT;
     for (const t of sur.treesIn(gx0, gz0, size)) {
+      // Trees in Duplo chunks near the player are bricks there (REQ-040).
+      if (skip(t.gx, t.gz)) continue;
       const x = t.gx - sur.halfStuds;
       const z = t.gz - sur.halfStuds;
       const { crownBottom, crownTop } = duploTreeLevels(t.plant, t.ground);
@@ -330,23 +351,30 @@ export class WorldRenderer {
     const closeKeys = new Set(close.map((s) => s.key));
     let builds = unlimited ? Infinity : STUD_BUILDS_PER_FRAME;
     for (const s of close) {
-      if (this.duploStuds.has(s.key) || !mid.tiles.has(s.key)) continue;
+      const tile = mid.tiles.get(s.key);
+      if (!tile || this.duploStuds.get(s.key)?.signature === tile.signature) continue;
       if (builds-- <= 0) break;
+      this.duploStuds.get(s.key)?.mesh?.dispose();
       const geo: ChunkGeometry = { positions: [], normals: [], uvs: [], indices: [] };
       // Four big studs per 2 x 2 Duplo brick (REQ-040).
       const p = DUPLO_STUD_PITCH;
       for (let gz = s.j * MID_TILE; gz < (s.j + 1) * MID_TILE; gz += p) {
         for (let gx = s.i * MID_TILE; gx < (s.i + 1) * MID_TILE; gx += p) {
+          // Duplo chunks near the player carry their own studs (REQ-040).
+          if (tile.skipped.has(this.chunkKeyOf(gx, gz))) continue;
           const cell = sur.cellAt(gx, gz);
           if (!cell || !hasStuds(cell.topId)) continue;
           pushStud(geo, cell.topId, gx - sur.halfStuds, cell.top * PLATE_HEIGHT, gz - sur.halfStuds, p);
         }
       }
-      this.duploStuds.set(s.key, meshFrom(`duplo_${s.key}`, geo, this.material, this.scene));
+      this.duploStuds.set(s.key, {
+        mesh: meshFrom(`duplo_${s.key}`, geo, this.material, this.scene),
+        signature: tile.signature,
+      });
     }
-    for (const [key, mesh] of [...this.duploStuds]) {
+    for (const [key, built] of [...this.duploStuds]) {
       if (closeKeys.has(key) && mid.tiles.has(key)) continue;
-      mesh?.dispose();
+      built.mesh?.dispose();
       this.duploStuds.delete(key);
     }
   }
@@ -354,11 +382,7 @@ export class WorldRenderer {
   /** Show, hide, or lazily build stud meshes of near chunks. */
   private updateStuds(x: number, z: number, nearKeys: string[], unlimited: boolean): void {
     let builds = unlimited ? Infinity : STUD_BUILDS_PER_FRAME;
-    const close = new Set(
-      squaresWithin(this.world.sizeX, this.world.sizeZ, CHUNK_SIZE, x, z, this.studDistance).map(
-        (s) => s.key,
-      ),
-    );
+    const close = new Set(this.chunksWithin(x, z, this.studDistance).map((s) => s.key));
     for (const key of nearKeys) {
       const want = this.studsEnabled && close.has(key) && this.near.has(key);
       if (want && !this.studs.has(key)) {
@@ -399,7 +423,7 @@ export class WorldRenderer {
         studChunks++;
       }
     }
-    for (const m of this.duploStuds.values()) studTriangles += tris(m);
+    for (const b of this.duploStuds.values()) studTriangles += tris(b.mesh);
     for (const L of this.levels) for (const t of L.tiles.values()) coarseTriangles += tris(t.mesh);
     return {
       faceTriangles,

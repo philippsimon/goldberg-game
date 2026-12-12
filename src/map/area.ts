@@ -619,7 +619,7 @@ export function compileArea(src: AreaSource): VoxelWorld {
       chunk.base = lo;
       chunk.layers = hi - lo;
       chunk.data = new Uint8Array(chunk.layers * CHUNK_SIZE * CHUNK_SIZE);
-      chunk.shape = new Uint8Array(chunk.data.length);
+      chunk.shape = new Uint16Array(chunk.data.length);
       for (let lz = 0; lz < CHUNK_SIZE; lz++) {
         for (let lx = 0; lx < CHUNK_SIZE; lx++) {
           const g = (cz * CHUNK_SIZE + lz) * size + cx * CHUNK_SIZE + lx;

@@ -120,7 +120,7 @@ test('binary encoding round-trips exactly', () => {
     const b = back.chunks[i]!;
     assert.deepEqual([b.base, b.layers, b.fill], [c.base, c.layers, c.fill]);
     assert.equal(Buffer.compare(b.data, c.data), 0);
-    assert.equal(Buffer.compare(b.shape, c.shape), 0);
+    assert.deepEqual(b.shape, c.shape);
   });
   // RLE should compress the flat world far below its stored size.
   assert.ok(bytes.length < storedBytes(world) / 2 / 10);
@@ -238,7 +238,7 @@ test('piece layout is deterministic and validated', () => {
   tileAll(again);
   tileAll(world);
   again.chunks.forEach((c, i) => {
-    assert.equal(Buffer.compare(c.shape, world.chunks[i]!.shape), 0);
+    assert.deepEqual(c.shape, world.chunks[i]!.shape);
   });
   const bad: MapDefinition = structuredClone(def);
   (bad.pieces as Record<string, string>).street = 'huge';

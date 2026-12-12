@@ -9,7 +9,7 @@
  */
 
 import { BLOCK_IDS, blocksMovement } from './map/blocks.ts';
-import { getBlock, type VoxelWorld } from './map/model.ts';
+import { getBlock, hasColumn, inGrid, type VoxelWorld } from './map/model.ts';
 import { BRICK_HEIGHT, METERS_PER_STUD, PLATE_HEIGHT } from './map/scale.ts';
 
 /** Half the player's width: 1.5 studs wide, fits a 2-stud gap. */
@@ -94,10 +94,9 @@ export function blocksPlayer(
   z: number,
 ): boolean {
   if (y < 0) return true;
-  const hx = world.sizeX / 2;
-  const hz = world.sizeZ / 2;
-  if (x < -hx || x >= hx || z < -hz || z >= hz) {
-    // Duplo surroundings (REQ-038), else an invisible boundary.
+  // Outside the grid: Duplo chunks near the player (REQ-040), else the
+  // Duplo cell tops (REQ-038), else an invisible boundary.
+  if (!inGrid(world, x, z) && !hasColumn(world, x, z)) {
     const top = world.outside?.(x, z) ?? null;
     return top === null || y < top;
   }
@@ -257,9 +256,7 @@ export const WADE_FACTOR = 0.5;
 export function inWater(world: VoxelWorld, s: PlayerState): boolean {
   const x = Math.floor(s.x);
   const z = Math.floor(s.z);
-  const hx = world.sizeX / 2;
-  const hz = world.sizeZ / 2;
-  if (x < -hx || x >= hx || z < -hz || z >= hz) return world.outsideWater?.(x, z) ?? false;
+  if (!inGrid(world, x, z) && !hasColumn(world, x, z)) return world.outsideWater?.(x, z) ?? false;
   return getBlock(world, x, Math.floor(s.y / PLATE_HEIGHT + 1e-6), z) === BLOCK_IDS.water;
 }
 

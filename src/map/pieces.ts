@@ -1,14 +1,16 @@
 /**
- * Multi-stud pieces (REQ-029). Each cell stores its piece footprint in one
- * byte: width - 1 (x, 2 bits), depth - 1 (z, 2 bits), and the cell's
- * offset inside the piece (dx, dz, 2 bits each). Height comes from the
- * block shape: a plate is one layer, a brick three aligned layers.
+ * Multi-stud pieces (REQ-029). Each cell stores its piece footprint in 16
+ * bits: width - 1 (x, 3 bits), depth - 1 (z, 3 bits), the cell's offset
+ * inside the piece (dx, dz, 3 bits each) and a Duplo flag (REQ-040).
+ * Height comes from the block shape: a plate is one layer, a brick three
+ * aligned layers, and a Duplo brick six.
  */
 
 import { AIR, pieceLayers } from './blocks.ts';
 import {
   CHUNK_SIZE,
   chunkAt,
+  DUPLO_BIT,
   getBlock,
   getShape,
   setBlock,
@@ -32,19 +34,45 @@ export interface PieceCell {
   d: number;
   dx: number;
   dz: number;
+  /** A Duplo brick: six plates high on a six-plate grid (REQ-040). */
+  duplo: boolean;
 }
 
-export function packShape(w: number, d: number, dx: number, dz: number): number {
-  return ((w - 1) & 3) | (((d - 1) & 3) << 2) | ((dx & 3) << 4) | ((dz & 3) << 6);
+/** Plates per Duplo brick (two toy bricks). */
+export const DUPLO_LAYERS = 6;
+
+export function packShape(w: number, d: number, dx: number, dz: number, duplo = false): number {
+  return (
+    ((w - 1) & 7) |
+    (((d - 1) & 7) << 3) |
+    ((dx & 7) << 6) |
+    ((dz & 7) << 9) |
+    (duplo ? DUPLO_BIT : 0)
+  );
 }
 
 export function unpackShape(shape: number): PieceCell {
   return {
-    w: (shape & 3) + 1,
-    d: ((shape >> 2) & 3) + 1,
-    dx: (shape >> 4) & 3,
-    dz: (shape >> 6) & 3,
+    w: (shape & 7) + 1,
+    d: ((shape >> 3) & 7) + 1,
+    dx: (shape >> 6) & 7,
+    dz: (shape >> 9) & 7,
+    duplo: (shape & DUPLO_BIT) !== 0,
   };
+}
+
+/** First and last layer of the piece holding a cell (REQ-028, REQ-040). */
+export function cellLayers(
+  id: number,
+  shape: number,
+  y: number,
+  platesPerBrick: number,
+): [number, number] {
+  if (shape & DUPLO_BIT) {
+    const from = y - (((y % DUPLO_LAYERS) + DUPLO_LAYERS) % DUPLO_LAYERS);
+    return [from, from + DUPLO_LAYERS - 1];
+  }
+  return pieceLayers(id, y, platesPerBrick);
 }
 
 export interface Piece {
@@ -56,6 +84,8 @@ export interface Piece {
   w: number;
   h: number;
   d: number;
+  /** A Duplo brick (REQ-040). */
+  duplo?: boolean;
 }
 
 /** The piece containing cell (x, y, z), or null for air. */
@@ -68,9 +98,19 @@ export function pieceAt(
 ): Piece | null {
   const id = getBlock(world, x, y, z);
   if (id === AIR) return null;
-  const c = unpackShape(getShape(world, x, y, z));
-  const [from, to] = pieceLayers(id, y, platesPerBrick);
-  return { id, x: x - c.dx, y: from, z: z - c.dz, w: c.w, h: to - from + 1, d: c.d };
+  const shape = getShape(world, x, y, z);
+  const c = unpackShape(shape);
+  const [from, to] = cellLayers(id, shape, y, platesPerBrick);
+  return {
+    id,
+    x: x - c.dx,
+    y: from,
+    z: z - c.dz,
+    w: c.w,
+    h: to - from + 1,
+    d: c.d,
+    ...(c.duplo ? { duplo: true } : {}),
+  };
 }
 
 /** Whether two cells belong to the same piece. */
@@ -97,7 +137,7 @@ export function stampPiece(world: VoxelWorld, p: Piece): void {
   for (let y = p.y; y < p.y + p.h; y++) {
     for (let dz = 0; dz < p.d; dz++) {
       for (let dx = 0; dx < p.w; dx++) {
-        setShape(world, p.x + dx, y, p.z + dz, packShape(p.w, p.d, dx, dz));
+        setShape(world, p.x + dx, y, p.z + dz, packShape(p.w, p.d, dx, dz, p.duplo));
       }
     }
   }

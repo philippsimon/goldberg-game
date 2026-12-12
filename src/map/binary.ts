@@ -99,7 +99,7 @@ export function decodeWorld(bytes: Uint8Array): VoxelWorld {
     if (chunk.base + chunk.layers > height) throw new Error('map window too high');
     const size = chunk.layers * 256;
     chunk.data = new Uint8Array(size);
-    chunk.shape = new Uint8Array(size);
+    chunk.shape = new Uint16Array(size);
     total += size;
   }
   // Fill the windows chunk by chunk from the shared run stream.

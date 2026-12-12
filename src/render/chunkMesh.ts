@@ -5,12 +5,15 @@
  * rebuilt cheaply when a block changes.
  */
 
-import { BLOCK_NAMES, hasStuds, isSolid, pieceLayers } from '../map/blocks.ts';
-import { samePiece } from '../map/pieces.ts';
+import { BLOCK_NAMES, hasStuds, isSolid } from '../map/blocks.ts';
+import { cellLayers, samePiece, unpackShape } from '../map/pieces.ts';
 import {
   CHUNK_SIZE,
+  chunkAt,
   chunkLayerRange,
+  DUPLO_BIT,
   getBlock,
+  getShape,
   type VoxelWorld,
 } from '../map/model.ts';
 import {
@@ -163,6 +166,11 @@ export function hidesFace(
   z: number,
 ): boolean {
   if (y >= world.height) return false;
+  if (world.outer) {
+    const h = world.outer.half;
+    if (y < 0 || x < -h || x >= h || z < -h || z >= h) return true;
+    return isSolid(getBlock(world, x, y, z));
+  }
   const hx = world.sizeX / 2;
   const hz = world.sizeZ / 2;
   if (y < 0 || x < -hx || x >= hx || z < -hz || z >= hz) return true;
@@ -217,7 +225,6 @@ export function affectedChunks(
   z: number,
 ): Array<{ cx: number; cz: number }> {
   const result = new Map<string, { cx: number; cz: number }>();
-  const count = chunkCount(world);
   for (const [dx, dz] of [
     [0, 0],
     [1, 0],
@@ -226,7 +233,7 @@ export function affectedChunks(
     [0, -1],
   ] as const) {
     const c = chunkOf(world, x + dx, z + dz);
-    if (c.cx < 0 || c.cz < 0 || c.cx >= count.cx || c.cz >= count.cz) continue;
+    if (!chunkAt(world, c.cx, c.cz)) continue;
     result.set(`${c.cx},${c.cz}`, c);
   }
   return [...result.values()];
@@ -316,6 +323,29 @@ export function pushStud(
   }
 }
 
+/** Highest x or z (exclusive) a chunk may cover: grid or surroundings. */
+function chunkEnd(world: VoxelWorld, axis: 'x' | 'z'): number {
+  if (world.outer) return world.outer.half;
+  return axis === 'x' ? world.sizeX / 2 : world.sizeZ / 2;
+}
+
+/**
+ * The stud on a cell's exposed top: a toy-brick stud on every cell, or a
+ * big Duplo stud on every second cell of a Duplo brick (REQ-040).
+ */
+function studAt(geo: ChunkGeometry, id: number, shape: number, x: number, top: number, z: number): void {
+  if (!(shape & DUPLO_BIT)) {
+    pushStud(geo, id, x, top, z);
+    return;
+  }
+  const c = unpackShape(shape);
+  if (c.dx % DUPLO_PITCH !== 0 || c.dz % DUPLO_PITCH !== 0) return;
+  pushStud(geo, id, x, top, z, DUPLO_PITCH);
+}
+
+/** Toy-brick studs per Duplo stud. */
+const DUPLO_PITCH = 2;
+
 export function buildChunkGeometry(
   world: VoxelWorld,
   cx: number,
@@ -328,14 +358,15 @@ export function buildChunkGeometry(
   const geo: ChunkGeometry = { positions: [], normals: [], uvs: [], indices: [] };
   const x0 = cx * CHUNK_SIZE - world.sizeX / 2;
   const z0 = cz * CHUNK_SIZE - world.sizeZ / 2;
-  const x1 = Math.min(x0 + CHUNK_SIZE, world.sizeX / 2);
-  const z1 = Math.min(z0 + CHUNK_SIZE, world.sizeZ / 2);
+  const x1 = Math.min(x0 + CHUNK_SIZE, chunkEnd(world, 'x'));
+  const z1 = Math.min(z0 + CHUNK_SIZE, chunkEnd(world, 'z'));
   const [yFrom, yTo] = chunkLayerRange(world, cx, cz);
   for (let y = yFrom; y < yTo; y++) {
     for (let z = z0; z < z1; z++) {
       for (let x = x0; x < x1; x++) {
         const id = getBlock(world, x, y, z);
         if (!isSolid(id)) continue;
+        const shape = getShape(world, x, y, z);
         for (let fi = 0; fi < FACES.length; fi++) {
           const face = FACES[fi]!;
           const [nx, ny, nz] = face.normal;
@@ -344,7 +375,7 @@ export function buildChunkGeometry(
           // the neighbor cell belongs to another piece (REQ-029), and a
           // brick's side spans its layers with one tile (REQ-028).
           const axes = FACE_AXES[fi]!;
-          const [from, to] = pieceLayers(id, y, n);
+          const [from, to] = cellLayers(id, shape, y, n);
           const span = to - from + 1;
           const offset = y - from;
           const cell = [x, y, z] as const;
@@ -376,7 +407,7 @@ export function buildChunkGeometry(
                 ] as const,
             ),
           );
-          if (studs && ny === 1) pushStud(geo, id, x, (y + 1) * h, z);
+          if (studs && ny === 1 && hasStuds(id)) studAt(geo, id, shape, x, (y + 1) * h, z);
         }
       }
     }
@@ -399,15 +430,15 @@ export function buildStudGeometry(
   const geo: ChunkGeometry = { positions: [], normals: [], uvs: [], indices: [] };
   const x0 = cx * CHUNK_SIZE - world.sizeX / 2;
   const z0 = cz * CHUNK_SIZE - world.sizeZ / 2;
-  const x1 = Math.min(x0 + CHUNK_SIZE, world.sizeX / 2);
-  const z1 = Math.min(z0 + CHUNK_SIZE, world.sizeZ / 2);
+  const x1 = Math.min(x0 + CHUNK_SIZE, chunkEnd(world, 'x'));
+  const z1 = Math.min(z0 + CHUNK_SIZE, chunkEnd(world, 'z'));
   const [yFrom, yTo] = chunkLayerRange(world, cx, cz);
   for (let y = yFrom; y < yTo; y++) {
     for (let z = z0; z < z1; z++) {
       for (let x = x0; x < x1; x++) {
         const id = getBlock(world, x, y, z);
         if (!isSolid(id) || !hasStuds(id) || hidesFace(world, x, y + 1, z)) continue;
-        pushStud(geo, id, x, (y + 1) * h, z);
+        studAt(geo, id, getShape(world, x, y, z), x, (y + 1) * h, z);
       }
     }
   }

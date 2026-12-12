@@ -126,6 +126,43 @@ export class SurroundingsWorld {
     return Math.max(floor, this.plants.get(`${i},${j}`)!.solid[c]!);
   }
 
+  /**
+   * Everything the voxel chunks need of one Duplo cell at map grid
+   * (gx, gz) (REQ-040), or null while its tile is not loaded; `topId` is
+   * AIR inside the toy-brick area.
+   */
+  columnAt(gx: number, gz: number): {
+    ground: number;
+    top: number;
+    topId: number;
+    solid: number;
+    solidId: number;
+  } | null {
+    if (gx < 0 || gz < 0 || gx >= this.size || gz >= this.size) return null;
+    const i = Math.floor(gx / TILE_STUDS);
+    const j = Math.floor(gz / TILE_STUDS);
+    const tile = this.tiles.get(`${i},${j}`);
+    if (!tile) return null;
+    const c =
+      Math.floor((gz - j * TILE_STUDS) / DUPLO_STUDS) * TILE_CELLS +
+      Math.floor((gx - i * TILE_STUDS) / DUPLO_STUDS);
+    const plants = this.plants.get(`${i},${j}`)!;
+    return {
+      ground: tile.ground[c]!,
+      top: tile.top[c]!,
+      topId: tile.topId[c]!,
+      solid: plants.solid[c]!,
+      solidId: plants.solidId[c]!,
+    };
+  }
+
+  /** Highest top in the overview, plates. */
+  maxTop(): number {
+    let max = 0;
+    for (const v of this.overview.max) max = Math.max(max, v);
+    return max;
+  }
+
   /** Whether the Duplo cell at world column (x, z) is loaded water. */
   waterAt(x: number, z: number): boolean {
     return this.cellAt(x + this.halfStuds, z + this.halfStuds)?.topId === BLOCK_IDS.water;

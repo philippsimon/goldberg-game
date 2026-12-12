@@ -15,22 +15,25 @@ import {
 
 const P = 3;
 
-test('piece footprints pack into one byte and back', () => {
-  for (const [w, d] of [
-    [1, 1],
-    [2, 4],
-    [4, 2],
-    [1, 3],
+test('piece footprints pack into 16 bits and back (REQ-029, REQ-040)', () => {
+  for (const [w, d, duplo] of [
+    [1, 1, false],
+    [2, 4, false],
+    [4, 2, false],
+    [1, 3, false],
+    [4, 4, true],
+    [8, 4, true],
+    [4, 8, true],
   ] as const) {
     for (let dx = 0; dx < w; dx++) {
       for (let dz = 0; dz < d; dz++) {
-        const shape = packShape(w, d, dx, dz);
-        assert.ok(shape >= 0 && shape < 256);
-        assert.deepEqual(unpackShape(shape), { w, d, dx, dz });
+        const shape = packShape(w, d, dx, dz, duplo);
+        assert.ok(shape >= 0 && shape < 65536);
+        assert.deepEqual(unpackShape(shape), { w, d, dx, dz, duplo });
       }
     }
   }
-  assert.deepEqual(unpackShape(0), { w: 1, d: 1, dx: 0, dz: 0 });
+  assert.deepEqual(unpackShape(0), { w: 1, d: 1, dx: 0, dz: 0, duplo: false });
 });
 
 test('breaking one stud of a 2x4 plate removes the whole plate', () => {
