@@ -470,10 +470,22 @@ export class WorldRenderer {
   }
 
   /**
-   * Toy-brick chunks were loaded or dropped (REQ-047): update the column
-   * tops and rebuild what shows them.
+   * Toy-brick chunks were loaded, thinned (bricks gone, column tops kept)
+   * or dropped (REQ-047): update the column tops and rebuild what shows
+   * them.
    */
-  chunksChanged(arrived: Array<[number, number]>, left: Array<[number, number]>): void {
+  chunksChanged(
+    arrived: Array<[number, number]>,
+    left: Array<[number, number]>,
+    thinned: Array<[number, number]> = [],
+  ): void {
+    for (const [cx, cz] of thinned) {
+      const key = `${cx},${cz}`;
+      this.near.get(key)?.dispose();
+      this.near.delete(key);
+      this.studs.get(key)?.dispose();
+      this.studs.delete(key);
+    }
     for (const [cx, cz] of left) {
       this.tops.drop(cx, cz);
       const key = `${cx},${cz}`;

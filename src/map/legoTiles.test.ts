@@ -82,3 +82,26 @@ test('tiles load near the player and untouched ones are dropped far away (REQ-04
   tiles.evict(world.sizeX, 0, 10);
   assert.equal(tiles.loadedTiles, 1);
 });
+
+test('a wider ring keeps only the column tops of tiles (REQ-047)', async () => {
+  const world = sample();
+  const meta = legoMetaOf(world);
+  const back = worldFromMeta(meta);
+  const tiles = new LegoTiles(back, meta, async (i, j) => encodeTile(world, i, j), false);
+  const left = -world.sizeX / 4;
+  await tiles.loadAround(left, 0, 1000);
+  tiles.takeChanges();
+  // Bricks only within 10 studs, tops within 1000: the right tile thins.
+  tiles.evict(left, 0, 10, 1000);
+  let changes = tiles.takeChanges();
+  assert.equal(changes.thinned.length, TILE_CHUNKS * TILE_CHUNKS);
+  assert.equal(changes.left.length, 0);
+  assert.equal(tiles.loadedTiles, 1);
+  // A thinned tile is not fetched again for its tops, only for bricks.
+  tiles.request(left, 0, 10, 1000);
+  assert.equal(tiles.takeChanges().arrived.length, 0);
+  // Far away its tops go as well.
+  tiles.evict(left, 0, 10, 10);
+  changes = tiles.takeChanges();
+  assert.equal(changes.left.length, TILE_CHUNKS * TILE_CHUNKS);
+});

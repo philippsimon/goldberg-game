@@ -504,11 +504,16 @@ function createGame(
       );
     }
     if (legoTiles) {
-      const radius = legoRadius(Math.max(renderer.distances.mid, renderer.distances.near));
-      legoTiles.request(player.x, player.z, radius);
-      if (evictFrames % 120 === 0) legoTiles.evict(player.x, player.z, radius + 2 * TILE_SPAN);
-      const { arrived, left } = legoTiles.takeChanges();
-      if (arrived.length > 0 || left.length > 0) renderer.chunksChanged(arrived, left);
+      // Bricks close by, column tops for the middle distance.
+      const radius = legoRadius(renderer.distances.near);
+      const topsRadius = Math.max(renderer.distances.mid, renderer.distances.near) + TILE_SPAN;
+      legoTiles.request(player.x, player.z, radius, topsRadius);
+      // Often: tiles loaded only for their tops hold bricks until then.
+      if (evictFrames % 20 === 0) {
+        legoTiles.evict(player.x, player.z, radius + LEGO_SLACK, topsRadius + TILE_SPAN);
+      }
+      const { arrived, thinned, left } = legoTiles.takeChanges();
+      if (arrived.length + thinned.length + left.length > 0) renderer.chunksChanged(arrived, left, thinned);
     }
     if (surroundings && ++evictFrames % 120 === 0) {
       surroundings.evict(player.x, player.z, renderer.surroundingsDistances.far + 2 * TILE_STUDS);
@@ -639,10 +644,15 @@ async function loadSurroundings(mapName: string): Promise<SurroundingsWorld | nu
   }
 }
 
-/** Studs around the player within which toy-brick tiles load (REQ-047). */
-function legoRadius(mid: number): number {
-  return mid + TILE_SPAN;
+/**
+ * Studs around the player within which toy-brick tiles hold their bricks
+ * (REQ-047): the near distance plus half a tile, so a tile is there
+ * before its chunks are drawn. Bricks go again LEGO_SLACK studs farther.
+ */
+function legoRadius(near: number): number {
+  return near + TILE_SPAN / 2;
 }
+const LEGO_SLACK = 64;
 
 function showHintError(message: string): void {
   const hint = document.getElementById('hint');
@@ -709,7 +719,7 @@ async function main(): Promise<void> {
   if (legoMeta) {
     const keepAll = !surroundings || surroundings.innerHalfStuds > 0;
     legoTiles = new LegoTiles(world, legoMeta, (i, j) => fetchGzip(`maps/${mapName}/lego/c${i}_${j}.bin`), keepAll);
-    await legoTiles.loadAround(0, 0, keepAll ? Infinity : legoRadius(QUALITY_SETTINGS.high.midDistance));
+    await legoTiles.loadAround(0, 0, keepAll ? Infinity : legoRadius(QUALITY_SETTINGS.high.nearDistance));
     // The renderer reads what is loaded when it starts.
     legoTiles.takeChanges();
     if (legoTiles.loadedTiles === 0) {
@@ -984,6 +994,9 @@ async function main(): Promise<void> {
       sizeZ: world.sizeZ,
       height: world.height,
       groundTop: world.groundTop,
+      // Toy-brick chunks held now and their bytes (REQ-047).
+      heldChunks: world.chunks.reduce((n, c) => n + (c ? 1 : 0), 0),
+      heldMB: Math.round(world.chunks.reduce((n, c) => n + (c ? c.data.length * 3 : 0), 0) / 1e6),
     }),
   };
 }

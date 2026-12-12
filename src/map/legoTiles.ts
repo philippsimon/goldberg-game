@@ -39,6 +39,8 @@ export interface LegoMeta {
   mask: number[];
   /** Tiles with toy-brick chunks, as "i_j". */
   tiles: string[];
+  /** Hash of the sources, to skip unchanged rebuilds. */
+  hash?: string;
 }
 
 /** Run lengths of a 0/1 mask, starting with a (possibly empty) 0 run. */
@@ -227,16 +229,22 @@ export function decodeTile(
 
 /**
  * Loads toy-brick tiles around the player and drops untouched ones far
- * away (REQ-047). Changed chunks since the last `takeChanges` tell the
- * renderer what to rebuild.
+ * away (REQ-047). Bricks are held only close by; a wider ring keeps just
+ * the column tops the renderer took from them, for the middle distance.
+ * Changed chunks since the last `takeChanges` tell the renderer what to
+ * rebuild: `arrived` (bricks loaded), `thinned` (bricks dropped, tops
+ * kept) and `left` (tops dropped too).
  */
 export class LegoTiles {
   private readonly available: Set<string>;
   private readonly loaded = new Set<string>();
+  /** Tiles whose bricks were dropped while their column tops stay. */
+  private readonly thin = new Set<string>();
   private readonly loading = new Map<string, Promise<void>>();
   private readonly edited = new Set<string>();
   private arrived: Array<[number, number]> = [];
   private left: Array<[number, number]> = [];
+  private thinned: Array<[number, number]> = [];
   /** Tile loads that failed (they are not retried). */
   failed = 0;
 
@@ -277,6 +285,7 @@ export class LegoTiles {
       .then((bytes) => {
         this.arrived.push(...decodeTile(this.world, i, j, bytes));
         this.loaded.add(key);
+        this.thin.delete(key);
       })
       .catch(() => {
         // The area stays empty; the rest of the map keeps working.
@@ -288,11 +297,17 @@ export class LegoTiles {
     return job;
   }
 
-  /** Start loading the tiles within `radius`, a few at a time. */
-  request(x: number, z: number, radius: number, parallel = 4): void {
-    for (const [i, j] of this.tilesWithin(x, z, radius)) {
+  /**
+   * Start loading, a few at a time, the tiles whose bricks are wanted
+   * within `radius` and those within `topsRadius` that have no tops yet.
+   */
+  request(x: number, z: number, radius: number, topsRadius = radius, parallel = 4): void {
+    const near = new Set(this.tilesWithin(x, z, radius).map(([i, j]) => `${i}_${j}`));
+    for (const [i, j] of this.tilesWithin(x, z, Math.max(radius, topsRadius))) {
       if (this.loading.size >= parallel) return;
-      if (!this.loaded.has(`${i}_${j}`)) void this.load(i, j);
+      const key = `${i}_${j}`;
+      if (this.loaded.has(key) || (this.thin.has(key) && !near.has(key))) continue;
+      void this.load(i, j);
     }
   }
 
@@ -304,18 +319,26 @@ export class LegoTiles {
     await Promise.all(jobs);
   }
 
-  /** Drop loaded, unchanged tiles farther than `radius` studs. */
-  evict(x: number, z: number, radius: number): void {
+  /**
+   * Drop the bricks of unchanged tiles farther than `radius` studs, and
+   * their column tops too beyond `topsRadius`.
+   */
+  evict(x: number, z: number, radius: number, topsRadius = radius): void {
     if (this.keepAll) return;
     const near = new Set(this.tilesWithin(x, z, radius).map(([i, j]) => `${i}_${j}`));
-    for (const key of [...this.loaded]) {
+    const wide = new Set(this.tilesWithin(x, z, Math.max(radius, topsRadius)).map(([i, j]) => `${i}_${j}`));
+    for (const key of [...this.loaded, ...this.thin]) {
       if (near.has(key) || this.edited.has(key)) continue;
+      const keepTops = wide.has(key);
+      if (keepTops && this.thin.has(key)) continue;
       const [i, j] = key.split('_').map(Number) as [number, number];
       for (const [cx, cz] of tileChunks(this.world, i, j)) {
         this.world.chunks[cz * this.world.chunksX + cx] = undefined;
-        this.left.push([cx, cz]);
+        (keepTops ? this.thinned : this.left).push([cx, cz]);
       }
       this.loaded.delete(key);
+      if (keepTops) this.thin.add(key);
+      else this.thin.delete(key);
     }
   }
 
@@ -326,10 +349,15 @@ export class LegoTiles {
     this.edited.add(`${i}_${j}`);
   }
 
-  /** Chunks loaded and dropped since the last call. */
-  takeChanges(): { arrived: Array<[number, number]>; left: Array<[number, number]> } {
-    const changes = { arrived: this.arrived, left: this.left };
+  /** Chunks loaded, thinned and dropped since the last call. */
+  takeChanges(): {
+    arrived: Array<[number, number]>;
+    thinned: Array<[number, number]>;
+    left: Array<[number, number]>;
+  } {
+    const changes = { arrived: this.arrived, thinned: this.thinned, left: this.left };
     this.arrived = [];
+    this.thinned = [];
     this.left = [];
     return changes;
   }
