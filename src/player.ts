@@ -20,6 +20,16 @@ export const PLAYER_HEIGHT = 4 * BRICK_HEIGHT;
 export const EYE_HEIGHT = 3.5 * BRICK_HEIGHT;
 /** Horizontal walking speed: 4.3 m/s at figure scale, in studs/s. */
 export const WALK_SPEED = 4.3 / METERS_PER_STUD;
+/**
+ * Running speed (REQ-046, proposed 9 m/s at figure scale): Shift on the
+ * keyboard; a touch stick or gamepad stick reaches it at full push.
+ */
+export const RUN_SPEED = 9 / METERS_PER_STUD;
+
+/** Top speed for the input in use: analog sticks always scale up to running. */
+export function topSpeed(analog: boolean, run: boolean): number {
+  return analog || run ? RUN_SPEED : WALK_SPEED;
+}
 
 /**
  * Horizontal velocity from walk input relative to the view yaw. Input

@@ -33,6 +33,7 @@ import {
   pieceOverlapsPlayer,
   type PlayerState,
   stepPlayer,
+  topSpeed,
   walkVelocity,
 } from './player.ts';
 import {
@@ -43,6 +44,7 @@ import {
   toggleFullscreen,
 } from './fullscreen.ts';
 import { TouchControls } from './touch.ts';
+import { PAD_LOOK_SPEED, readGamepad } from './gamepad.ts';
 import { debugFromQuery, formatDebugStats } from './render/debugOverlay.ts';
 import {
   FrameRateMonitor,
@@ -458,15 +460,28 @@ function createGame(
     if (pressed.has('KeyS')) mz -= 1;
     if (pressed.has('KeyA')) mx -= 1;
     if (pressed.has('KeyD')) mx += 1;
-    // Touch stick (REQ-034) adds analog input; keys win when both are used.
-    if (mx === 0 && mz === 0) {
+    const dt = engine.getDeltaTime() / 1000;
+    // Touch stick (REQ-034) and gamepad (REQ-046) add analog input; keys
+    // win when several are used.
+    const keys = mx !== 0 || mz !== 0;
+    const pad = readGamepad();
+    if (!keys) {
       mx = touch.mx;
       mz = touch.mz;
+      if (mx === 0 && mz === 0 && pad) {
+        mx = pad.mx;
+        mz = pad.mz;
+      }
     }
-    // Walk on the horizontal plane relative to the view direction.
-    const { vx, vz } = walkVelocity(mx, mz, camera.rotation.y);
+    if (pad) {
+      camera.rotation.y += pad.lookX * PAD_LOOK_SPEED * dt;
+      camera.rotation.x += pad.lookY * PAD_LOOK_SPEED * dt;
+    }
+    // Walk on the horizontal plane relative to the view direction; Shift
+    // runs, sticks run at full push (REQ-046).
+    const run = pressed.has('ShiftLeft') || pressed.has('ShiftRight');
+    const { vx, vz } = walkVelocity(mx, mz, camera.rotation.y, topSpeed(!keys, run));
 
-    const dt = engine.getDeltaTime() / 1000;
     const prevY = player.y;
     // In the surroundings (REQ-038) wait until the ground there is loaded;
     // after a teleport, land on it.
@@ -481,7 +496,7 @@ function createGame(
       player = stepPlayer(
         world,
         player,
-        { vx, vz, jump: pressed.has('Space') || touch.jump },
+        { vx, vz, jump: pressed.has('Space') || touch.jump || (pad?.jump ?? false) },
         dt,
       );
     }
