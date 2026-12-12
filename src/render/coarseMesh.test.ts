@@ -8,6 +8,7 @@ import { slopeId } from '../map/slopes.ts';
 import { ATLAS_TILES, type ChunkGeometry } from './chunkMesh.ts';
 import {
   buildCoarseGeometry,
+  cellSide,
   coarseCell,
   columnSource,
   createColumnTops,
@@ -138,4 +139,20 @@ test('tall coarse sides are split into bands of their blocks (REQ-037)', () => {
   const banded = materials(buildCoarseGeometry(columnSource(tops, world), 16, 16, 2, 2));
   assert.deepEqual([...plain], [BLOCK_IDS.wall]);
   assert.ok(banded.has(BLOCK_IDS.window) && banded.has(BLOCK_IDS.wall), [...banded].join());
+});
+
+test('single windows keep window rows on coarse walls (REQ-055)', () => {
+  const world = createWorld(32, 32, 16, 1);
+  // A wall along x = 0 with a window in every third column at layer 4.
+  for (let z = 0; z < 32; z++) {
+    for (let y = 0; y < 8; y++) {
+      const glass = y === 4 && z % 3 === 1;
+      setBlock(world, -16, y, z - 16, glass ? BLOCK_IDS.window : BLOCK_IDS.plaster);
+    }
+  }
+  const at = (gz: number, y: number) => cellSide(world, 0, gz, 4, y);
+  const row = [0, 4, 8, 12, 16, 20, 24, 28].map((gz) => at(gz, 4));
+  const windows = row.filter((id) => id === BLOCK_IDS.window).length;
+  assert.ok(windows >= 3 && windows <= 5, `${windows} of 8 cells show a window`);
+  assert.equal(at(0, 2), BLOCK_IDS.plaster, 'no window below');
 });

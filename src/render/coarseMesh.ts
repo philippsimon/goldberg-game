@@ -237,12 +237,14 @@ export function cellSide(world: VoxelWorld, gx: number, gz: number, factor: numb
   const counts = new Map<number, number>();
   let best = AIR;
   let bestN = 0;
+  let solid = 0;
   const x1 = Math.min(world.sizeX, gx + factor);
   const z1 = Math.min(world.sizeZ, gz + factor);
   for (let z = gz; z < z1; z++) {
     for (let x = gx; x < x1; x++) {
       const id = getBlock(world, x - hx, y, z - hz);
       if (!isSolid(id)) continue;
+      solid++;
       const m = materialOf(id);
       const n = (counts.get(m) ?? 0) + 1;
       counts.set(m, n);
@@ -251,6 +253,13 @@ export function cellSide(world: VoxelWorld, gx: number, gz: number, factor: numb
         best = m;
       }
     }
+  }
+  // Single windows (REQ-055) are too few to win a cell: where at least
+  // one in six blocks is glass, every other cell along the wall shows a
+  // window, so walls keep window rows from afar.
+  const glass = counts.get(BLOCK_IDS.window) ?? 0;
+  if (best !== BLOCK_IDS.window && glass > 0 && glass * 6 >= solid) {
+    if ((Math.floor(gx / factor) + Math.floor(gz / factor)) % 2 === 0) return BLOCK_IDS.window;
   }
   return best;
 }
