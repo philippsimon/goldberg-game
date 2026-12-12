@@ -19,7 +19,8 @@ npm run build    # production build in dist/
 
 Open the printed local URL, click the scene, then walk with `W` `A` `S` `D` and
 look around with the mouse (`Esc` releases the pointer). The first map is flat,
-bounded, single player, and fully client-side.
+bounded, single player, and fully client-side; it contains block approximations
+of the first two campus buildings ([REQ-020](docs/requirements/REQ-020.md)).
 
 ## Project brief
 

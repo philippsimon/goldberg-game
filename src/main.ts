@@ -6,14 +6,24 @@ import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial.js'
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture.js';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture.js';
 import { Color3, Color4 } from '@babylonjs/core/Maths/math.color.js';
-import { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
+import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector.js';
+import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder.js';
 import { CreateGround } from '@babylonjs/core/Meshes/Builders/groundBuilder.js';
+// Side-effect import: registers the thin-instance API on Mesh.
+import '@babylonjs/core/Meshes/thinInstanceMesh.js';
 import { Scene } from '@babylonjs/core/scene.js';
 
+import {
+  type BlockType,
+  generateAllBuildingBlocks,
+  resolveBuildingCollision,
+} from './buildings.ts';
+import { type GroundType, groundTypeAt } from './ground.ts';
 import {
   clampToWorld,
   EYE_HEIGHT,
   groundHeight,
+  HALF_SIZE,
   WALK_SPEED,
   WORLD_SIZE,
 } from './world.ts';
@@ -34,24 +44,24 @@ function mulberry32(seed: number): () => number {
 }
 
 /**
- * Original, procedurally generated pixel texture for one grass block top:
- * noisy green shades with a slightly darker border marking the block grid.
- * Nothing is copied from Minecraft assets.
+ * Original, procedurally generated pixel textures. Nothing is copied
+ * from Minecraft assets; colors only approximate the real buildings.
  */
-function createGrassTexture(scene: Scene): RawTexture {
-  const rand = mulberry32(20261212);
+function createPixelTexture(
+  scene: Scene,
+  name: string,
+  seed: number,
+  pixel: (x: number, y: number, rand: () => number) => [number, number, number],
+): RawTexture {
+  const rand = mulberry32(seed);
   const data = new Uint8Array(TEXTURE_SIZE * TEXTURE_SIZE * 4);
   for (let y = 0; y < TEXTURE_SIZE; y++) {
     for (let x = 0; x < TEXTURE_SIZE; x++) {
       const i = (y * TEXTURE_SIZE + x) * 4;
-      const shade = 0.75 + rand() * 0.25;
-      const border =
-        x === 0 || y === 0 || x === TEXTURE_SIZE - 1 || y === TEXTURE_SIZE - 1
-          ? 0.82
-          : 1;
-      data[i] = 88 * shade * border;
-      data[i + 1] = 160 * shade * border;
-      data[i + 2] = 68 * shade * border;
+      const [r, g, b] = pixel(x, y, rand);
+      data[i] = r;
+      data[i + 1] = g;
+      data[i + 2] = b;
       data[i + 3] = 255;
     }
   }
@@ -65,13 +75,146 @@ function createGrassTexture(scene: Scene): RawTexture {
     false,
     Texture.NEAREST_SAMPLINGMODE,
   );
+  texture.name = name;
   texture.wrapU = Texture.WRAP_ADDRESSMODE;
   texture.wrapV = Texture.WRAP_ADDRESSMODE;
   texture.anisotropicFilteringLevel = 8;
-  // Tile the block texture once per block across the whole flat map.
-  texture.uScale = WORLD_SIZE;
-  texture.vScale = WORLD_SIZE;
   return texture;
+}
+
+const isEdge = (x: number, y: number): boolean =>
+  x === 0 || y === 0 || x === TEXTURE_SIZE - 1 || y === TEXTURE_SIZE - 1;
+
+/** Per-ground-type pixel colors, approximating the satellite imagery. */
+function groundPixel(
+  type: GroundType,
+  x: number,
+  y: number,
+  rand: () => number,
+): [number, number, number] {
+  const edge = isEdge(x, y);
+  switch (type) {
+    case 'grass': {
+      const s = (0.75 + rand() * 0.25) * (edge ? 0.82 : 1);
+      return [88 * s, 160 * s, 68 * s];
+    }
+    case 'street': {
+      const s = (0.88 + rand() * 0.12) * (edge ? 0.96 : 1);
+      return [74 * s, 76 * s, 80 * s];
+    }
+    case 'paved': {
+      const s = (0.9 + rand() * 0.1) * (edge ? 0.8 : 1);
+      return [170 * s, 168 * s, 162 * s];
+    }
+    case 'sport': {
+      const s = (0.85 + rand() * 0.15) * (edge ? 0.9 : 1);
+      return [178 * s, 76 * s, 58 * s];
+    }
+  }
+}
+
+/**
+ * One texture for the whole ground: every block cell gets 16x16 pixels of
+ * its ground type (grass, street ring, paved courtyard, red sports field).
+ */
+function createGroundTexture(scene: Scene): RawTexture {
+  const size = WORLD_SIZE * TEXTURE_SIZE;
+  const data = new Uint8Array(size * size * 4);
+  const rand = mulberry32(20261213);
+  for (let bz = 0; bz < WORLD_SIZE; bz++) {
+    for (let bx = 0; bx < WORLD_SIZE; bx++) {
+      const type = groundTypeAt(bx - HALF_SIZE, bz - HALF_SIZE);
+      for (let py = 0; py < TEXTURE_SIZE; py++) {
+        for (let px = 0; px < TEXTURE_SIZE; px++) {
+          const gx = bx * TEXTURE_SIZE + px;
+          const gy = bz * TEXTURE_SIZE + py;
+          const i = (gy * size + gx) * 4;
+          const [r, g, b] = groundPixel(type, px, py, rand);
+          data[i] = r;
+          data[i + 1] = g;
+          data[i + 2] = b;
+          data[i + 3] = 255;
+        }
+      }
+    }
+  }
+  const texture = new RawTexture(
+    data,
+    size,
+    size,
+    Constants.TEXTUREFORMAT_RGBA,
+    scene,
+    true,
+    false,
+    Texture.NEAREST_SAMPLINGMODE,
+  );
+  texture.name = 'ground';
+  texture.anisotropicFilteringLevel = 8;
+  return texture;
+}
+
+/** Light beige plaster facade, as on the real campus buildings. */
+function createWallTexture(scene: Scene): RawTexture {
+  return createPixelTexture(scene, 'wall', 11, (x, y, rand) => {
+    const shade = (0.92 + rand() * 0.08) * (isEdge(x, y) ? 0.93 : 1);
+    return [214 * shade, 205 * shade, 186 * shade];
+  });
+}
+
+/** Dark glass pane with a light frame border. */
+function createWindowTexture(scene: Scene): RawTexture {
+  return createPixelTexture(scene, 'window', 22, (x, y, rand) => {
+    if (isEdge(x, y)) return [205, 205, 200];
+    const shade = 0.85 + rand() * 0.15;
+    const streak = (x + y) % 7 === 0 ? 1.35 : 1;
+    return [52 * shade * streak, 74 * shade * streak, 96 * shade * streak];
+  });
+}
+
+/** Flat gravel/greenery roof, grey-green like the aerial photos. */
+function createRoofTexture(scene: Scene): RawTexture {
+  return createPixelTexture(scene, 'roof', 33, (x, y, rand) => {
+    const shade = (0.8 + rand() * 0.2) * (isEdge(x, y) ? 0.9 : 1);
+    const green = rand() > 0.8 ? 1.15 : 1;
+    return [118 * shade, 124 * shade * green, 108 * shade];
+  });
+}
+
+function createBlockMaterial(
+  scene: Scene,
+  name: string,
+  texture: RawTexture,
+): StandardMaterial {
+  const material = new StandardMaterial(name, scene);
+  material.diffuseTexture = texture;
+  material.specularColor = Color3.Black();
+  return material;
+}
+
+/** Render all building blocks as one thin-instanced mesh per block type. */
+function createBuildings(scene: Scene): void {
+  const materials: Record<BlockType, StandardMaterial> = {
+    wall: createBlockMaterial(scene, 'wallMat', createWallTexture(scene)),
+    window: createBlockMaterial(scene, 'windowMat', createWindowTexture(scene)),
+    roof: createBlockMaterial(scene, 'roofMat', createRoofTexture(scene)),
+  };
+  const blocks = generateAllBuildingBlocks();
+  for (const type of ['wall', 'window', 'roof'] as const) {
+    const ofType = blocks.filter((b) => b.type === type);
+    if (ofType.length === 0) continue;
+    const mesh = CreateBox(`${type}Blocks`, { size: 1 }, scene);
+    mesh.material = materials[type];
+    const matrices = new Float32Array(ofType.length * 16);
+    ofType.forEach((b, i) => {
+      // A block at grid (x, y, z) occupies [x, x+1) etc.; boxes are centered.
+      Matrix.Translation(b.x + 0.5, b.y + 0.5, b.z + 0.5).copyToArray(
+        matrices,
+        i * 16,
+      );
+    });
+    mesh.thinInstanceSetBuffer('matrix', matrices, 16);
+    mesh.freezeWorldMatrix();
+  }
 }
 
 function createScene(engine: Engine, canvas: HTMLCanvasElement): Scene {
@@ -93,10 +236,12 @@ function createScene(engine: Engine, canvas: HTMLCanvasElement): Scene {
     height: WORLD_SIZE,
   });
   const groundMaterial = new StandardMaterial('groundMat', scene);
-  groundMaterial.diffuseTexture = createGrassTexture(scene);
+  groundMaterial.diffuseTexture = createGroundTexture(scene);
   groundMaterial.specularColor = Color3.Black();
   ground.material = groundMaterial;
   ground.position.y = groundHeight(0, 0);
+
+  createBuildings(scene);
 
   const camera = new UniversalCamera(
     'player',
@@ -106,7 +251,8 @@ function createScene(engine: Engine, canvas: HTMLCanvasElement): Scene {
   camera.minZ = 0.1;
   camera.inertia = 0; // Snappy, Minecraft-like mouse look.
   camera.angularSensibility = 600;
-  camera.setTarget(new Vector3(0, EYE_HEIGHT, 10));
+  // Face the two school buildings in the south-west on spawn.
+  camera.setTarget(new Vector3(-14, EYE_HEIGHT, -14));
   // Mouse look only; WASD movement is handled explicitly below.
   camera.inputs.removeByType('FreeCameraKeyboardMoveInput');
   camera.attachControl(canvas, true);
@@ -145,14 +291,24 @@ function createScene(engine: Engine, canvas: HTMLCanvasElement): Scene {
         .scale(move.z)
         .add(right.scale(move.x))
         .scale(WALK_SPEED * dt);
+      const fromX = camera.position.x;
+      const fromZ = camera.position.z;
       camera.position.addInPlace(step);
+      // Stop at building walls (slide along them) and stay inside the map.
+      const clamped = clampToWorld(camera.position.x, camera.position.z);
+      const resolved = resolveBuildingCollision(
+        fromX,
+        fromZ,
+        clamped.x,
+        clamped.z,
+      );
+      camera.position.x = resolved.x;
+      camera.position.z = resolved.z;
     }
 
-    // Stay inside the map at constant eye height on the flat ground.
-    const clamped = clampToWorld(camera.position.x, camera.position.z);
-    camera.position.x = clamped.x;
-    camera.position.z = clamped.z;
-    camera.position.y = groundHeight(clamped.x, clamped.z) + EYE_HEIGHT;
+    // Constant eye height on the flat ground.
+    camera.position.y =
+      groundHeight(camera.position.x, camera.position.z) + EYE_HEIGHT;
   });
 
   return scene;
@@ -206,6 +362,13 @@ function main(): void {
       rotY: camera.rotation.y,
     }),
     getAttachedInputs: () => Object.keys(camera.inputs.attached),
+    getMeshes: () =>
+      scene.meshes.map((m) => ({
+        name: m.name,
+        thinCount: m.thinInstanceCount,
+        enabled: m.isEnabled(),
+        visible: m.isVisible,
+      })),
   };
 }
 

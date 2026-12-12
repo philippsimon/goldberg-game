@@ -13,7 +13,7 @@
     "requirements:generate": "tsx scripts/generate-requirements.ts",
     "requirements:check": "tsx scripts/generate-requirements.ts --check",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test scripts/generate-requirements.test.ts src/world.test.ts"
+    "test": "tsx --test scripts/generate-requirements.test.ts src/world.test.ts src/buildings.test.ts src/ground.test.ts"
   },
   "dependencies": {
     "@babylonjs/core": "9.39.0"
