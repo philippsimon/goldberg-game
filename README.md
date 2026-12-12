@@ -7,10 +7,11 @@ a single-player voxel walkabout with WASD movement and mouse look, extended with
 gravity and jumping ([REQ-024](docs/requirements/REQ-024.md)) and in-session
 block breaking ([REQ-025](docs/requirements/REQ-025.md)).
 TypeScript and browser rendering are required, and Babylon.js is approved.
-The game is to become a multiplayer game
-([REQ-058](docs/requirements/REQ-058.md), planned in
-[the multiplayer PRD](docs/plans/multiplayer-prd.md)); backend and hosting
-remain open. Players are animated teddy characters
+Group games for 2 to 8 players run on a local test server
+([REQ-058](docs/requirements/REQ-058.md) to
+[REQ-065](docs/requirements/REQ-065.md),
+[the multiplayer PRD](docs/plans/multiplayer-prd.md)); hosting for real
+use remains open. Players are animated teddy characters
 ([REQ-056](docs/requirements/REQ-056.md)), seen from behind after pressing V
 ([REQ-057](docs/requirements/REQ-057.md)). The Minecraft Bedrock export was
 dropped on 2026-12-12.
@@ -51,6 +52,33 @@ Phones start with the low graphics quality
 ([REQ-054](docs/requirements/REQ-054.md)).
 `F3` (or `?debug=1`) shows a debug overlay with the frame rate
 ([REQ-032](docs/requirements/REQ-032.md)).
+`T`, the middle mouse button or the blue touch button throws a water bomb,
+in winter a snowball ([REQ-062](docs/requirements/REQ-062.md),
+[REQ-063](docs/requirements/REQ-063.md)); in winter white snow plates lie
+on lawns, trees and flat roofs ([REQ-064](docs/requirements/REQ-064.md)).
+`?season=summer` or `?season=winter` picks the season by hand.
+
+### Group games (test server)
+
+After loading, a menu offers single player, creating a group game or
+joining one with a six-digit code ([REQ-059](docs/requirements/REQ-059.md),
+[REQ-061](docs/requirements/REQ-061.md)). Group games need the local test
+server ([REQ-060](docs/requirements/REQ-060.md),
+[decision](docs/decisions/multiplayer-local-test-server.md)):
+
+```sh
+npm run server   # ws://localhost:8787, games in memory only
+```
+
+The creator picks 2 to 8 players and 5 to 10 minutes and shares the code;
+others type it in. The creator starts the round with Start. Everyone sees
+the others as teddies in their own colour and the bricks they build and
+break. A hit with a water bomb or snowball costs one of three lives; with
+none left a player is soaked for a few seconds. When the time is up a
+ranking shows each player's hits ([REQ-065](docs/requirements/REQ-065.md)).
+There is no chat. A tablet in the same network can join a test server on
+the developer's computer through the game's address there, or with
+`?server=ws://<address>:8787`.
 
 A GitHub Actions workflow ([.github/workflows/pages.yml](.github/workflows/pages.yml),
 [REQ-033](docs/requirements/REQ-033.md)) runs all checks and publishes the
@@ -191,12 +219,13 @@ Confirmed:
 - A 3D-framework evaluation prioritizing broad tablet compatibility.
 - Babylon.js as the rendering framework, targeting modern tablets.
 - Animated teddy characters of minifigure size and a camera behind them.
+- Group games with a six-digit code, no chat, rounds of 5 to 10 minutes
+  with water bombs (snowballs in winter) and a hit ranking.
 - German-first interface (REQ-007) and data minimisation (REQ-008).
 
 Open:
 
-- What players do together in multiplayer, learning goals, and win or
-  completion conditions.
+- Hosting for group games beyond the local test server, learning goals.
 - Age range, group size, session length, and supervision arrangements.
 - Fidelity of the map and permission to use any real-world assets.
 - Identity, invitations, moderation, communication, and data retention.
