@@ -50,8 +50,19 @@ and have no studs.
 | Ridge 25° | [Slope 2 x 2 (25°) Double](https://www.brickowl.com/search/catalog?query=3300) | 3300 | 2 across the ridge, 2 long, 2 plates |
 | Ridge 25° | [Slope 2 x 4 (25°) Double](https://www.brickowl.com/search/catalog?query=3299) | 3299 | 2 across the ridge, 4 long, 2 plates |
 
+Ridge bricks are the last piece on top of a roof, where the stud rows of
+two faces meet (owner request 2026-12-12).
+
+Duplo roof pieces named by the owner on 2026-12-12 (sizes from the shop
+pages, checked 2026-12-12):
+
+| Kind | Part | Number | Size | Fits the Duplo grid |
+| --- | --- | --- | --- | --- |
+| Duplo slope | [Duplo Slope 2 x 2 x 2](https://www.brickowl.com/search/catalog?query=70676) | 70676 | 2 × 2 Duplo studs, 2 Duplo bricks high | yes: one cell, two layers |
+| Duplo slope | [Duplo Slope 2 x 2 x 1.5 (45°)](https://www.brickowl.com/search/catalog?query=6474) | 6474 | 2 × 2 Duplo studs, 1.5 Duplo bricks high | no: needs half-brick steps |
+| Duplo slope | [Duplo Slope 2 x 3 (22°)](https://www.brickowl.com/search/catalog?query=35114) | 35114 | 2 wide, 3 Duplo studs deep, 1 Duplo brick | no: needs half-cell steps |
+
 Not yet used: corner slopes for hip roofs (for example Slope 2 x 2 (45°)
-Corner, 3045, and Slope 3 x 3 (25°) Corner, 3675) and real Duplo roof
-pieces (for example Duplo Slope 2 x 2 x 1.5 (45°), 6474, which is 1.5
-Duplo bricks high and needs half-cell steps); until they are modelled the
-Duplo surroundings use flat roofs of Duplo bricks.
+Corner, 3045, and Slope 3 x 3 (25°) Corner, 3675) and the Duplo roof
+pieces above; until they are modelled the Duplo surroundings use flat
+roofs of Duplo bricks.
