@@ -14,6 +14,10 @@ Routine task steps do not need a record.
 - [Second iteration: gravity, jumping, and block breaking](second-iteration-physics-and-breaking.md) -
   Accepted: player physics, in-session block breaking, and chunked meshes
   (REQ-024, REQ-025).
+- [Editable Duplo bricks of standard sizes](product-duplo-bricks.md) -
+  Accepted, details proposed: 2×2 and 2×4 Duplo bricks on 4×4-stud cells,
+  removable and placeable near the player, toy bricks of 2×2 or more on
+  Duplo studs (REQ-040).
 - [Goldberg surroundings in Duplo bricks](product-duplo-surroundings.md) -
   Accepted: 8 km × 8 km, Duplo-size bricks outside the 300 m area, tiled
   heightfield loaded near the player (REQ-038).
