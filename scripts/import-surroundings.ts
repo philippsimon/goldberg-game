@@ -5,7 +5,8 @@
  *   (Datenlizenz Deutschland, © LGL, www.lgl-bw.de);
  * - features.json.gz: OpenStreetMap ground features incl. forests,
  *   fields and water (ODbL, © OpenStreetMap contributors);
- * - buildings.json.gz: LGL LoD2 building parts reduced to outline,
+ * - buildings.json.gz: LGL LoD2 building parts reduced to outline, roof
+ *   surfaces of pitched roofs, use,
  *   ground height and block height (© LGL, www.lgl-bw.de).
  * Features and buildings entirely inside the toy-brick area are left out.
  *
@@ -112,6 +113,11 @@ const buildings: SurroundingsBuilding[] = parseLod2Buildings(lod2Dir, E0, N0, re
     // Pitched roofs become a block at the mean of eaves and ridge.
     h: r1((b.eaves + b.ridge) / 2 - b.ground),
     r: b.rings.map((ring) => ring.map(([x, z]) => [r1(x), r1(z)] as [number, number])),
+    // Roof surfaces and use for Duplo slope roofs (REQ-041).
+    ...(b.roofs?.length
+      ? { p: b.roofs.map((poly) => poly.map(([x, z, h]) => [r1(x), r1(z), r1(h)] as [number, number, number])) }
+      : {}),
+    ...(b.use ? { u: b.use } : {}),
   }));
 
 // --- Write. ---

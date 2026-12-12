@@ -11,7 +11,7 @@ covered by the repository's MIT license:
   Datenlizenz Deutschland included with the download (exact variant to
   confirm). Attribution: © LGL, www.lgl-bw.de.
 - `buildings.json.gz`: building parts (outline, ground height, block
-  height) derived from the LGL 3D building model LoD2, same licence and
+  height, roof surfaces of pitched roofs, building use) derived from the LGL 3D building model LoD2, same licence and
   attribution.
 - `features.json.gz`: ground features (streets, paths, forests, fields,
   water, parks) extracted from OpenStreetMap, © OpenStreetMap

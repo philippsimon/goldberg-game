@@ -62,7 +62,6 @@ pages, checked 2026-12-12):
 | Duplo slope | [Duplo Slope 2 x 2 x 1.5 (45°)](https://www.brickowl.com/search/catalog?query=6474) | 6474 | 2 × 2 Duplo studs, 1.5 Duplo bricks high | no: needs half-brick steps |
 | Duplo slope | [Duplo Slope 2 x 3 (22°)](https://www.brickowl.com/search/catalog?query=35114) | 35114 | 2 wide, 3 Duplo studs deep, 1 Duplo brick | no: needs half-cell steps |
 
-Not yet used: corner slopes for hip roofs (for example Slope 2 x 2 (45°)
-Corner, 3045, and Slope 3 x 3 (25°) Corner, 3675) and the Duplo roof
-pieces above; until they are modelled the Duplo surroundings use flat
-roofs of Duplo bricks.
+The Duplo surroundings build pitched roofs from 70676. Not yet used:
+corner slopes for hip roofs (for example Slope 2 x 2 (45°) Corner, 3045,
+and Slope 3 x 3 (25°) Corner, 3675) and the Duplo slopes 6474 and 35114.
