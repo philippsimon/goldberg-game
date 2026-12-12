@@ -27,7 +27,7 @@ const west = grid.buildings[0]!;
 /** Stud coordinate of a real-world meter position. */
 const s = metersToStuds;
 
-test('the campus keeps its real size at toy-figure scale', () => {
+test('the map keeps its real size at toy-figure scale', () => {
   // 64 m wide -> 176 studs; 24 m high -> 55 bricks (165 plate layers);
   // 3 m street -> 8 studs.
   assert.equal(world.sizeX, 176);

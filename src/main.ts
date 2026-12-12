@@ -371,7 +371,7 @@ function createGame(
   camera.minZ = 0.05;
   camera.inertia = 0; // Snappy, Minecraft-like mouse look.
   camera.angularSensibility = 600;
-  // Face the two school buildings in the south-west on spawn.
+  // Face the two buildings in the south-west on spawn.
   const look = metersToStuds(-14);
   camera.setTarget(new Vector3(look, eyeY, look));
   // Mouse look only; movement is handled by the player physics below.
@@ -736,7 +736,7 @@ async function main(): Promise<void> {
   });
 
   // Diagnostics hook for smoke tests and support.
-  (window as unknown as Record<string, unknown>)['__gmsDebug'] = {
+  (window as unknown as Record<string, unknown>)['__goldbergDebug'] = {
     getPlayerState: () => ({
       ...game.getPlayer(),
       rotX: game.camera.rotation.x,
