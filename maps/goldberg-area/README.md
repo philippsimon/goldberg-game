@@ -18,6 +18,12 @@ files are not covered by the repository's MIT license:
   the LGL digital orthophotos DOP20 RGBI (flight of 2025-11-08) under the
   same Datenlizenz Deutschland. Attribution: © LGL, www.lgl-bw.de. The
   photos themselves are not stored here.
+- `region.bin.gz` (REQ-047): the toy-brick region, the land enclosed by
+  the A81, Böblinger Straße, Neckarstraße and Mahdentalstraße, derived by
+  `scripts/import-region.ts` from OpenStreetMap roads (© OpenStreetMap
+  contributors, ODbL 1.0; a derived database offered under the ODbL as
+  well). Heights, features, buildings and photo classes are kept only
+  near this region.
 - `features.json`: ground features extracted from OpenStreetMap,
   © OpenStreetMap contributors, available under the Open Database License
   (ODbL) 1.0, https://www.openstreetmap.org/copyright. This file is a

@@ -13,7 +13,11 @@
  * The raw downloads stay outside the repository. Usage:
  *   npx tsx scripts/import-area.ts --osm <map.osm> --dgm <dir with .xyz>
  *     --lat <deg> --lon <deg> [--half 300] [--name goldberg-area]
- *     [--lod2 <dir with LoD2 .gml>]
+ *     [--lod2 <dir with LoD2 .gml>] [--region maps/<name>/region.bin.gz]
+ * Several OSM files may be given comma-separated. With --region (REQ-047,
+ * from scripts/import-region.ts) only data near the toy-brick region is
+ * kept: heights elsewhere become one flat value, and features and
+ * buildings away from it are left out, which keeps the files small.
  * Get the OSM file from https://api.openstreetmap.org/api/0.6/map?bbox=...
  * and the DGM1 tiles (dgm1_32_<E>_<N>_2_bw.zip, unzipped) from
  * https://opengeodata.lgl-bw.de/.
@@ -25,7 +29,7 @@ import { gzipSync } from 'node:zlib';
 
 import { type AreaBuilding, encodeHeights } from '../src/map/area.ts';
 import { latLonToUtm32 } from '../src/map/geo.ts';
-import { parseLod2Buildings, parseOsmFeatures } from './area-sources.ts';
+import { parseLod2Buildings, parseOsmFeatures, regionTest } from './area-sources.ts';
 
 function arg(name: string, fallback?: string): string {
   const i = process.argv.indexOf(`--${name}`);
@@ -41,6 +45,10 @@ const lon = Number(arg('lon'));
 const half = Number(arg('half', '300'));
 const name = arg('name', 'goldberg-area');
 const lod2Dir = process.argv.includes('--lod2') ? arg('lod2') : null;
+const regionPath = process.argv.includes('--region') ? arg('region') : null;
+/** Margin around the toy-brick region that keeps data, metres. */
+const REGION_MARGIN = 40;
+const nearRegion = regionPath ? regionTest(regionPath, REGION_MARGIN) : () => true;
 const [E0, N0] = latLonToUtm32(lat, lon);
 const MARGIN = 15;
 
@@ -63,8 +71,22 @@ for (const file of files) {
     heights[j * n + i] = Number(zs);
   }
 }
-const missing = heights.reduce((k, h) => k + (Number.isNaN(h) ? 1 : 0), 0);
-if (missing > 0) throw new Error(`${missing} height samples missing; download more DGM tiles`);
+// Away from the toy-brick region the heights are never built: one flat
+// value there compresses to almost nothing.
+if (regionPath) {
+  let low = Infinity;
+  for (let j = 0; j < n; j++) {
+    for (let i = 0; i < n; i++) {
+      if (nearRegion(i - half, j - half)) low = Math.min(low, heights[j * n + i]!);
+    }
+  }
+  for (let j = 0; j < n; j++) {
+    for (let i = 0; i < n; i++) if (!nearRegion(i - half, j - half)) heights[j * n + i] = low;
+  }
+}
+if (heights.some((h) => Number.isNaN(h))) {
+  throw new Error(`height samples missing; download more DGM tiles`);
+}
 
 // --- OpenStreetMap ground features and LoD2 building parts. ---
 const near = (pts: Array<[number, number]>): boolean => {
@@ -82,8 +104,20 @@ const near = (pts: Array<[number, number]>): boolean => {
   return x1 >= -lim && x0 <= lim && z1 >= -lim && z0 <= lim;
 };
 
-const features = parseOsmFeatures(readFileSync(osmPath, 'utf8'), E0, N0, near);
-const buildings: AreaBuilding[] = lod2Dir ? parseLod2Buildings(lod2Dir, E0, N0, near) : [];
+const nearAndInRegion = (pts: Array<[number, number]>): boolean =>
+  near(pts) && pts.some(([x, z]) => nearRegion(x, z));
+// Overlapping extracts hold the same ways: keep each feature once.
+const seen = new Set<string>();
+const features = osmPath
+  .split(',')
+  .flatMap((file) => parseOsmFeatures(readFileSync(file, 'utf8'), E0, N0, nearAndInRegion))
+  .filter((f) => {
+    const key = JSON.stringify(f);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+const buildings: AreaBuilding[] = lod2Dir ? parseLod2Buildings(lod2Dir, E0, N0, nearAndInRegion) : [];
 
 // --- Write. ---
 const dir = `maps/${name}`;

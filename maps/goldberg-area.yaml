@@ -1,4 +1,4 @@
-# Real Goldberg area (REQ-036), step 1: terrain and ground surfaces.
+# Real Goldberg area (REQ-036): the whole Goldberg in toy bricks (REQ-047).
 # Compiled by `npm run map:generate` from the files in goldberg-area/,
 # which `scripts/import-area.ts` creates from downloaded open data:
 # - heights.bin.gz: LGL Baden-Württemberg DGM1 terrain model, 1 m grid
@@ -7,10 +7,22 @@
 #   (© OpenStreetMap contributors, ODbL 1.0);
 # - buildings.json: LGL 3D building model LoD2 building parts
 #   (Datenlizenz Deutschland, © LGL, www.lgl-bw.de).
-# Centre (owner-chosen site, REQ-036): 48.6989 N, 9.0130 E; 300 m to each side.
-# Import command used:
-#   npx tsx scripts/import-area.ts --osm <map.osm> --dgm <dgm1 dir>
-#     --lod2 <LoD2 gml dir> --lat 48.6989 --lon 9.0130 --half 300
+# - region.bin.gz: the toy-brick region, the land enclosed by the A81,
+#   Böblinger Straße, Neckarstraße and Mahdentalstraße (owner request
+#   2026-12-12, REQ-047), from OpenStreetMap roads
+#   (© OpenStreetMap contributors, ODbL 1.0).
+# Centre (owner-chosen site, REQ-036): 48.6989 N, 9.0130 E. The grid
+# reaches 1980 m to each side; only chunks touching the region are toy
+# bricks, the rest of the grid shows the Duplo surroundings.
+# Import commands used (OSM: the two surroundings extracts plus the
+# earlier full extract of the first 300 m area):
+#   npx tsx scripts/import-region.ts --osm <osm-big>,<osm-extra>
+#     --lat 48.6989 --lon 9.0130 --half 1980
+#     --roads "A 81;Böblinger Straße;Neckarstraße;Mahdentalstraße"
+#     --name goldberg-area
+#   npx tsx scripts/import-area.ts --osm <osm-big>,<osm-extra>,<map.osm>
+#     --dgm <dgm1 dir> --lod2 <LoD2 gml dir> --lat 48.6989 --lon 9.0130
+#     --half 1980 --region maps/goldberg-area/region.bin.gz
 #     --name goldberg-area
 
 name: goldberg-area
@@ -20,13 +32,15 @@ type: area
 depth: 10
 headroom: 30
 heights: goldberg-area/heights.bin.gz
+region: goldberg-area/region.bin.gz
 features: goldberg-area/features.json
 buildingData: goldberg-area/buildings.json
 # Ground types and tree points (REQ-045) from LGL aerial photos DOP20
 # RGBI 2025 (Datenlizenz Deutschland, © LGL, www.lgl-bw.de); they replace
 # the OSM grass, park, meadow, forest, scrub and bed areas. Created with:
 #   npx tsx scripts/import-ground.ts --dop <dir with the 1 km .tif files>
-#     --lat 48.6989 --lon 9.0130 --half 300 --name goldberg-area
+#     --lat 48.6989 --lon 9.0130 --half 1980
+#     --region maps/goldberg-area/region.bin.gz --name goldberg-area
 ground: goldberg-area/ground.bin.gz
 photoTrees: goldberg-area/trees.json
 # Buildings (REQ-036): all LoD2 buildings of the area (owner request
@@ -60,7 +74,8 @@ looks:
 # Surroundings up to about 4 km in Duplo-size bricks (REQ-038), from
 # goldberg-surroundings/ (created by scripts/import-surroundings.ts from
 # two Overpass extracts, ground features and waterways/railways/trees, with
-# --lat 48.6989 --lon 9.0130 --half 3941 --inner 300.42):
+# --lat 48.6989 --lon 9.0130 --half 3941 --inner 0; no cut-out, since the
+# Duplo cells also stand in for the toy-brick tiles not loaded, REQ-047):
 # LGL DGM1 heights on a 2 m grid and LoD2 buildings (Datenlizenz
 # Deutschland, © LGL, www.lgl-bw.de), OpenStreetMap ground features
 # (© OpenStreetMap contributors, ODbL 1.0).

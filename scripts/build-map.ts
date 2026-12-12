@@ -15,8 +15,10 @@ import {
   type AreaBuilding,
   type BuildingLook,
   type AreaFeature,
+  areaGridSize,
   compileArea,
   decodeHeights,
+  decodeRegion,
   plateLayerOf,
 } from '../src/map/area.ts';
 import { BLOCK_NAMES } from '../src/map/blocks.ts';
@@ -55,6 +57,8 @@ interface AreaDefinition {
   buildings?: string[] | 'all';
   /** Ground classes and tree points from aerial photos (REQ-045). */
   ground?: string;
+  /** Toy-brick region (REQ-047): only chunks touching it are built. */
+  region?: string;
   photoTrees?: string;
   /** Fences around large sports grounds (REQ-043). */
   sportFences?: { minArea: number; elements: number };
@@ -99,7 +103,37 @@ interface PendingSurroundings {
 }
 const pending: PendingSurroundings[] = [];
 
-function compileSource(source: string): { name: string; world: VoxelWorld; tiled?: boolean } {
+/**
+ * Hash of everything a tiled area map is compiled from (REQ-047): the
+ * source, its data files and the compiler. Unchanged maps are not built
+ * again, which takes minutes for the whole Goldberg.
+ */
+function areaHash(source: string, def: AreaDefinition): string {
+  const hash = createHash('sha256');
+  hash.update(readFileSync(source));
+  const files = [def.heights, def.features, def.buildingData, def.ground, def.photoTrees, def.region];
+  for (const f of files) if (f) hash.update(readFileSync(`maps/${f}`));
+  const code = readdirSync('src/map')
+    .filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'))
+    .sort()
+    .map((f) => `src/map/${f}`);
+  for (const f of [...code, 'scripts/build-map.ts']) hash.update(readFileSync(f));
+  return hash.digest('hex');
+}
+
+/** The hash stored with a map's toy-brick tiles, if any. */
+function storedLegoHash(name: string): string | undefined {
+  const file = `${OUT_DIR}/${name}/lego/meta.json`;
+  if (!existsSync(file)) return undefined;
+  return (JSON.parse(readFileSync(file, 'utf8')) as { hash?: string }).hash;
+}
+
+function compileSource(source: string): {
+  name: string;
+  world: VoxelWorld | null;
+  tiled?: boolean;
+  hash?: string;
+} {
   const def = parse(readFileSync(source, 'utf8')) as MapDefinition | AreaDefinition;
   if (!def || typeof def.name !== 'string' || !/^[a-z0-9-]+$/.test(def.name)) {
     throw new Error(`${source}: map needs a kebab-case name`);
@@ -163,6 +197,14 @@ function compileSource(source: string): { name: string; world: VoxelWorld; tiled
         grid,
       });
     }
+    const hash = areaHash(source, def);
+    if (storedLegoHash(def.name) === hash) {
+      const last = pending[pending.length - 1];
+      if (last && last.name === def.name) {
+        last.innerHalfStuds = def.region ? 0 : areaGridSize(data.halfSize) / 2;
+      }
+      return { name: def.name, world: null, tiled: true, hash };
+    }
     const world = compileArea({
         name: def.name,
         halfSize: data.halfSize,
@@ -172,14 +214,18 @@ function compileSource(source: string): { name: string; world: VoxelWorld; tiled
         buildings,
         ...(def.sportFences ? { sportFences: def.sportFences } : {}),
         ...(def.ground ? { ground: groundOf(`maps/${def.ground}`, grid.samples) } : {}),
+        ...(def.region ? { region: decodeRegion(gunzipSync(readFileSync(`maps/${def.region}`))) } : {}),
         ...(def.photoTrees ? photoPlants(`maps/${def.photoTrees}`) : {}),
         depth: def.depth,
         headroom: def.headroom,
         ...(datum === undefined ? {} : { datum }),
       });
     const last = pending[pending.length - 1];
-    if (last && last.name === def.name) last.innerHalfStuds = world.sizeX / 2;
-    return { name: def.name, world, tiled: true };
+    // With a toy-brick region (REQ-047) the Duplo cells cover the whole
+    // grid too: they stand in for the rest of it and show the region from
+    // afar while its tiles are not loaded.
+    if (last && last.name === def.name) last.innerHalfStuds = world.lego ? 0 : world.sizeX / 2;
+    return { name: def.name, world, tiled: true, hash };
   }
   return { name: def.name, world: compileMap(def as MapDefinition) };
 }
@@ -188,10 +234,14 @@ function compileSource(source: string): { name: string; world: VoxelWorld; tiled
  * Write (or with --check compare) a map as toy-brick tiles (REQ-047):
  * public/maps/<name>/lego/meta.json plus one gzip file per tile.
  */
-function writeLegoTiles(source: string, name: string, world: VoxelWorld): void {
+function writeLegoTiles(source: string, name: string, world: VoxelWorld | null, hash: string): void {
   const dir = `${OUT_DIR}/${name}/lego`;
+  if (!world) {
+    console.log(`${dir}/ is up to date.`);
+    return;
+  }
   const files = new Map<string, Uint8Array>();
-  files.set('meta.json', Buffer.from(`${JSON.stringify(legoMetaOf(world))}\n`));
+  files.set('meta.json', Buffer.from(`${JSON.stringify({ ...legoMetaOf(world), hash })}\n`));
   for (const [i, j] of legoTilesOf(world)) {
     files.set(`c${i}_${j}.bin`, gzipSync(encodeLegoTile(world, i, j), { level: 9 }));
   }
@@ -221,11 +271,12 @@ function writeLegoTiles(source: string, name: string, world: VoxelWorld): void {
 
 for (const file of readdirSync('maps').filter((f) => f.endsWith('.yaml')).sort()) {
   const source = `maps/${file}`;
-  const { name, world, tiled } = compileSource(source);
+  const { name, world, tiled, hash } = compileSource(source);
   if (tiled) {
-    writeLegoTiles(source, name, world);
+    writeLegoTiles(source, name, world, hash!);
     continue;
   }
+  if (!world) throw new Error(`${source}: not compiled`);
   // Gzip-compressed; the game unpacks with DecompressionStream.
   const bytes = gzipSync(encodeWorld(world), { level: 9 });
   const outFile = `${OUT_DIR}/${name}.gmb`;
@@ -261,7 +312,9 @@ function generateSurroundings(p: PendingSurroundings): void {
   const current = existsSync(metaFile)
     ? (JSON.parse(readFileSync(metaFile, 'utf8')) as SurroundingsMeta)
     : null;
-  if (current?.hash === p.hashInput) {
+  // The cut-out depends on the compiled toy-brick grid (REQ-047).
+  const hash = `${p.hashInput}:${p.innerHalfStuds}`;
+  if (current?.hash === hash) {
     console.log(`${dir}/ is up to date.`);
     return;
   }
@@ -307,7 +360,7 @@ function generateSurroundings(p: PendingSurroundings): void {
     innerHalfStuds: src.innerHalfStuds,
     tilesPerSide: n,
     tiles,
-    hash: p.hashInput,
+    hash,
   };
   writeFileSync(metaFile, `${JSON.stringify(meta)}\n`);
   console.log(

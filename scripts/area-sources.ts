@@ -7,8 +7,9 @@
 
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 
-import type { AreaBuilding, AreaFeature, FeatureKind } from '../src/map/area.ts';
+import { type AreaBuilding, type AreaFeature, decodeRegion, type FeatureKind } from '../src/map/area.ts';
 import { latLonToUtm32 } from '../src/map/geo.ts';
 
 export interface OsmOptions {
@@ -318,4 +319,50 @@ export function offsetLine(
     const scale = 1 / Math.max(0.5, nx * ref[0] + nz * ref[1]);
     return [round(p[0] + nx * d * scale), round(p[1] + nz * d * scale)];
   });
+}
+
+/**
+ * Test for points near the toy-brick region (REQ-047): whether metres
+ * [east, north] from the centre lie within `margin` metres (square
+ * neighbourhood) of the region in `path` (maps/<name>/region.bin.gz).
+ */
+export function regionTest(path: string, margin: number): (east: number, north: number) => boolean {
+  const region = decodeRegion(gunzipSync(readFileSync(path)));
+  const { samples: n, step } = region;
+  const r = Math.ceil(margin / step);
+  // Box dilation, rows then columns.
+  const rows = new Uint8Array(n * n);
+  for (let j = 0; j < n; j++) {
+    const nextOf = new Int32Array(n);
+    let next = 1 << 30;
+    for (let i = n - 1; i >= 0; i--) {
+      if (region.cells[j * n + i]) next = i;
+      nextOf[i] = next;
+    }
+    let last = -Infinity;
+    for (let i = 0; i < n; i++) {
+      if (region.cells[j * n + i]) last = i;
+      if (i - last <= r || nextOf[i]! - i <= r) rows[j * n + i] = 1;
+    }
+  }
+  const near = new Uint8Array(n * n);
+  for (let i = 0; i < n; i++) {
+    let last = -Infinity;
+    const nextOf = new Int32Array(n);
+    let next = 1 << 30;
+    for (let j = n - 1; j >= 0; j--) {
+      if (rows[j * n + i]) next = j;
+      nextOf[j] = next;
+    }
+    for (let j = 0; j < n; j++) {
+      if (rows[j * n + i]) last = j;
+      if (j - last <= r || nextOf[j]! - j <= r) near[j * n + i] = 1;
+    }
+  }
+  const h = (n - 1) / 2;
+  return (east, north) => {
+    const i = Math.round(east / step + h);
+    const j = Math.round(north / step + h);
+    return i >= 0 && j >= 0 && i < n && j < n && near[j * n + i] === 1;
+  };
 }

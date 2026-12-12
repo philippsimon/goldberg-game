@@ -206,6 +206,11 @@ export interface AreaSource {
    * (REQ-043): `elements` lattice fence elements, two bricks each, stacked.
    */
   sportFences?: { minArea: number; elements: number };
+  /**
+   * Toy-brick region (REQ-047): only chunks touching it are built; the
+   * rest of the grid is left to the Duplo surroundings.
+   */
+  region?: Region;
   /** Diggable ground below the lowest point, metres. */
   depth: number;
   /** Free space above the highest point, metres. */
@@ -257,6 +262,62 @@ export function decodeHeights(bytes: Uint8Array): { samples: number; heights: Fl
     }
   }
   return { samples, heights };
+}
+
+// --- Toy-brick region file (REQ-047): "GAR1", u16 samples, f32 step in
+// metres, then one byte per sample (1 inside), rows from the south-west,
+// centred on the area centre. ---
+
+/** The toy-brick region on a square raster around the area centre. */
+export interface Region {
+  samples: number;
+  /** Metres between samples. */
+  step: number;
+  cells: Uint8Array;
+}
+
+export function encodeRegion(region: Region): Uint8Array {
+  const bytes = new Uint8Array(10 + region.cells.length);
+  const view = new DataView(bytes.buffer);
+  bytes.set([71, 65, 82, 49]); // GAR1
+  view.setUint16(4, region.samples, true);
+  view.setFloat32(6, region.step, true);
+  bytes.set(region.cells, 10);
+  return bytes;
+}
+
+export function decodeRegion(bytes: Uint8Array): Region {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (String.fromCharCode(...bytes.subarray(0, 4)) !== 'GAR1') throw new Error('bad region file');
+  const samples = view.getUint16(4, true);
+  const step = view.getFloat32(6, true);
+  if (bytes.length !== 10 + samples * samples) throw new Error('region size mismatch');
+  return { samples, step, cells: bytes.slice(10) };
+}
+
+/**
+ * Chunks of a size x size stud grid (centred like the region) that touch
+ * the region (REQ-047): 1 per toy-brick chunk.
+ */
+export function regionChunkMask(region: Region, size: number): Uint8Array {
+  const chunks = size / CHUNK_SIZE;
+  const mask = new Uint8Array(chunks * chunks);
+  const r = (region.samples - 1) / 2;
+  for (let j = 0; j < region.samples; j++) {
+    for (let i = 0; i < region.samples; i++) {
+      if (!region.cells[j * region.samples + i]) continue;
+      // The region sample's cell, in studs from the grid corner.
+      const x = (i - r) * region.step / METERS_PER_STUD + size / 2;
+      const z = (j - r) * region.step / METERS_PER_STUD + size / 2;
+      const d = region.step / 2 / METERS_PER_STUD;
+      for (const cz of [Math.floor((z - d) / CHUNK_SIZE), Math.floor((z + d) / CHUNK_SIZE)]) {
+        for (const cx of [Math.floor((x - d) / CHUNK_SIZE), Math.floor((x + d) / CHUNK_SIZE)]) {
+          if (cx >= 0 && cz >= 0 && cx < chunks && cz < chunks) mask[cz * chunks + cx] = 1;
+        }
+      }
+    }
+  }
+  return mask;
 }
 
 /** Grid size in studs for an area: whole chunks covering 2 * halfSize. */
@@ -942,7 +1003,13 @@ export function compileArea(src: AreaSource): VoxelWorld {
     depthPlates +
     Math.ceil((maxH - minH + src.headroom) / METERS_PER_BRICK) * PLATES_PER_BRICK;
   const centre = tops[half * size + half]!;
-  const world = createWorld(size, size, height, centre);
+  const world = createWorld(
+    size,
+    size,
+    height,
+    centre,
+    src.region ? regionChunkMask(src.region, size) : undefined,
+  );
   const dirt = BLOCK_IDS.dirt;
   const underlayOf = BLOCK_NAMES.map((n) => BLOCK_IDS[UNDERLAY[n] ?? 'earth']);
   // Dirt bricks end on a brick boundary; the underlay plates fill up to
@@ -951,7 +1018,9 @@ export function compileArea(src: AreaSource): VoxelWorld {
     Math.floor((t - 1 - 2) / PLATES_PER_BRICK) * PLATES_PER_BRICK;
   for (let cz = 0; cz < world.chunksZ; cz++) {
     for (let cx = 0; cx < world.chunksX; cx++) {
-      const chunk = world.chunks[cz * world.chunksX + cx]!;
+      const chunk = world.chunks[cz * world.chunksX + cx];
+      // Outside the toy-brick region (REQ-047): Duplo surroundings.
+      if (!chunk) continue;
       let lo = Infinity;
       let hi = 0;
       for (let lz = 0; lz < CHUNK_SIZE; lz++) {
