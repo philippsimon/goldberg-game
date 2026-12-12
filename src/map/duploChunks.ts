@@ -8,7 +8,14 @@
  */
 
 import { AIR, BLOCK_IDS } from './blocks.ts';
-import { type Chunk, CHUNK_SIZE, type OuterChunks } from './model.ts';
+import {
+  type Chunk,
+  CHUNK_SIZE,
+  getBlock,
+  inGrid,
+  type OuterChunks,
+  type VoxelWorld,
+} from './model.ts';
 import { packShape } from './pieces.ts';
 import { DUPLO_PLATES, DUPLO_STUDS, duploPartner, duploTreeLevels } from './surroundings.ts';
 import type { SurroundingsWorld } from './surroundingsWorld.ts';
@@ -49,7 +56,7 @@ export function columnBlock(col: Column, layer: number): number {
 export class DuploChunks implements OuterChunks {
   readonly half: number;
   private readonly chunks = new Map<string, Chunk>();
-  private readonly edited = new Set<string>();
+  private readonly kept = new Set<string>();
 
   constructor(
     private readonly sur: SurroundingsWorld,
@@ -75,15 +82,43 @@ export class DuploChunks implements OuterChunks {
     return chunk;
   }
 
-  /** Keep a chunk once it was changed (REQ-040). */
-  markEdited(cx: number, cz: number): void {
-    this.edited.add(`${cx},${cz}`);
+  /**
+   * After a change in columns x0..x1, z0..z1 (inclusive): keep the chunks
+   * touched and give the Duplo cells there their new tops, so the change
+   * shows from afar (REQ-040). Grid columns are ignored.
+   */
+  edited(world: VoxelWorld, x0: number, z0: number, x1: number, z1: number): void {
+    const S = DUPLO_STUDS;
+    for (let cz = Math.floor(z0 / S) * S; cz <= z1; cz += S) {
+      for (let cx = Math.floor(x0 / S) * S; cx <= x1; cx += S) {
+        if (inGrid(world, cx, cz)) continue;
+        const key = `${Math.floor((cx + this.innerHalf) / CHUNK_SIZE)},${Math.floor((cz + this.innerHalf) / CHUNK_SIZE)}`;
+        const chunk = this.chunks.get(key);
+        if (!chunk) continue;
+        this.kept.add(key);
+        // Highest solid cell among the cell's columns.
+        let top = 0;
+        let topId = AIR;
+        for (let z = cz; z < cz + S; z++) {
+          for (let x = cx; x < cx + S; x++) {
+            for (let y = chunk.base + chunk.layers - 1; y >= top; y--) {
+              const id = getBlock(world, x, y, z);
+              if (id === AIR) continue;
+              top = y + 1;
+              topId = id;
+              break;
+            }
+          }
+        }
+        this.sur.setCell(cx + this.half, cz + this.half, top, topId);
+      }
+    }
   }
 
   /** Drop untouched chunks farther than `keep` studs from (x, z). */
   evict(x: number, z: number, keep: number): void {
     for (const key of [...this.chunks.keys()]) {
-      if (this.edited.has(key)) continue;
+      if (this.kept.has(key)) continue;
       const [cx, cz] = key.split(',').map(Number) as [number, number];
       const x0 = cx * CHUNK_SIZE - this.innerHalf;
       const z0 = cz * CHUNK_SIZE - this.innerHalf;

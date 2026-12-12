@@ -43,6 +43,8 @@ export class SurroundingsWorld {
   readonly size: number;
   private readonly tiles = new Map<string, SurroundingsTile>();
   private readonly plants = new Map<string, PlantHeights>();
+  /** Duplo cells changed by the player (REQ-040), by map cell index. */
+  private readonly changed = new Map<number, { top: number; topId: number }>();
   private readonly loading = new Set<string>();
   private readonly available: Set<string>;
 
@@ -156,6 +158,19 @@ export class SurroundingsWorld {
     };
   }
 
+  /**
+   * A Duplo cell the player changed (REQ-040): its new top and top block
+   * at map grid (gx, gz), used by the far view instead of the tile.
+   */
+  setCell(gx: number, gz: number, top: number, topId: number): void {
+    this.changed.set(this.cellIndex(gx, gz), { top, topId });
+  }
+
+  private cellIndex(gx: number, gz: number): number {
+    const per = this.size / DUPLO_STUDS;
+    return Math.floor(gz / DUPLO_STUDS) * per + Math.floor(gx / DUPLO_STUDS);
+  }
+
   /** Highest top in the overview, plates. */
   maxTop(): number {
     let max = 0;
@@ -180,6 +195,10 @@ export class SurroundingsWorld {
       Math.floor((gx - i * TILE_STUDS) / DUPLO_STUDS);
     const topId = tile.topId[c]!;
     if (topId === AIR) return null;
+    if (this.changed.size > 0) {
+      const changed = this.changed.get(this.cellIndex(gx, gz));
+      if (changed) return changed.topId === AIR ? null : changed;
+    }
     const plants = this.plants.get(`${i},${j}`)!;
     if (plants.solid[c]! > tile.top[c]!) return { top: plants.solid[c]!, topId: plants.solidId[c]! };
     return { top: tile.top[c]!, topId };
@@ -274,6 +293,14 @@ export class SurroundingsWorld {
         if (factor >= CANOPY_FACTOR && plants.canopy[c]! > top) {
           top = plants.canopy[c]!;
           id = BLOCK_IDS.leaves;
+        }
+        if (this.changed.size > 0) {
+          const changed = this.changed.get(this.cellIndex(x, z));
+          if (changed) {
+            if (changed.topId === AIR) continue;
+            top = changed.top;
+            id = changed.topId;
+          }
         }
         tops.push(top);
         ids.push(id);

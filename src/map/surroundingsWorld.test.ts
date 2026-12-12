@@ -5,7 +5,9 @@ import { combinedSource } from '../render/surroundingsSource.ts';
 import { createColumnTops } from '../render/coarseMesh.ts';
 import { plateLayerOf } from './area.ts';
 import { BLOCK_IDS } from './blocks.ts';
-import { createWorld, setBlock } from './model.ts';
+import { DuploChunks } from './duploChunks.ts';
+import { createWorld, getBlock, hasColumn, setBlock } from './model.ts';
+import { removePiece } from './pieces.ts';
 import { METERS_PER_STUD } from './scale.ts';
 import {
   addToOverview,
@@ -122,4 +124,31 @@ test('coarse boxes show seams only between Duplo bricks (REQ-040)', async () => 
   assert.equal(sur.joined(gx + 4, gz + 4, 4), alongX ? 1 : 4);
   // Big boxes keep every seam.
   assert.equal(sur.joined(gx, gz, 8), 0);
+});
+
+test('changed Duplo chunks are kept and show their new tops from afar (REQ-040)', async () => {
+  const { sur, ground } = setup();
+  const world = createWorld(64, 64, 400, ground);
+  const duplo = new DuploChunks(sur, 32);
+  world.outer = duplo;
+  // World column (-400, -400): load its tiles, then its chunk exists.
+  sur.topAt(-400, -400);
+  await settle();
+  for (let i = 0; i < 4; i++) {
+    duplo.chunk(Math.floor((-400 + 32) / 16), Math.floor((-400 + 32) / 16));
+    await settle();
+  }
+  assert.ok(hasColumn(world, -400, -400));
+  assert.equal(getBlock(world, -400, ground - 1, -400), BLOCK_IDS.grass);
+  const removed = removePiece(world, -400, ground - 1, -400, 3)!;
+  duplo.edited(world, removed.x, removed.z, removed.x + removed.w - 1, removed.z + removed.d - 1);
+  const g = -400 + sur.halfStuds;
+  assert.equal(sur.cellAt(g, g)?.top, ground - 6);
+  assert.equal(sur.cellAt(g, g)?.topId, BLOCK_IDS.earth);
+  // Far away, untouched chunks go; the changed one stays.
+  duplo.chunk(Math.floor((-300 + 32) / 16), Math.floor((-400 + 32) / 16));
+  const before = duplo.size;
+  duplo.evict(400, 400, 64);
+  assert.equal(duplo.size, 1);
+  assert.ok(before > 1);
 });

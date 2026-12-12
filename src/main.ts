@@ -107,6 +107,16 @@ const MATERIAL_LABELS: Record<BlockName, string> = {
   rail: 'Schiene / rail',
 };
 
+/**
+ * Sizes the picker offers: toy pieces (REQ-030), then 2 x 2 and 2 x 4
+ * Duplo bricks counted in Duplo studs (REQ-040).
+ */
+const PICKER_SIZES: ReadonlyArray<{ w: number; d: number; duplo: boolean }> = [
+  ...PIECE_SIZES.map(([w, d]) => ({ w, d, duplo: false })),
+  { w: 2, d: 2, duplo: true },
+  { w: 2, d: 4, duplo: true },
+];
+
 /** Selected material, size, and rotation for placing (REQ-030). */
 class PiecePicker {
   material = PLACEABLE.indexOf('wall');
@@ -119,12 +129,15 @@ class PiecePicker {
     return PLACEABLE[this.material]!;
   }
 
-  get choice(): { id: number; w: number; d: number } {
-    const [a, b] = PIECE_SIZES[this.size]!;
+  get choice(): { id: number; w: number; d: number; duplo: boolean } {
+    const { w: a, d: b, duplo } = PICKER_SIZES[this.size]!;
+    // Duplo studs are two toy-brick studs apart.
+    const k = duplo ? 2 : 1;
     return {
       id: BLOCK_NAMES.indexOf(this.name),
-      w: this.rotated ? b : a,
-      d: this.rotated ? a : b,
+      w: (this.rotated ? b : a) * k,
+      d: (this.rotated ? a : b) * k,
+      duplo,
     };
   }
 
@@ -135,7 +148,7 @@ class PiecePicker {
   }
 
   setSize(index: number): void {
-    if (index < 0 || index >= PIECE_SIZES.length) return;
+    if (index < 0 || index >= PICKER_SIZES.length) return;
     this.size = index;
     this.onChange();
   }
@@ -398,6 +411,13 @@ function createGame(
     renderer.update(player.x, player.z);
   });
 
+  /** Keep changed Duplo chunks and show the change far away (REQ-040). */
+  const duploEdited = (p: Piece): void => {
+    if (world.outer instanceof DuploChunks) {
+      world.outer.edited(world, p.x, p.z, p.x + p.w - 1, p.z + p.d - 1);
+    }
+  };
+
   const breakTarget = (): boolean => {
     updateTarget();
     if (!target) return false;
@@ -405,6 +425,7 @@ function createGame(
     const piece = pieceAt(world, target.x, target.y, target.z, PLATES_PER_BRICK);
     if (!piece || piece.y <= UNBREAKABLE_Y) return false;
     removePiece(world, target.x, target.y, target.z, PLATES_PER_BRICK);
+    duploEdited(piece);
     renderer.areaChanged(
       piece.x,
       piece.z,
@@ -420,6 +441,7 @@ function createGame(
     const planned = planNext();
     if (!planned) return false;
     placePiece(world, planned);
+    duploEdited(planned);
     renderer.areaChanged(
       planned.x,
       planned.z,
@@ -430,9 +452,10 @@ function createGame(
     return true;
   };
 
-  // Piece picker keys: 1-7 size, Q/E material, R rotate (REQ-030).
+  // Piece picker keys: 1-7 toy sizes, 8-9 Duplo (REQ-040), Q/E material,
+  // R rotate (REQ-030).
   window.addEventListener('keydown', (e) => {
-    const digit = /^Digit([1-7])$/.exec(e.code);
+    const digit = /^Digit([1-9])$/.exec(e.code);
     if (digit) picker.setSize(Number(digit[1]) - 1);
     else if (e.code === 'KeyQ') picker.cycleMaterial(-1);
     else if (e.code === 'KeyE') picker.cycleMaterial(1);
@@ -532,7 +555,6 @@ async function main(): Promise<void> {
   }
 
   let surroundings: SurroundingsWorld | null = null;
-  let duploChunks: DuploChunks | null = null;
   if (mapName === AREA_MAP) {
     document.getElementById('attribution')?.classList.remove('hidden');
     surroundings = await loadSurroundings(mapName);
@@ -542,8 +564,7 @@ async function main(): Promise<void> {
       world.outsideWater = (x, z) => sur.waterAt(x, z);
       // Duplo bricks near the player are voxel chunks (REQ-040); room for
       // the highest surroundings plus building headroom.
-      duploChunks = new DuploChunks(sur, world.sizeX / 2);
-      world.outer = duploChunks;
+      world.outer = new DuploChunks(sur, world.sizeX / 2);
       world.height = Math.max(world.height, sur.maxTop() + 120);
     }
   }
@@ -551,15 +572,20 @@ async function main(): Promise<void> {
   const pickerBar = document.getElementById('picker');
   const showPicker = (picker: PiecePicker): void => {
     if (!pickerBar) return;
-    const { w, d } = picker.choice;
-    const shape =
-      blockShape(picker.choice.id) === 'plate' ? 'Platte / plate' : 'Stein / brick';
+    const { w, d, duplo } = picker.choice;
+    const shape = duplo
+      ? 'Duplo'
+      : blockShape(picker.choice.id) === 'plate'
+        ? 'Platte / plate'
+        : 'Stein / brick';
     pickerBar.replaceChildren();
     const swatch = document.createElement('span');
     swatch.className = 'swatch';
     swatch.style.background = BLOCK_SWATCH[picker.name];
     const label = document.createElement('span');
-    label.textContent = `${w}×${d} ${shape} – ${MATERIAL_LABELS[picker.name]}`;
+    // Duplo sizes are named in Duplo studs.
+    const k = duplo ? 2 : 1;
+    label.textContent = `${w / k}×${d / k} ${shape} – ${MATERIAL_LABELS[picker.name]}`;
     pickerBar.append(swatch, label);
   };
   // Touch overlay (REQ-034); its callbacks only fire after the game exists.
@@ -578,7 +604,7 @@ async function main(): Promise<void> {
           if (!g) return;
           if (act === 'break') g.breakTarget();
           else if (act === 'place') g.placeTarget();
-          else if (act === 'size') g.picker.setSize((g.picker.size + 1) % PIECE_SIZES.length);
+          else if (act === 'size') g.picker.setSize((g.picker.size + 1) % PICKER_SIZES.length);
           else if (act === 'rotate') g.picker.rotate();
           else if (act === 'materialPrev') g.picker.cycleMaterial(-1);
           else if (act === 'materialNext') g.picker.cycleMaterial(1);

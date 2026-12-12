@@ -6,6 +6,7 @@ import { BLOCK_IDS } from './blocks.ts';
 import { columnBlock, duploChunk } from './duploChunks.ts';
 import { type Chunk, createWorld, getBlock, hasColumn, type VoxelWorld } from './model.ts';
 import { pieceAt, removePiece } from './pieces.ts';
+import { placePiece, planPlacement } from './placement.ts';
 
 const P = 3;
 
@@ -80,4 +81,40 @@ test('removing a Duplo brick takes the whole brick; the player stands on Duplo c
   assert.equal(getBlock(world, 12, 59, -8), BLOCK_IDS.grass);
   assert.ok(!blocksPlayer(world, 10, 55, -6));
   assert.ok(blocksPlayer(world, 10, 53, -6));
+});
+
+test('Duplo bricks go onto Duplo studs; toy bricks of 2 x 2 or more snap onto them (REQ-040)', () => {
+  const { world } = worldWithDuplo();
+  const up = [0, 1, 0] as const;
+  const wall = BLOCK_IDS.wall;
+  // A 2 x 4 Duplo brick on the grass, snapped to the Duplo stud grid.
+  const duplo = planPlacement(world, { x: 9, y: 59, z: -7, normal: up }, { id: wall, w: 8, d: 4, duplo: true }, P)!;
+  assert.deepEqual([duplo.x, duplo.y, duplo.z, duplo.w, duplo.h, duplo.d], [8, 60, -8, 8, 6, 4]);
+  placePiece(world, duplo);
+  const placed = pieceAt(world, 14, 63, -5, P)!;
+  assert.deepEqual([placed.x, placed.y, placed.z, placed.duplo], [8, 60, -8, true]);
+  // A 2 x 2 toy brick on it snaps to a Duplo stud.
+  const toy = planPlacement(world, { x: 11, y: 65, z: -7, normal: up }, { id: wall, w: 2, d: 2 }, P)!;
+  assert.deepEqual([toy.x, toy.y, toy.z, toy.h], [10, 66, -8, 3]);
+  placePiece(world, toy);
+  // Smaller toy pieces, Duplo sides and Duplo on toy bricks are refused.
+  assert.equal(planPlacement(world, { x: 13, y: 65, z: -7, normal: up }, { id: wall, w: 1, d: 2 }, P), null);
+  assert.equal(planPlacement(world, { x: 15, y: 62, z: -7, normal: [1, 0, 0] }, { id: wall, w: 2, d: 2 }, P), null);
+  assert.equal(
+    planPlacement(world, { x: 10, y: 68, z: -8, normal: up }, { id: wall, w: 4, d: 4, duplo: true }, P),
+    null,
+  );
+  // On toy bricks the usual rules apply.
+  const onToy = planPlacement(world, { x: 10, y: 68, z: -8, normal: up }, { id: wall, w: 1, d: 1 }, P)!;
+  assert.deepEqual([onToy.x, onToy.y, onToy.z], [10, 69, -8]);
+});
+
+test('a Duplo brick aimed into a gap of its size slides into it (REQ-040)', () => {
+  const { world } = worldWithDuplo();
+  removePiece(world, 10, 57, -6, P);
+  const hit = { x: 11, y: 53, z: -2, normal: [0, 1, 0] as const };
+  const piece = planPlacement(world, hit, { id: BLOCK_IDS.grass, w: 4, d: 8, duplo: true }, P)!;
+  assert.deepEqual([piece.x, piece.y, piece.z], [8, 54, -8]);
+  // The other way round it does not fit.
+  assert.equal(planPlacement(world, hit, { id: BLOCK_IDS.grass, w: 8, d: 4, duplo: true }, P), null);
 });

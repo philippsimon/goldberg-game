@@ -5,8 +5,16 @@
  */
 
 import { AIR, blockShape } from './blocks.ts';
-import { getBlock, inBounds, setBlock, type VoxelWorld } from './model.ts';
-import { type Piece, stampPiece } from './pieces.ts';
+import {
+  DUPLO_BIT,
+  getBlock,
+  getShape,
+  inBounds,
+  inGrid,
+  setBlock,
+  type VoxelWorld,
+} from './model.ts';
+import { DUPLO_LAYERS, type Piece, stampPiece } from './pieces.ts';
 
 export interface FaceHit {
   x: number;
@@ -17,10 +25,17 @@ export interface FaceHit {
 
 export interface PieceChoice {
   id: number;
-  /** Footprint along x and z after rotation. */
+  /** Footprint along x and z after rotation, in studs. */
   w: number;
   d: number;
+  /** A Duplo brick, six plates high (REQ-040). */
+  duplo?: boolean;
 }
+
+/** Toy-brick studs per Duplo stud: Duplo pieces sit on this grid. */
+const DUPLO_PITCH = 2;
+/** Smallest toy piece a Duplo stud holds (REQ-040). */
+const MIN_ON_DUPLO = 2;
 
 /**
  * The piece that would be placed against the hit face, or null if it does
@@ -42,29 +57,61 @@ export function planPlacement(
   const ax = hit.x + nx;
   const ay = hit.y + ny;
   const az = hit.z + nz;
+  // Duplo rules (REQ-040): Duplo bricks go only onto Duplo studs, outside
+  // the grid; on Duplo studs toy pieces need at least 2 x 2 studs. Both
+  // snap to the Duplo stud grid.
+  const onDuplo = (getShape(world, hit.x, hit.y, hit.z) & DUPLO_BIT) !== 0;
+  if (choice.duplo && !(onDuplo && ny === 1)) return null;
+  if (onDuplo && !choice.duplo && (ny !== 1 || choice.w < MIN_ON_DUPLO || choice.d < MIN_ON_DUPLO)) {
+    return null;
+  }
   const brick = blockShape(choice.id) === 'brick';
-  const h = brick ? platesPerBrick : 1;
-  const y = brick ? ay - (((ay % h) + h) % h) : ay;
-  const piece: Piece = {
+  const h = choice.duplo ? DUPLO_LAYERS : brick ? platesPerBrick : 1;
+  const y = brick || choice.duplo ? ay - (((ay % h) + h) % h) : ay;
+  if (choice.duplo && y !== ay) return null;
+  const at = (x: number, z: number): Piece => ({
     id: choice.id,
-    x: nx < 0 ? ax - choice.w + 1 : ax,
+    x,
     y,
-    z: nz < 0 ? az - choice.d + 1 : az,
+    z,
     w: choice.w,
     h,
     d: choice.d,
-  };
-  for (let py = piece.y; py < piece.y + h; py++) {
-    for (let dz = 0; dz < piece.d; dz++) {
-      for (let dx = 0; dx < piece.w; dx++) {
-        const x = piece.x + dx;
-        const z = piece.z + dz;
-        if (!inBounds(world, x, py, z)) return null;
-        if (getBlock(world, x, py, z) !== AIR) return null;
+    ...(choice.duplo ? { duplo: true } : {}),
+  });
+  const fits = (piece: Piece): boolean => {
+    for (let py = piece.y; py < piece.y + h; py++) {
+      for (let dz = 0; dz < piece.d; dz++) {
+        for (let dx = 0; dx < piece.w; dx++) {
+          const x = piece.x + dx;
+          const z = piece.z + dz;
+          if (!inBounds(world, x, py, z)) return false;
+          if (choice.duplo && inGrid(world, x, z)) return false;
+          if (getBlock(world, x, py, z) !== AIR) return false;
+        }
       }
     }
+    return !blocked(piece);
+  };
+  if (!onDuplo) {
+    const piece = at(nx < 0 ? ax - choice.w + 1 : ax, nz < 0 ? az - choice.d + 1 : az);
+    return fits(piece) ? piece : null;
   }
-  return blocked(piece) ? null : piece;
+  // On Duplo studs: the first position on the Duplo stud grid that still
+  // covers the aimed stud and fits, nearest first, so a brick slides into
+  // a gap of its size.
+  const sx = Math.floor(ax / DUPLO_PITCH) * DUPLO_PITCH;
+  const sz = Math.floor(az / DUPLO_PITCH) * DUPLO_PITCH;
+  const shifts: Array<[number, number]> = [];
+  for (let kz = 0; kz < choice.d; kz += DUPLO_PITCH) {
+    for (let kx = 0; kx < choice.w; kx += DUPLO_PITCH) shifts.push([kx, kz]);
+  }
+  shifts.sort((a, b) => a[0] + a[1] - (b[0] + b[1]));
+  for (const [kx, kz] of shifts) {
+    const piece = at(sx - kx, sz - kz);
+    if (fits(piece)) return piece;
+  }
+  return null;
 }
 
 /** Write a planned piece into the world. */
