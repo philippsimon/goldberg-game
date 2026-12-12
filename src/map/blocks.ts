@@ -37,6 +37,9 @@ export const BLOCK_IDS = {
   tile: 22,
   plaster: 23,
   concrete: 24,
+  // School details (REQ-044): planted green roofs and solar panels.
+  sedum: 25,
+  solar: 26,
 } as const;
 
 export type BlockName = keyof typeof BLOCK_IDS;
@@ -68,6 +71,8 @@ export const BLOCK_NAMES: readonly BlockName[] = [
   'tile',
   'plaster',
   'concrete',
+  'sedum',
+  'solar',
 ];
 
 /**

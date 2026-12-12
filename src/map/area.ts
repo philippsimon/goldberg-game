@@ -92,6 +92,23 @@ export interface AreaBuilding {
   roofs?: Array<Array<[number, number, number]>>;
   /** Building use, the ALKIS function code such as 31001_1010 (REQ-041). */
   use?: string;
+  /** Details of the look beyond the use's colours (REQ-044). */
+  look?: BuildingLook;
+}
+
+/**
+ * Roof details of a building (REQ-044), set per building or part in the
+ * map file: a flat roof where the LoD2 roof surfaces mislead (such as
+ * solar panel rows modelled as a mixed roof), another flat roof block,
+ * rows of solar panels or a grid of skylights, each one plate on the
+ * flat roof.
+ */
+export interface BuildingLook {
+  /** Build a flat roof at the eaves even where LoD2 has roof surfaces. */
+  flat?: boolean;
+  roof?: BlockName;
+  solar?: boolean;
+  skylights?: boolean;
 }
 
 /**
@@ -447,10 +464,11 @@ export function stampAreaBuilding(
   const floors = Math.max(1, Math.round((b.eaves - b.ground) / STOREY_M));
   const floorBricks = Math.max(3, Math.floor(wallBricks / floors));
   const style = buildingStyle(b.use, b.id);
+  if (b.look?.roof) style.flatRoof = BLOCK_IDS[b.look.roof];
   const { window: glass, paved, gravel } = BLOCK_IDS;
   const hasCol = (x: number, z: number) =>
     x >= 0 && z >= 0 && x < size && z < size && inside.has(z * size + x);
-  const roof = pitchedRoof(b, inside, size, base, toPlates, run);
+  const roof = b.look?.flat ? null : pitchedRoof(b, inside, size, base, toPlates, run);
   const material = SLOPE_MATERIALS.indexOf(style.slope);
   for (const c of inside) {
     const cx = c % size;
@@ -488,6 +506,8 @@ export function stampAreaBuilding(
     const cell = roof?.cells.get(c);
     if (!cell) {
       brick(wallBricks, style.flatRoof);
+      const detail = roofDetail(b.look, cx, cz, hasCol);
+      if (detail !== null) setBlock(world, x, base + (wallBricks + 1) * P, z, detail);
       continue;
     }
     // Pitched roof: the top brick, and below it down to the lowest
@@ -544,6 +564,26 @@ export function stampAreaBuilding(
     z1 = Math.max(z1, Math.floor(c / size));
   }
   fixSlopeCells(world, x0 - half - 1, z0 - half - 1, x1 - half + 1, z1 - half + 1, base, world.height, P);
+}
+
+/**
+ * The plate on a flat roof cell (REQ-044), or null: solar panels in rows
+ * two studs deep with a one-stud gap, one stud in from the roof edge;
+ * skylights every four studs.
+ */
+function roofDetail(
+  look: BuildingLook | undefined,
+  cx: number,
+  cz: number,
+  hasCol: (x: number, z: number) => boolean,
+): number | null {
+  if (!look) return null;
+  for (let dz = -1; dz <= 1; dz++) {
+    for (let dx = -1; dx <= 1; dx++) if (!hasCol(cx + dx, cz + dz)) return null;
+  }
+  if (look.solar && cz % 3 !== 0) return BLOCK_IDS.solar;
+  if (look.skylights && cx % 4 === 2 && cz % 4 === 2) return BLOCK_IDS.window;
+  return null;
 }
 
 /** The cells and the ring of cells around them (eight neighbours). */

@@ -13,11 +13,13 @@ import { parse } from 'yaml';
 
 import {
   type AreaBuilding,
+  type BuildingLook,
   type AreaFeature,
   compileArea,
   decodeHeights,
   plateLayerOf,
 } from '../src/map/area.ts';
+import { BLOCK_NAMES } from '../src/map/blocks.ts';
 import { METERS_PER_STUD } from '../src/map/scale.ts';
 import {
   addToOverview,
@@ -49,6 +51,8 @@ interface AreaDefinition {
   /** LoD2 building file and the buildings (ids, with all parts) to build. */
   buildingData?: string;
   buildings?: string[];
+  /** Roof details per building or part id (REQ-044). */
+  looks?: Record<string, BuildingLook>;
   /** Duplo-size surroundings (REQ-038) generated into public/maps/<name>/. */
   surroundings?: {
     halfStuds: number;
@@ -94,7 +98,15 @@ function compileSource(source: string): { name: string; world: VoxelWorld } {
       for (const id of def.buildings) {
         const parts = all.filter((b) => b.id === id || b.id.startsWith(`${id}#`));
         if (parts.length === 0) throw new Error(`${source}: unknown building ${id}`);
-        buildings = buildings.concat(parts);
+        buildings = buildings.concat(
+          parts.map((b) => {
+            const look = def.looks?.[b.id] ?? def.looks?.[id];
+            if (look?.roof && !BLOCK_NAMES.includes(look.roof)) {
+              throw new Error(`${source}: unknown roof block ${look.roof}`);
+            }
+            return look ? { ...b, look } : b;
+          }),
+        );
       }
     }
     let datum: number | undefined;

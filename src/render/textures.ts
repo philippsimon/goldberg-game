@@ -116,6 +116,19 @@ const BLOCK_PIXELS: Partial<Record<BlockName, PixelFn>> = {
   tile: plastic([168, 72, 52], 0.06),
   plaster: plastic([240, 226, 170], 0.04),
   concrete: plastic([158, 160, 158], 0.06),
+  // School details (REQ-044): olive green roof planting, dark blue solar
+  // panels with light cell lines.
+  sedum: (x, y, rand) => {
+    const base = plastic([118, 122, 70], 0.1)(x, y, rand);
+    const speck = rand() > 0.8 ? (rand() > 0.5 ? 0.8 : 1.2) : 1;
+    return [base[0] * speck, base[1] * speck, base[2] * speck];
+  },
+  solar: (x, y, rand) => {
+    if (isEdge(x, y)) return [190, 194, 200];
+    const s = 0.94 + rand() * 0.06;
+    if (x % 4 === 0 || y % 4 === 0) return [96 * s, 112 * s, 150 * s];
+    return [36 * s, 52 * s, 104 * s];
+  },
 };
 
 /** Representative CSS colors for the piece picker swatch (REQ-030). */
@@ -145,6 +158,8 @@ export const BLOCK_SWATCH: Record<BlockName, string> = {
   tile: 'rgb(168 72 52)',
   plaster: 'rgb(240 226 170)',
   concrete: 'rgb(158 160 158)',
+  sedum: 'rgb(118 122 70)',
+  solar: 'rgb(36 52 104)',
 };
 
 /**

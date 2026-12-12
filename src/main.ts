@@ -113,6 +113,8 @@ const MATERIAL_LABELS: Record<BlockName, string> = {
   tile: 'Dachziegel / roof tile',
   plaster: 'Putz / plaster',
   concrete: 'Beton / concrete',
+  sedum: 'Gründach / green roof',
+  solar: 'Solarmodul / solar panel',
 };
 
 /** One entry of the size picker. */

@@ -46,6 +46,23 @@ buildings:
   - DEBW_001000spJei
   - DEBW_001000spJgJ
   - DEBW_001000spJdZ
+# Roof details of the school (REQ-044), from aerial photos the owner
+# provided as a visual reference on 2026-12-12 (not stored, not traced;
+# outlines and heights stay LGL LoD2): a planted roof with skylights on
+# the sports hall, a flat roof with solar panels on the east wing and
+# solar panels on the long south
+# wing, planted roofs on the three links between that wing and the
+# corridor.
+looks:
+  DEBW_001000spzUd#3: { roof: sedum, skylights: true }
+  # The east wing's LoD2 roof is a mixed form (5000) that would become a
+  # red pitched roof; the photos show a flat roof with solar panels.
+  DEBW_001000spBvf#3: { flat: true, solar: true }
+  DEBW_001000spJdZ: { flat: true, solar: true }
+  DEBW_001000spBvl#3: { solar: true }
+  DEBW_001000spBvl#1: { roof: sedum }
+  DEBW_001000spBvl#2: { roof: sedum }
+  DEBW_001000spBvl#4: { roof: sedum }
 # Surroundings up to about 4 km in Duplo-size bricks (REQ-038), from
 # goldberg-surroundings/ (created by scripts/import-surroundings.ts from
 # two Overpass extracts, ground features and waterways/railways/trees, with

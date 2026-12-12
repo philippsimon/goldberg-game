@@ -323,3 +323,75 @@ test('home roofs are red or grey, the same for all parts of a building (REQ-041)
     assert.equal(buildingStyle('31001_1010', `DEBW${i}#2`).slope, buildingStyle('31001_1010', `DEBW${i}`).slope);
   }
 });
+
+test('roof details: a planted roof, solar panel rows and skylights (REQ-044)', () => {
+  const half = 20;
+  const n = 2 * half + 1;
+  const heights = new Float32Array(n * n).fill(450);
+  const m = METERS_PER_STUD;
+  const box = (x0: number): Array<[number, number]> => [
+    [x0 * m, 0],
+    [(x0 + 12) * m, 0],
+    [(x0 + 12) * m, 12 * m],
+    [x0 * m, 12 * m],
+  ];
+  const world = compileArea({
+    name: 't',
+    halfSize: half,
+    samples: n,
+    heights,
+    features: [],
+    buildings: [
+      {
+        id: 'S',
+        ground: 450,
+        eaves: 456,
+        ridge: 458,
+        roof: 5000,
+        rings: [box(-14)],
+        // A misleading mixed roof that the look flattens.
+        roofs: [
+          [
+            [-14 * m, 0, 456],
+            [-2 * m, 0, 456],
+            [-2 * m, 12 * m, 458],
+            [-14 * m, 12 * m, 458],
+          ],
+        ],
+        look: { flat: true, solar: true },
+      },
+      { id: 'G', ground: 450, eaves: 456, ridge: 456, roof: 1000, rings: [box(2)], look: { roof: 'sedum', skylights: true } },
+    ],
+    depth: 2,
+    headroom: 12,
+  });
+  const count = (x0: number, x1: number) => {
+    const ids = new Map<number, number>();
+    for (let x = x0; x < x1; x++) {
+      for (let z = 0; z < 12; z++) {
+        for (let y = 0; y < world.height; y++) {
+          const id = getBlock(world, x, y, z);
+          ids.set(id, (ids.get(id) ?? 0) + 1);
+        }
+      }
+    }
+    return ids;
+  };
+  const solar = count(-14, -2);
+  const green = count(2, 14);
+  assert.ok((solar.get(BLOCK_IDS.solar) ?? 0) > 40, 'rows of solar panels');
+  assert.equal([...solar.keys()].filter((id) => id >= 128).length, 0, 'no slope bricks');
+  assert.equal(green.get(BLOCK_IDS.solar) ?? 0, 0);
+  assert.ok((green.get(BLOCK_IDS.sedum) ?? 0) >= 100, 'planted roof');
+  assert.ok((green.get(BLOCK_IDS.roof) ?? 0) === 0, 'no grey roof left');
+  // Skylights stand on the roof, above the window ribbons.
+  let skylights = 0;
+  for (let x = 2; x < 14; x++) {
+    for (let z = 0; z < 12; z++) {
+      for (let y = 1; y < world.height; y++) {
+        if (getBlock(world, x, y, z) === BLOCK_IDS.window && getBlock(world, x, y - 1, z) === BLOCK_IDS.sedum) skylights++;
+      }
+    }
+  }
+  assert.ok(skylights >= 2, `${skylights} skylights`);
+});
