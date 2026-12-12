@@ -8,7 +8,12 @@
  * scale (REQ-026).
  */
 
-import { BLOCK_IDS, type BlockName, GROUND_BLOCKS } from './blocks.ts';
+import {
+  BLOCK_IDS,
+  type BlockName,
+  GROUND_BLOCKS,
+  UNDERLAY_BLOCKS,
+} from './blocks.ts';
 import { createWorld, setBlock, type VoxelWorld } from './model.ts';
 import { metersToBricks, metersToStuds, PLATES_PER_BRICK } from './scale.ts';
 
@@ -38,8 +43,13 @@ export interface MapDefinition {
     depth: number;
     /** Surface block outside all areas. */
     default: BlockName;
-    /** Block used below the surface layer. */
+    /** Brick block used below the top brick layer. */
     subsurface: BlockName;
+    /**
+     * Plate laid twice under each surface plate, per surface type
+     * (REQ-028): the top brick layer is surface + underlay + underlay.
+     */
+    underlay: Partial<Record<BlockName, BlockName>>;
     /** Width of the street ring around the map edge; 0 disables it. */
     streetRing: number;
     areas: GroundArea[];
@@ -129,6 +139,18 @@ export function validateDefinition(meters: MapDefinition): void {
   if (!(ground.subsurface in BLOCK_IDS)) {
     throw new Error(`unknown subsurface block: ${ground.subsurface}`);
   }
+  const surfaces = new Set<BlockName>([
+    ground.default,
+    ...ground.areas.map((a) => a.type),
+  ]);
+  if (ground.streetRing > 0) surfaces.add('street');
+  for (const n of surfaces) {
+    const under = ground.underlay?.[n];
+    if (!under) throw new Error(`ground.underlay: missing entry for ${n}`);
+    if (!UNDERLAY_BLOCKS.includes(under)) {
+      throw new Error(`ground.underlay: unknown underlay block ${under}`);
+    }
+  }
   for (const a of def.ground.areas) validateRect(a, `area ${a.type}`, def);
   for (const b of def.buildings) {
     validateRect(b.footprint, `building ${b.name}`, def);
@@ -205,11 +227,17 @@ export function compileMap(meters: MapDefinition): VoxelWorld {
   const subsurface = BLOCK_IDS[ground.subsurface];
   for (let x = -half; x < half; x++) {
     for (let z = -halfZ; z < halfZ; z++) {
-      const surface = BLOCK_IDS[surfaceBlockAt(def, x, z)];
-      // The top brick (three plate layers) is the surface; dirt below.
+      const surfaceName = surfaceBlockAt(def, x, z);
+      const surface = BLOCK_IDS[surfaceName];
+      const underlay = BLOCK_IDS[ground.underlay[surfaceName]!];
+      // The top brick layer is three plates: two underlay plates and the
+      // surface plate on top (REQ-028); dirt bricks below.
       const surfaceFrom = ground.depth - PLATES_PER_BRICK;
       for (let y = 0; y < ground.depth; y++) {
-        setBlock(world, x, y, z, y >= surfaceFrom ? surface : subsurface);
+        let id = subsurface;
+        if (y === ground.depth - 1) id = surface;
+        else if (y >= surfaceFrom) id = underlay;
+        setBlock(world, x, y, z, id);
       }
     }
   }

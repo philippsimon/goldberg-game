@@ -73,6 +73,13 @@ const BLOCK_PIXELS: Partial<Record<BlockName, PixelFn>> = {
   },
   roof: plastic([110, 118, 104]),
   dirt: plastic([124, 88, 58], 0.08),
+  // Speckled grey and dark brown plates under the surface (REQ-028).
+  gravel: (x, y, rand) => {
+    const base = plastic([132, 134, 136], 0.06)(x, y, rand);
+    const speck = rand() > 0.85 ? (rand() > 0.5 ? 0.78 : 1.15) : 1;
+    return [base[0] * speck, base[1] * speck, base[2] * speck];
+  },
+  earth: plastic([96, 66, 44], 0.1),
 };
 
 /**

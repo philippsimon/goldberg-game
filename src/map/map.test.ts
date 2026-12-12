@@ -35,18 +35,38 @@ test('the campus keeps its real size at toy-figure scale', () => {
   assert.equal(grid.ground.streetRing, 8);
 });
 
-test('ground voxels go 10 m (23 bricks) deep with dirt below the surface', () => {
+test('ground: surface plate on two underlay plates over dirt bricks', () => {
   assert.equal(def.ground.depth, 10);
+  // Walking surface stays at 23 bricks (REQ-023, REQ-028).
   assert.equal(world.groundTop, 23 * P);
-  assert.equal(getBlock(world, 0, surfaceY, 0), BLOCK_IDS.paved);
-  // The top brick (three plate layers) is the surface; dirt below.
-  for (let y = world.groundTop - P; y < world.groundTop; y++) {
-    assert.equal(getBlock(world, 0, y, 0), BLOCK_IDS.paved, `surface y=${y}`);
-  }
-  for (let y = 0; y < world.groundTop - P; y++) {
+  const top = world.groundTop;
+  const column = (x: number, z: number): number[] =>
+    [1, 2, 3].map((d) => getBlock(world, x, top - d, z));
+  // Paved yard and street: gravel underlay; grass: earth underlay.
+  assert.deepEqual(column(0, 0), [
+    BLOCK_IDS.paved,
+    BLOCK_IDS.gravel,
+    BLOCK_IDS.gravel,
+  ]);
+  assert.deepEqual(column(s(-32), 0), [
+    BLOCK_IDS.street,
+    BLOCK_IDS.gravel,
+    BLOCK_IDS.gravel,
+  ]);
+  assert.deepEqual(column(s(-18), s(17)), [
+    BLOCK_IDS.sport,
+    BLOCK_IDS.gravel,
+    BLOCK_IDS.gravel,
+  ]);
+  assert.deepEqual(column(s(25), s(-25)), [
+    BLOCK_IDS.grass,
+    BLOCK_IDS.earth,
+    BLOCK_IDS.earth,
+  ]);
+  for (let y = 0; y < top - P; y++) {
     assert.equal(getBlock(world, 0, y, 0), BLOCK_IDS.dirt, `depth y=${y}`);
   }
-  assert.equal(getBlock(world, 0, world.groundTop, 0), BLOCK_IDS.air);
+  assert.equal(getBlock(world, 0, top, 0), BLOCK_IDS.air);
 });
 
 test('surface types match the satellite layout', () => {
@@ -110,4 +130,26 @@ test('a brick spans three aligned plate layers', () => {
   assert.deepEqual(pieceLayers(BLOCK_IDS.wall, 5, P), [3, 5]);
   assert.deepEqual(pieceLayers(BLOCK_IDS.wall, 6, P), [6, 8]);
   assert.deepEqual(pieceLayers(BLOCK_IDS.dirt, 0, P), [0, 2]);
+});
+
+test('ground plates are single layers', () => {
+  for (const id of [
+    BLOCK_IDS.grass,
+    BLOCK_IDS.street,
+    BLOCK_IDS.paved,
+    BLOCK_IDS.sport,
+    BLOCK_IDS.gravel,
+    BLOCK_IDS.earth,
+  ]) {
+    assert.deepEqual(pieceLayers(id, 68, P), [68, 68]);
+  }
+});
+
+test('every surface type needs a valid underlay', () => {
+  const missing: MapDefinition = structuredClone(def);
+  delete missing.ground.underlay.grass;
+  assert.throws(() => validateDefinition(missing), /missing entry for grass/);
+  const wrong: MapDefinition = structuredClone(def);
+  wrong.ground.underlay.street = 'wall';
+  assert.throws(() => validateDefinition(wrong), /unknown underlay block/);
 });

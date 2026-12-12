@@ -17,6 +17,8 @@ export const BLOCK_IDS = {
   window: 6,
   roof: 7,
   dirt: 8,
+  gravel: 9,
+  earth: 10,
 } as const;
 
 export type BlockName = keyof typeof BLOCK_IDS;
@@ -32,7 +34,12 @@ export const BLOCK_NAMES: readonly BlockName[] = [
   'window',
   'roof',
   'dirt',
+  'gravel',
+  'earth',
 ];
+
+/** Plate blocks that may lie under a ground surface plate (REQ-028). */
+export const UNDERLAY_BLOCKS: readonly BlockName[] = ['gravel', 'earth'];
 
 /** Ground-surface block names usable in map ground definitions. */
 export const GROUND_BLOCKS: readonly BlockName[] = [
@@ -52,7 +59,14 @@ export function isSolid(id: number): boolean {
  */
 export type BlockShape = 'brick' | 'plate';
 
-const PLATE_BLOCKS: ReadonlySet<number> = new Set<number>([]);
+const PLATE_BLOCKS: ReadonlySet<number> = new Set<number>([
+  BLOCK_IDS.grass,
+  BLOCK_IDS.street,
+  BLOCK_IDS.paved,
+  BLOCK_IDS.sport,
+  BLOCK_IDS.gravel,
+  BLOCK_IDS.earth,
+]);
 
 export function blockShape(id: number): BlockShape {
   return PLATE_BLOCKS.has(id) ? 'plate' : 'brick';

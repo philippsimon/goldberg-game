@@ -14,6 +14,13 @@ ground:
   depth: 10
   default: grass
   subsurface: dirt
+  # The top brick layer is three plates (REQ-028): the surface plate on two
+  # underlay plates, earth under grass and gravel under hard surfaces.
+  underlay:
+    grass: earth
+    street: gravel
+    paved: gravel
+    sport: gravel
   # Streets surround the campus (Goldbergstrasse and the side streets).
   streetRing: 3
   areas:
