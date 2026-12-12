@@ -60,11 +60,13 @@ come in 1×1 to 2×4 studs ([REQ-029](docs/requirements/REQ-029.md)), and a
 click removes the whole piece.
 
 The game opens the real Goldberg area
-([REQ-036](docs/requirements/REQ-036.md)): about 600 m × 600 m around a
-centre point, with the terrain heights and the streets, paths, grass,
-sports pitches, playgrounds and sand of the open data below. Buildings
-from the state's 3D building model follow in reviewed steps of five,
-nearest to the school first; until then their footprints are paved.
+([REQ-036](docs/requirements/REQ-036.md)): the whole Goldberg, the land
+enclosed by the A81, Böblinger Straße, Neckarstraße and Mahdentalstraße
+(about 1.9 km²), is built in toy bricks with every building of the
+state's 3D building model, the terrain heights and the streets, paths,
+grass, sports pitches, playgrounds and sand of the open data
+([REQ-047](docs/requirements/REQ-047.md)). The game starts at the school;
+the toy-brick tiles around the player load while walking.
 Each building part keeps its own heights, pitched roofs follow the roof
 surfaces of the data in courses of real slope bricks, and wall and roof colours
 show the building's use ([REQ-041](docs/requirements/REQ-041.md)). Around it the surroundings
@@ -110,10 +112,12 @@ whose terms forbid deriving data from their imagery:
 [scripts/import-surroundings.ts](scripts/import-surroundings.ts) into
 [maps/goldberg-surroundings/](maps/goldberg-surroundings) (see their
 READMEs for the licences);
+[scripts/import-region.ts](scripts/import-region.ts) derives the
+toy-brick region from the boundary roads.
 [maps/goldberg-area.yaml](maps/goldberg-area.yaml) records the centre, the
-import options and the buildings added so far. `npm run map:generate`
-also writes the surroundings tiles (about 1 minute, skipped while the
-sources are unchanged). The game shows the attribution in the bottom
+import options and the building details. `npm run map:generate` writes
+the toy-brick tiles and the surroundings tiles (each about 1 minute,
+skipped while their sources are unchanged). The game shows the attribution in the bottom
 corner.
 
 ### Editing the map
@@ -122,7 +126,7 @@ Every `maps/*.yaml` file is compiled to a compact, gzip-compressed binary
 the game loads ([REQ-022](docs/requirements/REQ-022.md)):
 
 ```sh
-npm run map:generate   # compile maps/*.yaml -> public/maps/*.gmb
+npm run map:generate   # compile maps/*.yaml -> public/maps/ (area map in tiles)
 npm run map:check      # verify the compiled maps are up to date
 ```
 
