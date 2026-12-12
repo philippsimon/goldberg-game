@@ -1,6 +1,6 @@
 # Real Goldberg area from open data
 
-- Status: Accepted (sources, scale, step order); centre point provisional
+- Status: Accepted
 - Date: 2026-12-12
 - Owner: Project owner
 - Related requirements: REQ-036, REQ-037, REQ-003, REQ-026
@@ -44,7 +44,8 @@ name of any institution (REQ-003).
 - Real layouts become part of a public test page (REQ-033); the owner
   requested this area explicitly.
 
-## Open questions
+## Centre point
 
-- Exact centre point (which site on the Goldberg). Provisional: the middle
-  of the schools on the Goldberg; owner to confirm.
+The owner picked the site with a map pin on 2026-12-12. The map is
+centred on that site's grounds at 48.6989 N, 9.0130 E (taken from
+OpenStreetMap); the map source stores only these coordinates.
