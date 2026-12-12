@@ -1,7 +1,6 @@
 # Goldberg Multiplayer Game
 
-A planned browser-based multiplayer game set at Gemeinschaftsschule Goldberg
-in Sindelfingen, Germany.
+A planned browser-based multiplayer brick-world game: the Goldberg game.
 
 **Status:** first playable version implemented ([REQ-019](docs/requirements/REQ-019.md)):
 a single-player voxel walkabout with WASD movement and mouse look, extended with
@@ -56,7 +55,7 @@ the map. The lowest brick cannot be broken. The world is built from toy-brick vo
 streets, and the yard are plates on two gravel-grey or earth plates. Pieces
 come in 1×1 to 2×4 studs ([REQ-029](docs/requirements/REQ-029.md)), and a
 click removes the whole piece. It contains brick
-approximations of the first two campus buildings
+approximations of the first two buildings
 ([REQ-020](docs/requirements/REQ-020.md)), satellite-style ground surfaces
 ([REQ-021](docs/requirements/REQ-021.md)), and 10 m (23 bricks) of ground
 that can be dug out ([REQ-023](docs/requirements/REQ-023.md)).
@@ -84,9 +83,9 @@ compile the map automatically.
 
 ## Project brief
 
-The intended players are school students playing in private, invite-only groups.
-The game should use the school as its setting, without assuming permission to
-reproduce its buildings, branding, or real people.
+The intended players are young people, possibly minors, playing in private,
+invite-only groups. The game is the Goldberg game; it references no real
+institution and does not reproduce real branding or real people.
 
 Documentation is in English. A German-first game interface is a proposal to
 evaluate during planning, not an approved requirement.
@@ -106,18 +105,16 @@ The supported release, exact blocks/states, codec, and packaging remain to be de
 specification; [the compatibility proposal](docs/decisions/product-bedrock-subset.md)
 records the interpretation requiring owner confirmation.
 
-The school setting does not imply school endorsement. Use fictional characters
-and placeholder locations until the necessary permissions and safety review are
-complete. Do not collect student information or publish school floor plans as
-part of discovery.
+Use fictional characters and placeholder locations. Do not collect player
+information or publish real floor plans as part of discovery.
 
 ## What is decided, and what is open?
 
 Confirmed:
 
 - A web multiplayer game.
-- Set at Gemeinschaftsschule Goldberg in Sindelfingen, Germany.
-- School students in private, invite-only groups.
+- Named the Goldberg game; no real institution is referenced (REQ-003).
+- Young players (possibly minors) in private, invite-only groups.
 - English project documentation.
 - Documentation and planning agents before application implementation.
 - Brick-toy look with toy-brick voxel dimensions and minifigure-scale
@@ -132,7 +129,7 @@ Open:
 
 - Genre, core gameplay loop, learning goals, and win or completion conditions.
 - Age range, group size, session length, and supervision arrangements.
-- Fidelity of the school setting and permission to use school-related assets.
+- Fidelity of the map and permission to use any real-world assets.
 - Identity, invitations, moderation, communication, and data retention.
 - Supported devices, accessibility targets, architecture, budget, and hosting.
 - Bedrock release, supported block states, export packaging, and codec location.
@@ -169,7 +166,7 @@ write documentation; they do not implement the game or provision services.
 | Agent | Responsibility | Main output |
 | --- | --- | --- |
 | [Product Planner](.github/agents/product-planner.agent.md) | Scope, requirements, dependencies, and approval gates | Requirements and planning overview |
-| [Gameplay Planner](.github/agents/gameplay-planner.agent.md) | Genre options, core loop, school setting, and progression | Gameplay feature plan |
+| [Gameplay Planner](.github/agents/gameplay-planner.agent.md) | Genre options, core loop, Goldberg setting, and progression | Gameplay feature plan |
 | [Multiplayer Architect](.github/agents/multiplayer-architect.agent.md) | Rooms, invitations, synchronization, persistence, and operations | Multiplayer feature plan |
 | [Experience Planner](.github/agents/experience-planner.agent.md) | Player journeys, German UI proposal, devices, and accessibility | Experience feature plan |
 | [Safety and Privacy Planner](.github/agents/safety-privacy-planner.agent.md) | Child safety, abuse prevention, data minimization, and permissions | Safety and privacy feature plan |
@@ -208,7 +205,7 @@ customization editor and that the active harness supports Copilot custom agents.
 1. **Discover:** establish user needs and constraints; record uncertainties.
 2. **Propose:** compare viable options and document trade-offs.
 3. **Approve:** the project owner approves scope and material decisions. Obtain
-   school approval and qualified legal/privacy review where applicable.
+   qualified legal/privacy review where applicable.
 4. **Implement later:** work in small, reviewable changes against approved
    requirements, with tests and documentation updated together.
 5. **Verify:** demonstrate acceptance criteria, multiplayer failure handling,
@@ -250,5 +247,5 @@ No live services, accounts, secrets, or paid resources are needed for planning.
 ## License
 
 The code is released under the [MIT License](LICENSE). This does not grant
-rights to the school's name or any third-party names, logos or assets
+rights to any third-party names, logos or assets
 (LEGO, Minecraft), which the project does not include.
