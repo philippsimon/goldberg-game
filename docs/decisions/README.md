@@ -14,6 +14,9 @@ Routine task steps do not need a record.
 - [Second iteration: gravity, jumping, and block breaking](second-iteration-physics-and-breaking.md) -
   Accepted: player physics, in-session block breaking, and chunked meshes
   (REQ-024, REQ-025).
+- [Real Goldberg area from open data](product-real-goldberg-area.md) -
+  Accepted: LGL heights and OpenStreetMap surfaces, 600 m area at figure
+  scale, chunk storage and distance levels (REQ-036, REQ-037).
 - [Goldberg game setting](product-goldberg-setting.md) - Accepted: the game
   is only the Goldberg game, with no references to a real institution (REQ-003).
 - [GitHub Pages test site](delivery-github-pages-test-site.md) - Accepted
