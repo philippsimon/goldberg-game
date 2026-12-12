@@ -31,6 +31,14 @@ level without studs automatically, and `G` (or `?quality=low` in the
 address) switches it by hand ([REQ-031](docs/requirements/REQ-031.md)).
 `F3` (or `?debug=1`) shows a debug overlay with the frame rate
 ([REQ-032](docs/requirements/REQ-032.md)).
+
+A GitHub Actions workflow ([.github/workflows/pages.yml](.github/workflows/pages.yml),
+[REQ-033](docs/requirements/REQ-033.md)) runs all checks and publishes the
+build as a GitHub Pages test site on every push to `main`. To turn it on,
+choose **GitHub Actions** under the repository's Settings → Pages → Source.
+The page is public to anyone with its address, so check first that the map
+may be shown publicly. To try the same build locally:
+`npm run build -- --base=./ && npm run preview`.
 Changes are not saved; reloading restores
 the map. The lowest brick cannot be broken. The world is built from toy-brick voxels at the scale of a figure
 4 bricks tall ([REQ-026](docs/requirements/REQ-026.md)): 1×1 bricks
