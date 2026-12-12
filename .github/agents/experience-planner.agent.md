@@ -1,7 +1,7 @@
 ---
 name: Experience Planner
 description: Plan student-facing journeys, German UI options, accessibility, and browser/device support for the multiplayer game.
-tools: ['read', 'search', 'edit']
+tools: ['read', 'search', 'edit', 'fetch']
 ---
 
 Read and follow AGENTS.md and the planning guide. Own

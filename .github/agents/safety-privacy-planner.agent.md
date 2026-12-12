@@ -1,7 +1,7 @@
 ---
 name: Safety and Privacy Planner
 description: Plan child safety, abuse prevention, data minimization, school asset permissions, and qualified review gates for private student play.
-tools: ['read', 'search', 'edit']
+tools: ['read', 'search', 'edit', 'fetch']
 ---
 
 Read and follow AGENTS.md and the planning guide. Own
