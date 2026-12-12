@@ -12,7 +12,8 @@ import type { Mesh } from '@babylonjs/core/Meshes/mesh.js';
 import { Scene } from '@babylonjs/core/scene.js';
 
 import { AREA_MAP, decodeWorld, mapFromQuery } from './map/binary.ts';
-import { BLOCK_NAMES, type BlockName, blockShape, isSolid } from './map/blocks.ts';
+import { BLOCK_IDS, BLOCK_NAMES, type BlockName, blockShape, isSolid, SLOPE_MATERIALS } from './map/blocks.ts';
+import type { SlopeDir } from './map/slopes.ts';
 import { type Piece, PIECE_SIZES, pieceAt, removePiece } from './map/pieces.ts';
 import { placePiece, planPlacement } from './map/placement.ts';
 import { CHUNK_SIZE, getBlock, type VoxelWorld } from './map/model.ts';
@@ -71,7 +72,8 @@ interface Game {
   getPlayer: () => PlayerState;
   getTarget: () => RayHit | null;
   breakTarget: () => boolean;
-  placeTarget: () => boolean;
+  /** Place the picked piece; `hit` overrides the aimed face (debug). */
+  placeTarget: (hit?: RayHit) => boolean;
   picker: PiecePicker;
   /** Move the player onto the ground at (x, z) (debug, REQ-037 checks). */
   teleport: (x: number, z: number) => void;
@@ -105,40 +107,96 @@ const MATERIAL_LABELS: Record<BlockName, string> = {
   soil: 'Gartenbeet / garden bed',
   flowers: 'Blumenbeet / flower bed',
   rail: 'Schiene / rail',
+  tile: 'Dachziegel / roof tile',
+  plaster: 'Putz / plaster',
 };
 
+/** One entry of the size picker. */
+interface PickerSize {
+  /** Along the slope (or x) and across it (or z), in studs. */
+  w: number;
+  d: number;
+  duplo: boolean;
+  /** Slope bricks (REQ-041): the run is `w`; ridge bricks fall both ways. */
+  slope?: { ridge: boolean; label: string };
+}
+
 /**
- * Sizes the picker offers: toy pieces (REQ-030), then 2 x 2 and 2 x 4
- * Duplo bricks counted in Duplo studs (REQ-040).
+ * Sizes the picker offers: toy pieces (REQ-030), 2 x 2 and 2 x 4 Duplo
+ * bricks counted in Duplo studs (REQ-040), then slope and ridge bricks
+ * (REQ-041).
  */
-const PICKER_SIZES: ReadonlyArray<{ w: number; d: number; duplo: boolean }> = [
+const PICKER_SIZES: readonly PickerSize[] = [
   ...PIECE_SIZES.map(([w, d]) => ({ w, d, duplo: false })),
   { w: 2, d: 2, duplo: true },
   { w: 2, d: 4, duplo: true },
+  { w: 1, d: 2, duplo: false, slope: { ridge: false, label: 'Schräge 45° / slope 45°' } },
+  { w: 2, d: 2, duplo: false, slope: { ridge: false, label: 'Schräge 33° / slope 33°' } },
+  { w: 3, d: 2, duplo: false, slope: { ridge: false, label: 'Schräge 22° / slope 22°' } },
+  { w: 1, d: 2, duplo: false, slope: { ridge: true, label: 'Firststein / ridge' } },
 ];
+
+/** First slope entry of PICKER_SIZES. */
+const FIRST_SLOPE = PICKER_SIZES.findIndex((s) => s.slope);
+
+export interface PickerChoice {
+  id: number;
+  w: number;
+  d: number;
+  duplo: boolean;
+  slope?: { dir: SlopeDir; ridge: boolean };
+}
 
 /** Selected material, size, and rotation for placing (REQ-030). */
 class PiecePicker {
   material = PLACEABLE.indexOf('wall');
   size = PIECE_SIZES.length - 1;
   rotated = false;
+  /** Camera yaw, so slope bricks fall towards the player (REQ-041). */
+  yaw = 0;
 
   constructor(private readonly onChange: () => void) {}
 
+  /** The material placed: slope bricks only come in roof materials. */
   get name(): BlockName {
-    return PLACEABLE[this.material]!;
+    const name = PLACEABLE[this.material]!;
+    if (PICKER_SIZES[this.size]!.slope && !SLOPE_MATERIALS.includes(BLOCK_IDS[name])) {
+      return 'tile';
+    }
+    return name;
   }
 
-  get choice(): { id: number; w: number; d: number; duplo: boolean } {
-    const { w: a, d: b, duplo } = PICKER_SIZES[this.size]!;
+  get entry(): PickerSize {
+    return PICKER_SIZES[this.size]!;
+  }
+
+  get choice(): PickerChoice {
+    const { w: a, d: b, duplo, slope } = this.entry;
+    const id = BLOCK_NAMES.indexOf(this.name);
+    if (slope) {
+      // Downhill is towards the player (the opposite of the view), on the
+      // nearer axis; R turns it round.
+      const fx = Math.sin(this.yaw);
+      const fz = Math.cos(this.yaw);
+      let dir: SlopeDir = Math.abs(fx) > Math.abs(fz) ? (fx > 0 ? 1 : 0) : fz > 0 ? 3 : 2;
+      if (this.rotated) dir = (dir ^ 1) as SlopeDir;
+      const alongX = dir < 2;
+      return { id, w: alongX ? a : b, d: alongX ? b : a, duplo: false, slope: { dir, ridge: slope.ridge } };
+    }
     // Duplo studs are two toy-brick studs apart.
     const k = duplo ? 2 : 1;
     return {
-      id: BLOCK_NAMES.indexOf(this.name),
+      id,
       w: (this.rotated ? b : a) * k,
       d: (this.rotated ? a : b) * k,
       duplo,
     };
+  }
+
+  /** Step through the slope and ridge bricks (key 0). */
+  nextSlope(): void {
+    const n = PICKER_SIZES.length - FIRST_SLOPE;
+    this.setSize(this.size < FIRST_SLOPE ? FIRST_SLOPE : FIRST_SLOPE + ((this.size - FIRST_SLOPE + 1) % n));
   }
 
   cycleMaterial(step: number): void {
@@ -342,7 +400,7 @@ function createGame(
   /** Where the selected piece would go against the targeted face. */
   const planNext = (): Piece | null =>
     target &&
-    planPlacement(world, target, picker.choice, PLATES_PER_BRICK, (p) =>
+    planPlacement(world, target, (picker.yaw = camera.rotation.y, picker.choice), PLATES_PER_BRICK, (p) =>
       pieceOverlapsPlayer(player, p),
     );
   const updateTarget = (): void => {
@@ -436,8 +494,9 @@ function createGame(
     return true;
   };
 
-  const placeTarget = (): boolean => {
+  const placeTarget = (hit?: RayHit): boolean => {
     updateTarget();
+    if (hit) target = hit;
     const planned = planNext();
     if (!planned) return false;
     placePiece(world, planned);
@@ -457,6 +516,7 @@ function createGame(
   window.addEventListener('keydown', (e) => {
     const digit = /^Digit([1-9])$/.exec(e.code);
     if (digit) picker.setSize(Number(digit[1]) - 1);
+    else if (e.code === 'Digit0') picker.nextSlope();
     else if (e.code === 'KeyQ') picker.cycleMaterial(-1);
     else if (e.code === 'KeyE') picker.cycleMaterial(1);
     else if (e.code === 'KeyR') picker.rotate();
@@ -572,20 +632,22 @@ async function main(): Promise<void> {
   const pickerBar = document.getElementById('picker');
   const showPicker = (picker: PiecePicker): void => {
     if (!pickerBar) return;
-    const { w, d, duplo } = picker.choice;
-    const shape = duplo
-      ? 'Duplo'
-      : blockShape(picker.choice.id) === 'plate'
-        ? 'Platte / plate'
-        : 'Stein / brick';
+    const { w: a, d: b, duplo, slope } = picker.entry;
+    const w = picker.rotated && !slope ? b : a;
+    const d = picker.rotated && !slope ? a : b;
+    const shape = slope
+      ? slope.label
+      : duplo
+        ? 'Duplo'
+        : blockShape(picker.choice.id) === 'plate'
+          ? 'Platte / plate'
+          : 'Stein / brick';
     pickerBar.replaceChildren();
     const swatch = document.createElement('span');
     swatch.className = 'swatch';
     swatch.style.background = BLOCK_SWATCH[picker.name];
     const label = document.createElement('span');
-    // Duplo sizes are named in Duplo studs.
-    const k = duplo ? 2 : 1;
-    label.textContent = `${w / k}×${d / k} ${shape} – ${MATERIAL_LABELS[picker.name]}`;
+    label.textContent = `${w}×${d} ${shape} – ${MATERIAL_LABELS[picker.name]}`;
     pickerBar.append(swatch, label);
   };
   // Touch overlay (REQ-034); its callbacks only fire after the game exists.
@@ -781,6 +843,9 @@ async function main(): Promise<void> {
     getTarget: () => game.getTarget(),
     breakTarget: () => game.breakTarget(),
     placeTarget: () => game.placeTarget(),
+    /** Place the picked piece on top of cell (x, y, z). */
+    placeOn: (x: number, y: number, z: number) =>
+      game.placeTarget({ x, y, z, normal: [0, 1, 0], distance: 0 }),
     pick: (material: number, size: number, rotated = false) => {
       game.picker.material = material;
       game.picker.size = size;

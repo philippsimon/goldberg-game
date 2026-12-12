@@ -5,7 +5,7 @@
  * rebuilt cheaply when a block changes.
  */
 
-import { BLOCK_NAMES, hasStuds, isSolid } from '../map/blocks.ts';
+import { BLOCK_NAMES, hasStuds, isSlope, isSolid, materialOf } from '../map/blocks.ts';
 import { cellLayers, samePiece, unpackShape } from '../map/pieces.ts';
 import {
   CHUNK_SIZE,
@@ -16,6 +16,7 @@ import {
   getShape,
   type VoxelWorld,
 } from '../map/model.ts';
+import { SLOPE_STEP, slopeOf, slopeProfile } from '../map/slopes.ts';
 import {
   PLATE_HEIGHT,
   PLATES_PER_BRICK,
@@ -158,23 +159,35 @@ function faceAxes(face: Face): FaceAxes {
 /**
  * Whether a cell hides the face of a neighbor. Out-of-grid cells beside
  * or below the world never face the player, so they hide; above is open.
+ * `d` is the direction from the face's own cell to (x, y, z): a slope
+ * brick (REQ-041) hides a face only with its full bottom or full back,
+ * or, for a slope brick of the same id (`viewer`), with its matching
+ * side.
  */
 export function hidesFace(
   world: VoxelWorld,
   x: number,
   y: number,
   z: number,
+  d?: readonly [number, number, number],
+  viewer = -1,
 ): boolean {
   if (y >= world.height) return false;
-  if (world.outer) {
-    const h = world.outer.half;
-    if (y < 0 || x < -h || x >= h || z < -h || z >= h) return true;
-    return isSolid(getBlock(world, x, y, z));
-  }
-  const hx = world.sizeX / 2;
-  const hz = world.sizeZ / 2;
-  if (y < 0 || x < -hx || x >= hx || z < -hz || z >= hz) return true;
-  return isSolid(getBlock(world, x, y, z));
+  const h = world.outer ? world.outer.half : world.sizeX / 2;
+  const hz = world.outer ? world.outer.half : world.sizeZ / 2;
+  if (y < 0 || x < -h || x >= h || z < -hz || z >= hz) return true;
+  const id = getBlock(world, x, y, z);
+  if (!isSolid(id)) return false;
+  if (!isSlope(id)) return true;
+  if (!d) return false;
+  if (d[1] === 1) return true;
+  if (d[1] === -1) return false;
+  const c = slopeOf(id)!;
+  const [sx, sz] = SLOPE_STEP[c.dir]!;
+  const p = slopeProfile(c.form);
+  if (!p.ridge && d[0] === sx && d[2] === sz) return p.hi >= 1;
+  // Same slope beside: the side faces match.
+  return id === viewer && d[0] * sx + d[2] * sz === 0;
 }
 
 /** Chunk indices covering the world, starting at the minimum corner. */
@@ -242,7 +255,7 @@ export function affectedChunks(
 const FACE_AXES: readonly FaceAxes[] = FACES.map(faceAxes);
 
 export function tileU(id: number, u: number): number {
-  return (id + UV_INSET + u * (1 - 2 * UV_INSET)) / ATLAS_TILES;
+  return (materialOf(id) + UV_INSET + u * (1 - 2 * UV_INSET)) / ATLAS_TILES;
 }
 
 export function tileV(v: number): number {
@@ -323,6 +336,163 @@ export function pushStud(
   }
 }
 
+/**
+ * Push a convex polygon facing `out` (any vector on its outer side), with
+ * its own flat normal.
+ */
+function pushPolygon(
+  geo: ChunkGeometry,
+  pts: Array<[number, number, number]>,
+  uvs: Array<[number, number]>,
+  out: readonly [number, number, number],
+): void {
+  // Newell's normal: robust for any convex polygon.
+  let nx = 0;
+  let ny = 0;
+  let nz = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i]!;
+    const b = pts[(i + 1) % pts.length]!;
+    nx += (a[1] - b[1]) * (a[2] + b[2]);
+    ny += (a[2] - b[2]) * (a[0] + b[0]);
+    nz += (a[0] - b[0]) * (a[1] + b[1]);
+  }
+  let n = [nx, ny, nz];
+  // Counter-clockwise seen from outside, like the cube faces.
+  if (n[0]! * out[0] + n[1]! * out[1] + n[2]! * out[2] < 0) {
+    pts.reverse();
+    uvs.reverse();
+    n = n.map((v) => -v);
+  }
+  const len = Math.hypot(n[0]!, n[1]!, n[2]!) || 1;
+  const base = geo.positions.length / 3;
+  for (let i = 0; i < pts.length; i++) {
+    geo.positions.push(...pts[i]!);
+    geo.normals.push(n[0]! / len, n[1]! / len, n[2]! / len);
+    geo.uvs.push(...uvs[i]!);
+  }
+  // Babylon treats clockwise as front-facing: reversed fan.
+  for (let k = 1; k < pts.length - 1; k++) geo.indices.push(base, base + k + 1, base + k);
+}
+
+/**
+ * A slope or ridge brick (REQ-041) whose lowest layer is `y` and which is
+ * `layers` layers high: a sloped top, a full bottom and back, sides
+ * following the profile, and a low front where the slope does not reach
+ * the bottom. Faces against covering neighbors are left out.
+ */
+export function pushSlope(
+  geo: ChunkGeometry,
+  world: VoxelWorld,
+  id: number,
+  x: number,
+  y: number,
+  z: number,
+  layers: number,
+  h: number,
+): void {
+  const c = slopeOf(id)!;
+  const p = slopeProfile(c.form);
+  const [sx, sz] = SLOPE_STEP[c.dir]!;
+  const along = sx !== 0 ? 0 : 2;
+  const across: [number, number, number] = along === 0 ? [0, 0, 1] : [1, 0, 0];
+  const flip = sx + sz < 0;
+  // (u along the slope downhill, v across, f fraction of the height).
+  const at = (u: number, v: number, f: number): [number, number, number] => {
+    const a = flip ? 1 - u : u;
+    return along === 0
+      ? [x + a, (y + f * layers) * h, z + v]
+      : [x + v, (y + f * layers) * h, z + a];
+  };
+  const uv = (s: number, t: number): [number, number] => [tileU(id, s), tileV(t)];
+  const step: [number, number, number] = [sx, 0, sz];
+  const back: [number, number, number] = [-sx, 0, -sz];
+  /** Whether the neighbor in direction d hides layers [0, f) of a face. */
+  const hidden = (d: readonly [number, number, number], f: number): boolean => {
+    const top = Math.max(1, Math.ceil(f * layers - 1e-6));
+    for (let l = 0; l < top; l++) {
+      if (!hidesFace(world, x + d[0], y + d[1] + l, z + d[2], d, id)) return false;
+    }
+    return true;
+  };
+  if (!hidesFace(world, x, y - 1, z, [0, -1, 0], id)) {
+    pushPolygon(
+      geo,
+      [at(0, 0, 0), at(1, 0, 0), at(1, 1, 0), at(0, 1, 0)],
+      [uv(0, 0), uv(1, 0), uv(1, 1), uv(0, 1)],
+      [0, -1, 0],
+    );
+  }
+  if (!hidden(back, p.hi)) {
+    pushPolygon(
+      geo,
+      [at(0, 0, 0), at(0, 1, 0), at(0, 1, p.hi), at(0, 0, p.hi)],
+      [uv(0, 0), uv(1, 0), uv(1, p.hi), uv(0, p.hi)],
+      back,
+    );
+  }
+  if (p.lo > 0 && !hidden(step, p.lo)) {
+    pushPolygon(
+      geo,
+      [at(1, 0, 0), at(1, 1, 0), at(1, 1, p.lo), at(1, 0, p.lo)],
+      [uv(0, 0), uv(1, 0), uv(1, p.lo), uv(0, p.lo)],
+      step,
+    );
+  }
+  const peak = p.ridge ? 1 : p.hi;
+  for (const v of [0, 1]) {
+    const d: [number, number, number] = v === 0 ? [-across[0], 0, -across[2]] : across;
+    if (hidden(d, peak)) continue;
+    const pts = [at(0, v, 0), at(1, v, 0)];
+    const uvs = [uv(0, 0), uv(1, 0)];
+    if (p.lo > 0) {
+      pts.push(at(1, v, p.lo));
+      uvs.push(uv(1, p.lo));
+    }
+    if (p.ridge) {
+      pts.push(at(0.5, v, 1));
+      uvs.push(uv(0.5, 1));
+    }
+    pts.push(at(0, v, p.hi));
+    uvs.push(uv(0, p.hi));
+    pushPolygon(geo, pts, uvs, d);
+  }
+  const up: [number, number, number] = [0, 1, 0];
+  // The top shows the seam only at the piece outline (REQ-029).
+  const cell = [x, y, z] as const;
+  const seam = (dx: number, dz: number): number =>
+    samePiece(world, cell, [x + dx, y, z + dz], layers === 6 ? 3 : layers) ? UV_NO_SEAM : UV_INSET;
+  const s0 = seam(-sx, -sz);
+  const s1 = seam(sx, sz);
+  const t0 = seam(-across[0], -across[2]);
+  const t1 = seam(across[0], across[2]);
+  const topUv = (s: number, t: number): [number, number] => [
+    (materialOf(id) + s0 + s * (1 - s0 - s1)) / ATLAS_TILES,
+    t0 + t * (1 - t0 - t1),
+  ];
+  if (p.ridge) {
+    pushPolygon(
+      geo,
+      [at(0, 0, p.hi), at(0.5, 0, 1), at(0.5, 1, 1), at(0, 1, p.hi)],
+      [topUv(0, 0), topUv(0.5, 0), topUv(0.5, 1), topUv(0, 1)],
+      up,
+    );
+    pushPolygon(
+      geo,
+      [at(0.5, 0, 1), at(1, 0, p.lo), at(1, 1, p.lo), at(0.5, 1, 1)],
+      [topUv(0.5, 0), topUv(1, 0), topUv(1, 1), topUv(0.5, 1)],
+      up,
+    );
+  } else {
+    pushPolygon(
+      geo,
+      [at(0, 0, p.hi), at(1, 0, p.lo), at(1, 1, p.lo), at(0, 1, p.hi)],
+      [topUv(0, 0), topUv(1, 0), topUv(1, 1), topUv(0, 1)],
+      up,
+    );
+  }
+}
+
 /** Highest x or z (exclusive) a chunk may cover: grid or surroundings. */
 function chunkEnd(world: VoxelWorld, axis: 'x' | 'z'): number {
   if (world.outer) return world.outer.half;
@@ -367,10 +537,16 @@ export function buildChunkGeometry(
         const id = getBlock(world, x, y, z);
         if (!isSolid(id)) continue;
         const shape = getShape(world, x, y, z);
+        if (isSlope(id)) {
+          // Slope bricks are drawn whole from their lowest layer (REQ-041).
+          const [from, to] = cellLayers(id, shape, y, n);
+          if (y === from) pushSlope(geo, world, id, x, y, z, to - from + 1, h);
+          continue;
+        }
         for (let fi = 0; fi < FACES.length; fi++) {
           const face = FACES[fi]!;
           const [nx, ny, nz] = face.normal;
-          if (hidesFace(world, x + nx, y + ny, z + nz)) continue;
+          if (hidesFace(world, x + nx, y + ny, z + nz, face.normal)) continue;
           // Texture coordinates per edge: the seam border shows only where
           // the neighbor cell belongs to another piece (REQ-029), and a
           // brick's side spans its layers with one tile (REQ-028).
@@ -402,7 +578,7 @@ export function buildChunkGeometry(
             CORNER_UV.map(
               ([u, v]) =>
                 [
-                  (id + along(axes.uAxis, axes.uLow, u)) / ATLAS_TILES,
+                  (materialOf(id) + along(axes.uAxis, axes.uLow, u)) / ATLAS_TILES,
                   along(axes.vAxis, axes.vLow, v),
                 ] as const,
             ),
@@ -437,7 +613,7 @@ export function buildStudGeometry(
     for (let z = z0; z < z1; z++) {
       for (let x = x0; x < x1; x++) {
         const id = getBlock(world, x, y, z);
-        if (!isSolid(id) || !hasStuds(id) || hidesFace(world, x, y + 1, z)) continue;
+        if (!isSolid(id) || !hasStuds(id) || hidesFace(world, x, y + 1, z, [0, 1, 0])) continue;
         studAt(geo, id, getShape(world, x, y, z), x, (y + 1) * h, z);
       }
     }

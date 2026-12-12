@@ -6,7 +6,7 @@
  * aligned layers, and a Duplo brick six.
  */
 
-import { AIR, pieceLayers } from './blocks.ts';
+import { AIR, isSlope, materialOf, pieceLayers, SLOPE_MATERIALS } from './blocks.ts';
 import {
   CHUNK_SIZE,
   chunkAt,
@@ -17,6 +17,7 @@ import {
   setShape,
   type VoxelWorld,
 } from './model.ts';
+import { isRidge, ridgeForm, runOf, type SlopeDir, slopeForm, slopeId, slopeOf } from './slopes.ts';
 
 /** Footprints a piece may have (either orientation). */
 export const PIECE_SIZES: ReadonlyArray<readonly [number, number]> = [
@@ -86,6 +87,26 @@ export interface Piece {
   d: number;
   /** A Duplo brick (REQ-040). */
   duplo?: boolean;
+  /**
+   * A slope or ridge brick to be placed (REQ-041): `id` is then its plain
+   * material, the brick falls in direction `dir` over its whole length
+   * along that axis (one to three studs).
+   */
+  slope?: { dir: SlopeDir; ridge: boolean };
+}
+
+/** Block id of the cell at offset (dx, dz) of a piece (REQ-041). */
+export function pieceCellId(p: Piece, dx: number, dz: number): number {
+  if (!p.slope) return p.id;
+  const { dir, ridge } = p.slope;
+  const material = SLOPE_MATERIALS.indexOf(p.id);
+  if (material < 0) return p.id;
+  const alongX = dir < 2;
+  const run = alongX ? p.w : p.d;
+  if (ridge) return slopeId(material, dir, ridgeForm(run));
+  const k = alongX ? dx : dz;
+  const descendsUp = dir === 0 || dir === 2;
+  return slopeId(material, dir, slopeForm(run, descendsUp ? k : run - 1 - k));
 }
 
 /** The piece containing cell (x, y, z), or null for air. */
@@ -125,7 +146,7 @@ export function samePiece(
   return (
     pa !== null &&
     pb !== null &&
-    pa.id === pb.id &&
+    materialOf(pa.id) === materialOf(pb.id) &&
     pa.x === pb.x &&
     pa.y === pb.y &&
     pa.z === pb.z
@@ -268,9 +289,20 @@ export function tileChunk(
           }
           return true;
         };
-        const [w, d] = candidates(styleOf(id), rand).find(([cw, cd]) =>
-          fits(cw, cd),
-        ) ?? [1, 1];
+        let w: number;
+        let d: number;
+        if (isSlope(id)) {
+          [w, d] = slopeFootprint(id, (dx, dz, cell) => {
+            if (lx + dx >= maxX || lz + dz >= maxZ) return false;
+            for (let l = layer; l <= last; l++) {
+              const j = at(lx + dx, l, lz + dz);
+              if (assigned[j] || data[j] !== cell) return false;
+            }
+            return true;
+          });
+        } else {
+          [w, d] = candidates(styleOf(id), rand).find(([cw, cd]) => fits(cw, cd)) ?? [1, 1];
+        }
         for (let l = layer; l <= last; l++) {
           for (let dz = 0; dz < d; dz++) {
             for (let dx = 0; dx < w; dx++) {
@@ -283,6 +315,39 @@ export function tileChunk(
       }
     }
   }
+}
+
+/**
+ * Footprint of a slope brick starting at a cell (REQ-041): along the slope
+ * it covers the whole run when all its cells follow in order, else one
+ * cell; across the slope it reaches up to four studs of equal cells.
+ * `free(dx, dz, id)` says whether the cell at that offset holds `id` and
+ * is still unassigned.
+ */
+export function slopeFootprint(
+  id: number,
+  free: (dx: number, dz: number, id: number) => boolean,
+): [number, number] {
+  const c = slopeOf(id)!;
+  const alongX = c.dir < 2;
+  const descendsUp = c.dir === 0 || c.dir === 2;
+  const { run, seg } = runOf(c.form);
+  /** Cell ids of the run in increasing coordinate order. */
+  let row = [id];
+  if (!isRidge(c.form) && run > 1 && seg === (descendsUp ? 0 : run - 1)) {
+    const ids = Array.from({ length: run }, (_, k) =>
+      slopeId(c.material, c.dir, slopeForm(run, descendsUp ? k : run - 1 - k)),
+    );
+    const at = (k: number) => (alongX ? free(k, 0, ids[k]!) : free(0, k, ids[k]!));
+    if (ids.every((_, k) => at(k))) row = ids;
+  }
+  let across = 1;
+  while (across < 4) {
+    const ok = row.every((cell, k) => (alongX ? free(k, across, cell) : free(across, k, cell)));
+    if (!ok) break;
+    across++;
+  }
+  return alongX ? [row.length, across] : [across, row.length];
 }
 
 /** Style for a block id from a stored recipe. */

@@ -4,7 +4,7 @@
  * unit-tested.
  */
 
-import { AIR, blockShape } from './blocks.ts';
+import { AIR, blockShape, SLOPE_MATERIALS } from './blocks.ts';
 import {
   DUPLO_BIT,
   getBlock,
@@ -14,7 +14,8 @@ import {
   setBlock,
   type VoxelWorld,
 } from './model.ts';
-import { DUPLO_LAYERS, type Piece, stampPiece } from './pieces.ts';
+import { DUPLO_LAYERS, type Piece, pieceCellId, stampPiece } from './pieces.ts';
+import type { SlopeDir } from './slopes.ts';
 
 export interface FaceHit {
   x: number;
@@ -30,6 +31,11 @@ export interface PieceChoice {
   d: number;
   /** A Duplo brick, six plates high (REQ-040). */
   duplo?: boolean;
+  /**
+   * A slope or ridge brick (REQ-041) falling in direction `dir` over its
+   * length along that axis; `id` must be a slope material.
+   */
+  slope?: { dir: SlopeDir; ridge: boolean };
 }
 
 /** Toy-brick studs per Duplo stud: Duplo pieces sit on this grid. */
@@ -53,6 +59,7 @@ export function planPlacement(
   blocked: (piece: Piece) => boolean = () => false,
 ): Piece | null {
   if (choice.id === AIR) return null;
+  if (choice.slope && (SLOPE_MATERIALS.indexOf(choice.id) < 0 || choice.duplo)) return null;
   const [nx, ny, nz] = hit.normal;
   const ax = hit.x + nx;
   const ay = hit.y + ny;
@@ -78,6 +85,7 @@ export function planPlacement(
     h,
     d: choice.d,
     ...(choice.duplo ? { duplo: true } : {}),
+    ...(choice.slope ? { slope: choice.slope } : {}),
   });
   const fits = (piece: Piece): boolean => {
     for (let py = piece.y; py < piece.y + h; py++) {
@@ -119,7 +127,7 @@ export function placePiece(world: VoxelWorld, piece: Piece): void {
   for (let y = piece.y; y < piece.y + piece.h; y++) {
     for (let dz = 0; dz < piece.d; dz++) {
       for (let dx = 0; dx < piece.w; dx++) {
-        setBlock(world, piece.x + dx, y, piece.z + dz, piece.id);
+        setBlock(world, piece.x + dx, y, piece.z + dz, pieceCellId(piece, dx, dz));
       }
     }
   }

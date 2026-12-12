@@ -33,6 +33,9 @@ export const BLOCK_IDS = {
   soil: 19,
   flowers: 20,
   rail: 21,
+  // Buildings (REQ-041): roof tiles and plastered walls.
+  tile: 22,
+  plaster: 23,
 } as const;
 
 export type BlockName = keyof typeof BLOCK_IDS;
@@ -61,7 +64,32 @@ export const BLOCK_NAMES: readonly BlockName[] = [
   'soil',
   'flowers',
   'rail',
+  'tile',
+  'plaster',
 ];
+
+/**
+ * Slope bricks (REQ-041) use the ids from SLOPE_BASE up: 32 per roof
+ * material, eight forms in each of four downhill directions. They are
+ * drawn with the material's texture.
+ */
+export const SLOPE_BASE = 128;
+/** Materials slope bricks come in, by slope material index. */
+export const SLOPE_MATERIALS: readonly number[] = [
+  BLOCK_IDS.tile,
+  BLOCK_IDS.roof,
+  BLOCK_IDS.wall,
+  BLOCK_IDS.plaster,
+];
+
+export function isSlope(id: number): boolean {
+  return id >= SLOPE_BASE && id < SLOPE_BASE + SLOPE_MATERIALS.length * 32;
+}
+
+/** The plain material a block is made of: slope bricks map to theirs. */
+export function materialOf(id: number): number {
+  return isSlope(id) ? SLOPE_MATERIALS[(id - SLOPE_BASE) >> 5]! : id;
+}
 
 /** Plate blocks that may lie under a ground surface plate (REQ-028). */
 export const UNDERLAY_BLOCKS: readonly BlockName[] = ['gravel', 'earth'];
@@ -93,7 +121,7 @@ const STUDLESS: ReadonlySet<number> = new Set<number>([
 ]);
 
 export function hasStuds(id: number): boolean {
-  return !STUDLESS.has(id);
+  return !STUDLESS.has(id) && !isSlope(id);
 }
 
 /** Whether a block stops the player; water can be walked into (REQ-039). */
