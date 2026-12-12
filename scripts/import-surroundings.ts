@@ -6,7 +6,7 @@
  * - features.json.gz: OpenStreetMap ground features incl. forests,
  *   fields and water (ODbL, © OpenStreetMap contributors);
  * - buildings.json.gz: LGL LoD2 building parts reduced to outline, roof
- *   surfaces of pitched roofs, use,
+ *   surfaces of pitched roofs, use, building id,
  *   ground height and block height (© LGL, www.lgl-bw.de).
  * Features and buildings entirely inside the toy-brick area are left out.
  *
@@ -118,6 +118,8 @@ const buildings: SurroundingsBuilding[] = parseLod2Buildings(lod2Dir, E0, N0, re
       ? { p: b.roofs.map((poly) => poly.map(([x, z, h]) => [r1(x), r1(z), r1(h)] as [number, number, number])) }
       : {}),
     ...(b.use ? { u: b.use } : {}),
+    // Building id without the part, which picks red or grey roofs.
+    i: b.id.split('#')[0]!,
   }));
 
 // --- Write. ---
