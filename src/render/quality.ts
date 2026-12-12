@@ -22,8 +22,10 @@ export const QUALITY_SETTINGS: Record<Quality, QualitySettings> = {
   high: {
     studs: true,
     hardwareScaling: 1,
-    nearDistance: 64,
-    midDistance: 320,
+    // Full detail up to about 70 m so buildings do not change style just
+    // before the player (owner request 2026-12-12).
+    nearDistance: 192,
+    midDistance: 512,
     farDistance: 900,
     viewDistance: 2600,
   },
@@ -32,8 +34,8 @@ export const QUALITY_SETTINGS: Record<Quality, QualitySettings> = {
   low: {
     studs: false,
     hardwareScaling: 1.25,
-    nearDistance: 40,
-    midDistance: 192,
+    nearDistance: 112,
+    midDistance: 320,
     farDistance: 512,
     viewDistance: 1500,
   },
