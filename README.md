@@ -237,3 +237,9 @@ These commands validate documentation tooling, not a game application. The
 architecture plan will define application commands once the remaining stack
 choices are approved.
 No live services, accounts, secrets, or paid resources are needed for planning.
+
+## License
+
+The code is released under the [MIT License](LICENSE). This does not grant
+rights to the school's name or any third-party names, logos or assets
+(LEGO, Minecraft), which the project does not include.
