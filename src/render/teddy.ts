@@ -20,6 +20,8 @@ export interface Teddy {
   /** Apply a pose (REQ-056). */
   pose(p: TeddyPose): void;
   setVisible(visible: boolean): void;
+  /** Remove the teddy from the scene (a player left). */
+  dispose(): void;
 }
 
 function material(scene: Scene, name: string, rgb: [number, number, number]): StandardMaterial {
@@ -99,6 +101,9 @@ export function createTeddy(scene: Scene, fur: [number, number, number] = [150, 
     },
     setVisible(visible: boolean): void {
       root.setEnabled(visible);
+    },
+    dispose(): void {
+      root.dispose(false, true);
     },
   };
 }

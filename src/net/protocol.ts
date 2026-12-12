@@ -5,6 +5,7 @@
  */
 
 import type { Piece } from '../map/pieces.ts';
+import type { Season } from '../season.ts';
 
 export const DEFAULT_SERVER = 'ws://localhost:8787';
 export const MIN_PLAYERS = 2;
@@ -16,7 +17,7 @@ export const LIVES = 3;
 /** Seconds a soaked player waits before coming back (proposed). */
 export const SOAKED_SECONDS = 4;
 
-export type Season = 'summer' | 'winter';
+export type { Season } from '../season.ts';
 
 /** Teddy fur colours, one per player slot. */
 export const TEDDY_COLORS: ReadonlyArray<readonly [number, number, number]> = [

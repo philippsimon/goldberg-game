@@ -23,7 +23,11 @@ import { raycastBlock, type RayHit, REACH as RAYCAST_REACH } from './map/raycast
 import { advancePhase, behindCamera, type CameraMode, MotionFilter, nextCameraMode, teddyPose } from './character.ts';
 import { createTeddy, placeTeddy } from './render/teddy.ts';
 import { scatterSnow } from './map/snow.ts';
-import { seasonFor } from './season.ts';
+import { type Season, seasonFor } from './season.ts';
+import { createThrowFx } from './render/splash.ts';
+import { launch, type Projectile, stepProjectile, type Target, ThrowTimer } from './throwing.ts';
+import type { Throw } from './net/protocol.ts';
+import type { InstancedMesh } from '@babylonjs/core/Meshes/instancedMesh.js';
 import { decodeOverview, type SurroundingsMeta, TILE_STUDS } from './map/surroundings.ts';
 import { DuploChunks } from './map/duploChunks.ts';
 import { SurroundingsWorld } from './map/surroundingsWorld.ts';
@@ -89,6 +93,24 @@ interface Game {
   setViewDistance: (view: number) => void;
   /** Switch first person / behind the character (REQ-057). */
   toggleCamera: () => CameraMode;
+  /** Throw a water bomb or snowball along the view (REQ-062). */
+  throwBall: () => boolean;
+  /** Show someone else's throw flying (REQ-062). */
+  showThrow: (t: Throw) => void;
+  /** A burst at a point, e.g. on a hit player (REQ-062). */
+  burstAt: (x: number, y: number, z: number) => void;
+  /** Hooks for multiplayer (REQ-060, REQ-062); no-ops in single player. */
+  hooks: GameHooks;
+}
+
+/** What the multiplayer part plugs into the game. */
+interface GameHooks {
+  /** Teddies of other players that throws can hit. */
+  targets: () => Target[];
+  /** Whether the player may throw now (not while soaked). */
+  canThrow: () => boolean;
+  onThrow: (t: Throw) => void;
+  onHit: (target: number) => void;
 }
 
 /** Materials the player can place: every map block (REQ-030). */
@@ -342,6 +364,8 @@ function createGame(
   firstQuality: Quality,
   /** Snow plates on arriving toy-brick chunks (REQ-064). */
   snowy: boolean,
+  /** Water bombs in summer, snowballs in winter (REQ-063). */
+  season: Season,
 ): Game {
   const first = QUALITY_SETTINGS[firstQuality];
   const scene = new Scene(engine);
@@ -451,6 +475,38 @@ function createGame(
   let cameraMode: CameraMode = 'first';
   let walkPhase = 0;
   const motionFilter = new MotionFilter();
+  // Throwables in flight (REQ-062): own ones can hit other players.
+  const throwFx = createThrowFx(scene);
+  const throwTimer = new ThrowTimer();
+  const flying: Array<{ p: Projectile; mesh: InstancedMesh; kind: Season; own: boolean }> = [];
+  const hooks: GameHooks = {
+    targets: () => [],
+    canThrow: () => true,
+    onThrow: () => undefined,
+    onHit: () => undefined,
+  };
+  const addFlying = (t: Throw, own: boolean): void => {
+    const mesh = throwFx.ball(t.kind);
+    mesh.position.set(t.x, t.y, t.z);
+    flying.push({ p: { x: t.x, y: t.y, z: t.z, vx: t.vx, vy: t.vy, vz: t.vz, age: 0 }, mesh, kind: t.kind, own });
+  };
+  const updateFlying = (dt: number): void => {
+    throwTimer.update(dt);
+    throwFx.update(dt);
+    if (flying.length === 0) return;
+    const targets = hooks.targets();
+    for (let i = flying.length - 1; i >= 0; i--) {
+      const f = flying[i]!;
+      // Others' throws only show; their thrower decides hits.
+      const burst = stepProjectile(f.p, dt, world, f.own ? targets : []);
+      f.mesh.position.set(f.p.x, f.p.y, f.p.z);
+      if (!burst) continue;
+      if (burst.kind !== 'gone') throwFx.burst(f.kind, burst.x, burst.y, burst.z);
+      if (burst.kind === 'player') hooks.onHit(burst.id);
+      f.mesh.dispose();
+      flying.splice(i, 1);
+    }
+  };
   let clock = 0;
   /** How far the camera is behind the eyes (0 in first person). */
   let cameraBack = 0;
@@ -578,6 +634,7 @@ function createGame(
       placeTeddy(teddy, player.x, player.y + stepLift, player.z, camera.rotation.y);
       teddy.pose(teddyPose(motion, walkPhase, clock));
     }
+    updateFlying(dt);
     updateTarget();
     renderer.update(player.x, player.z);
   });
@@ -671,6 +728,20 @@ function createGame(
       teddy.setVisible(cameraMode === 'behind');
       return cameraMode;
     },
+    throwBall: () => {
+      if (!hooks.canThrow() || !throwTimer.tryThrow()) return false;
+      // From the teddy's eyes toward the screen centre.
+      const eye = [player.x, player.y + EYE_HEIGHT, player.z];
+      const f = camera.getDirection(Vector3.Forward());
+      const p = launch(eye, [f.x, f.y, f.z]);
+      const t: Throw = { kind: season, x: p.x, y: p.y, z: p.z, vx: p.vx, vy: p.vy, vz: p.vz };
+      addFlying(t, true);
+      hooks.onThrow(t);
+      return true;
+    },
+    showThrow: (t: Throw) => addFlying(t, false),
+    burstAt: (x: number, y: number, z: number) => throwFx.burst(season, x, y, z),
+    hooks,
   };
 }
 
@@ -850,6 +921,7 @@ async function main(): Promise<void> {
           else if (act === 'materialPrev') g.picker.cycleMaterial(-1);
           else if (act === 'materialNext') g.picker.cycleMaterial(1);
           else if (act === 'camera') g.toggleCamera();
+          else if (act === 'throw') g.throwBall();
         },
         activated: () => {
           hint?.classList.add('hidden');
@@ -860,7 +932,18 @@ async function main(): Promise<void> {
   // Building the first meshes takes a moment: show that first.
   showLoading('Welt wird aufgebaut … / Building the world …', 0.9);
   await nextPaint();
-  const game = createGame(engine, canvas, world, showPicker, touch, surroundings, legoTiles, firstQuality, winter && legoTiles !== null);
+  const game = createGame(
+    engine,
+    canvas,
+    world,
+    showPicker,
+    touch,
+    surroundings,
+    legoTiles,
+    firstQuality,
+    winter && legoTiles !== null,
+    winter ? 'winter' : 'summer',
+  );
   gameRef = game;
   // Remove the loading screen once the first frame is on screen.
   void nextPaint().then(hideLoading);
@@ -872,6 +955,8 @@ async function main(): Promise<void> {
     if (locked()) {
       if (e.button === 0) game.breakTarget();
       else if (e.button === 2) game.placeTarget();
+      // Middle button throws (REQ-062).
+      else if (e.button === 1) game.throwBall();
       return;
     }
     // Pointer lock may be missing (iPhone Safari) or rejected; drag-look
@@ -978,6 +1063,7 @@ async function main(): Promise<void> {
     if (e.code === 'KeyF' && !e.repeat) fullscreenAction();
     // Camera behind the character (REQ-057).
     if (e.code === 'KeyV' && !e.repeat) game.toggleCamera();
+    if (e.code === 'KeyT' && !e.repeat) game.throwBall();
   });
 
   // Debug overlay (REQ-032): off by default, F3 toggles, ?debug=1 starts on.
@@ -1046,6 +1132,7 @@ async function main(): Promise<void> {
     }),
     teleport: (x: number, z: number) => game.teleport(x, z),
     toggleCamera: () => game.toggleCamera(),
+    throwBall: () => game.throwBall(),
     getCamera: () => {
       const p = game.camera.position;
       return { x: p.x, y: p.y, z: p.z };

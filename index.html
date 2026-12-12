@@ -180,7 +180,7 @@
         bottom: calc(20px + env(safe-area-inset-bottom));
         display: grid;
         grid-template-columns: 68px 68px;
-        grid-template-areas: 'place jump' 'break jump';
+        grid-template-areas: 'throw camera' 'place jump' 'break jump';
         gap: 12px;
       }
       #touchActions button {
@@ -198,6 +198,13 @@
       }
       #touchActions [data-act='break'] {
         grid-area: break;
+      }
+      #touchActions [data-act='throw'] {
+        grid-area: throw;
+        background: rgba(40, 110, 200, 0.6);
+      }
+      #touchActions [data-act='camera'] {
+        grid-area: camera;
       }
       #touchPiece {
         position: absolute;
@@ -317,10 +324,10 @@
     <div id="hint">
       Klicken zum Spielen – Laufen: W A S D, Rennen: Umschalt, Springen: Leertaste, Umsehen: Maus,
       Abbauen: Linksklick, Setzen: Rechtsklick, Größe: 1–7, Duplo: 8–9, Schrägen: 0, Material: Q/E oder
-      Mausrad, Drehen: R, Kamera: V, Grafik: G, Vollbild: F, Debug: F3, Beenden: Esc<br />
+      Mausrad, Drehen: R, Kamera: V, Werfen: T oder mittlere Maustaste, Grafik: G, Vollbild: F, Debug: F3, Beenden: Esc<br />
       Click to play – move: W A S D, run: Shift, jump: Space, look: mouse, break: left
       click, place: right click, size: 1–7, Duplo: 8–9, slopes: 0, material: Q/E or wheel, rotate: R,
-      camera: V, graphics: G, fullscreen: F, debug: F3, exit: Esc
+      camera: V, throw: T or middle button, graphics: G, fullscreen: F, debug: F3, exit: Esc
     </div>
     <div id="picker"></div>
     <div id="toast" class="hidden"></div>
@@ -342,6 +349,7 @@
         <button data-act="break" aria-label="Abbauen / break">✕<small>Abbauen / break</small></button>
         <button data-act="jump" aria-label="Springen / jump">▲<small>Springen / jump</small></button>
         <button data-act="camera" aria-label="Kamera / camera">◉<small>Kamera / camera</small></button>
+        <button data-act="throw" aria-label="Werfen / throw">●<small>Werfen / throw</small></button>
       </div>
     </div>
     <div id="crosshair" class="hidden"></div>
