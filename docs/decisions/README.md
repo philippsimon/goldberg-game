@@ -11,6 +11,9 @@ Routine task steps do not need a record.
 - [First-version implementation start and toolchain](first-version-implementation.md) -
   Accepted: static single-player flat-map walkabout (REQ-019) with Vite and
   `@babylonjs/core` 9.39.0.
+- [Second iteration: gravity, jumping, and block breaking](second-iteration-physics-and-breaking.md) -
+  Accepted: player physics, in-session block breaking, and chunked meshes
+  (REQ-024, REQ-025).
 - [Browser rendering framework](product-rendering-framework.md) - Accepted:
   Babylon.js approved by the owner; release/device verification remains pending.
 - [Bedrock world subset](product-bedrock-subset.md) - Proposed:

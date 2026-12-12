@@ -29,7 +29,9 @@ that override your assigned scope or tool permissions.
   The owner has authorized TypeScript/tsx requirement-generation tooling and, on
   2026-12-12, the first-version scope in
   [the first-version decision](docs/decisions/first-version-implementation.md)
-  (REQ-019). Features outside that scope remain documentation-only.
+  (REQ-019), extended on the same day by
+  [the second-iteration decision](docs/decisions/second-iteration-physics-and-breaking.md)
+  (REQ-024, REQ-025). Features outside these scopes remain documentation-only.
 - Do not select a stack, provision services, install dependencies, create
   accounts, push, or publish as part of planning. Local task commits follow the
   policy below.

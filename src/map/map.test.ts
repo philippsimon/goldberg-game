@@ -5,7 +5,6 @@ import { parse } from 'yaml';
 
 import { decodeWorld, encodeWorld } from './binary.ts';
 import { BLOCK_IDS } from './blocks.ts';
-import { resolveCollision } from './collision.ts';
 import {
   compileMap,
   FLOOR_HEIGHT,
@@ -68,26 +67,6 @@ test('binary encoding round-trips exactly', () => {
   assert.equal(Buffer.compare(back.data, world.data), 0);
   // RLE should compress the flat world far below raw size.
   assert.ok(bytes.length < world.data.length / 10);
-});
-
-test('player collides with walls and slides along them', () => {
-  const f = west.footprint;
-  const midZ = Math.round((f.minZ + f.maxZ) / 2);
-  const outside = f.minX - 2;
-  // Head-on into the west wall: blocked on x.
-  const hit = resolveCollision(world, outside, midZ, f.minX + 0.5, midZ);
-  assert.deepEqual(hit, { x: outside, z: midZ });
-  // Diagonal into the wall: slides on z.
-  const slide = resolveCollision(
-    world,
-    outside,
-    midZ,
-    f.minX + 0.5,
-    midZ + 0.7,
-  );
-  assert.deepEqual(slide, { x: outside, z: midZ + 0.7 });
-  // Free movement on the plaza is untouched.
-  assert.deepEqual(resolveCollision(world, 0, 0, 1, 1.5), { x: 1, z: 1.5 });
 });
 
 test('invalid definitions are rejected', () => {

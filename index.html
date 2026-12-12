@@ -35,7 +35,20 @@
         text-align: center;
         pointer-events: none;
       }
-      #hint.hidden {
+      #crosshair {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: 18px;
+        height: 18px;
+        transform: translate(-50%, -50%);
+        pointer-events: none;
+        background:
+          linear-gradient(#fff, #fff) center / 2px 100% no-repeat,
+          linear-gradient(#fff, #fff) center / 100% 2px no-repeat;
+        mix-blend-mode: difference;
+      }
+      .hidden {
         display: none;
       }
     </style>
@@ -43,9 +56,12 @@
   <body>
     <canvas id="renderCanvas"></canvas>
     <div id="hint">
-      Klicken zum Spielen – Laufen: W A S D, Umsehen: Maus, Beenden: Esc<br />
-      Click to play – move: W A S D, look: mouse, exit: Esc
+      Klicken zum Spielen – Laufen: W A S D, Springen: Leertaste, Umsehen: Maus,
+      Block abbauen: Linksklick, Beenden: Esc<br />
+      Click to play – move: W A S D, jump: Space, look: mouse, break block:
+      left click, exit: Esc
     </div>
+    <div id="crosshair" class="hidden"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

@@ -17,7 +17,7 @@
     "requirements:generate": "tsx scripts/generate-requirements.ts",
     "requirements:check": "tsx scripts/generate-requirements.ts --check",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test scripts/generate-requirements.test.ts src/world.test.ts src/map/map.test.ts"
+    "test": "tsx --test scripts/generate-requirements.test.ts src/player.test.ts src/map/map.test.ts src/map/raycast.test.ts src/render/chunkMesh.test.ts"
   },
   "dependencies": {
     "@babylonjs/core": "9.39.0"

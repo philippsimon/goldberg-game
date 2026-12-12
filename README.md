@@ -4,7 +4,9 @@ A planned browser-based multiplayer game set at Gemeinschaftsschule Goldberg
 in Sindelfingen, Germany.
 
 **Status:** first playable version implemented ([REQ-019](docs/requirements/REQ-019.md)):
-a static single-player flat-map walkabout with WASD movement and mouse look.
+a single-player voxel walkabout with WASD movement and mouse look, extended with
+gravity and jumping ([REQ-024](docs/requirements/REQ-024.md)) and in-session
+block breaking ([REQ-025](docs/requirements/REQ-025.md)).
 TypeScript and browser rendering are required, and Babylon.js is approved.
 Game genre, backend, and hosting provider remain open. Bedrock export is planned,
 not implemented.
@@ -17,12 +19,15 @@ npm run dev      # local dev server
 npm run build    # production build in dist/
 ```
 
-Open the printed local URL, click the scene, then walk with `W` `A` `S` `D` and
-look around with the mouse (`Esc` releases the pointer). The map is a voxel
+Open the printed local URL, click the scene, then walk with `W` `A` `S` `D`,
+jump with `Space`, look around with the mouse, and break the outlined block
+under the crosshair with a left click (`Esc` releases the pointer). Broken
+blocks are not saved; reloading restores the map. The lowest layer cannot be
+broken. The map is a voxel
 world with block approximations of the first two campus buildings
 ([REQ-020](docs/requirements/REQ-020.md)), satellite-style ground surfaces
 ([REQ-021](docs/requirements/REQ-021.md)), and ten blocks of diggable ground
-depth prepared for later destruction ([REQ-023](docs/requirements/REQ-023.md)).
+depth that can be dug out ([REQ-023](docs/requirements/REQ-023.md)).
 
 ### Editing the map
 
