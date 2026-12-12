@@ -37,3 +37,12 @@ buildings:
   - name: south-wing
     footprint: { minX: -18, maxX: -4, minZ: -26, maxZ: -17 }
     floors: 2
+
+# How materials are split into 1x1 to 2x4 bricks and plates (REQ-029):
+# large = biggest pieces first (2x4), single = 1x1 only, mixed = a staggered
+# mix of all sizes.
+pieces:
+  street: large
+  sport: large
+  gravel: single
+  default: mixed

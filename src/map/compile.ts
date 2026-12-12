@@ -10,11 +10,13 @@
 
 import {
   BLOCK_IDS,
+  BLOCK_NAMES,
   type BlockName,
   GROUND_BLOCKS,
   UNDERLAY_BLOCKS,
 } from './blocks.ts';
 import { createWorld, setBlock, type VoxelWorld } from './model.ts';
+import { applyPieceRecipe, PIECE_STYLES, type PieceStyle } from './pieces.ts';
 import { metersToBricks, metersToStuds, PLATES_PER_BRICK } from './scale.ts';
 
 export interface Rect {
@@ -55,7 +57,15 @@ export interface MapDefinition {
     areas: GroundArea[];
   };
   buildings: BuildingDefinition[];
+  /**
+   * How each material is split into 1x1 to 2x4 pieces (REQ-029); `default`
+   * applies to materials not listed.
+   */
+  pieces: Partial<Record<BlockName | 'default', PieceStyle>>;
 }
+
+/** Seed for the deterministic piece layout (REQ-029). */
+export const PIECE_SEED = 1;
 
 /** Brick layers per floor: about 3 m at figure scale (7 x 0.44 m). */
 export const FLOOR_HEIGHT = 7;
@@ -151,6 +161,14 @@ export function validateDefinition(meters: MapDefinition): void {
       throw new Error(`ground.underlay: unknown underlay block ${under}`);
     }
   }
+  for (const [name, style] of Object.entries(def.pieces ?? {})) {
+    if (name !== 'default' && !(name in BLOCK_IDS)) {
+      throw new Error(`pieces: unknown block ${name}`);
+    }
+    if (!PIECE_STYLES.includes(style)) {
+      throw new Error(`pieces: unknown style ${style} for ${name}`);
+    }
+  }
   for (const a of def.ground.areas) validateRect(a, `area ${a.type}`, def);
   for (const b of def.buildings) {
     validateRect(b.footprint, `building ${b.name}`, def);
@@ -242,5 +260,13 @@ export function compileMap(meters: MapDefinition): VoxelWorld {
     }
   }
   for (const b of def.buildings) stampBuilding(world, b);
+  const styles = def.pieces;
+  world.pieceRecipe = {
+    seed: PIECE_SEED,
+    styles: Uint8Array.from(BLOCK_NAMES, (name) =>
+      PIECE_STYLES.indexOf(styles[name] ?? styles.default ?? 'mixed'),
+    ),
+  };
+  applyPieceRecipe(world, PLATES_PER_BRICK);
   return world;
 }

@@ -121,3 +121,121 @@ export function removePiece(
   }
   return p;
 }
+
+/**
+ * How the compiler splits a material into pieces (REQ-029):
+ * - large: biggest footprint first (2x4, 2x3, ...), random orientation;
+ * - single: 1x1 only;
+ * - mixed: a deterministic random mix of all sizes, so rows stagger.
+ */
+export type PieceStyle = 'large' | 'single' | 'mixed';
+
+/** Styles in code order: 0 mixed, 1 large, 2 single (map file encoding). */
+export const PIECE_STYLES: readonly PieceStyle[] = ['mixed', 'large', 'single'];
+
+const LARGEST_FIRST: ReadonlyArray<readonly [number, number]> = [
+  [2, 4],
+  [2, 3],
+  [2, 2],
+  [1, 4],
+  [1, 3],
+  [1, 2],
+  [1, 1],
+];
+
+/** Deterministic PRNG (mulberry32) so compiled layouts are reproducible. */
+export function seededRandom(seed: number): () => number {
+  let a = seed | 0;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Candidate footprints (w along x, d along z) in the order to try. */
+function candidates(
+  style: PieceStyle,
+  rand: () => number,
+): Array<readonly [number, number]> {
+  const both = (sizes: ReadonlyArray<readonly [number, number]>) =>
+    sizes.flatMap(([a, b]) => {
+      if (a === b) return [[a, b] as const];
+      const pair = [[a, b] as const, [b, a] as const];
+      return rand() < 0.5 ? pair : pair.reverse();
+    });
+  if (style === 'single') return [[1, 1]];
+  if (style === 'large') return both(LARGEST_FIRST);
+  const shuffled = [...PIECE_SIZES];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j]!, shuffled[i]!];
+  }
+  return [...both(shuffled), [1, 1]];
+}
+
+/**
+ * Split every solid cell of the world into pieces, layer by layer.
+ * Plates are tiled per layer; bricks per brick row (three aligned layers,
+ * all of the same material). `styleOf` picks the style for a block id.
+ */
+export function tilePieces(
+  world: VoxelWorld,
+  styleOf: (id: number) => PieceStyle,
+  platesPerBrick: number,
+  seed = 1,
+): void {
+  world.shape.fill(0);
+  const hx = world.sizeX / 2;
+  const hz = world.sizeZ / 2;
+  const assigned = new Uint8Array(world.data.length);
+  const idx = (x: number, y: number, z: number): number =>
+    (y * world.sizeZ + (z + hz)) * world.sizeX + (x + hx);
+  for (let y = 0; y < world.height; y++) {
+    const rand = seededRandom(seed * 7919 + y * 104729);
+    for (let z = -hz; z < hz; z++) {
+      for (let x = -hx; x < hx; x++) {
+        if (assigned[idx(x, y, z)]) continue;
+        const id = getBlock(world, x, y, z);
+        if (id === AIR) continue;
+        const [from, to] = pieceLayers(id, y, platesPerBrick);
+        if (from !== y) continue; // Brick rows are tiled at their base.
+        const fits = (w: number, d: number): boolean => {
+          if (x + w > hx || z + d > hz) return false;
+          for (let py = from; py <= to; py++) {
+            for (let dz = 0; dz < d; dz++) {
+              for (let dx = 0; dx < w; dx++) {
+                if (assigned[idx(x + dx, py, z + dz)]) return false;
+                if (getBlock(world, x + dx, py, z + dz) !== id) return false;
+              }
+            }
+          }
+          return true;
+        };
+        const [w, d] = candidates(styleOf(id), rand).find(([cw, cd]) =>
+          fits(cw, cd),
+        ) ?? [1, 1];
+        const piece = { id, x, y: from, z, w, h: to - from + 1, d };
+        stampPiece(world, piece);
+        for (let py = from; py <= to; py++) {
+          for (let dz = 0; dz < d; dz++) {
+            for (let dx = 0; dx < w; dx++) assigned[idx(x + dx, py, z + dz)] = 1;
+          }
+        }
+      }
+    }
+  }
+}
+
+/** Lay out pieces from the world's stored recipe (if any). */
+export function applyPieceRecipe(world: VoxelWorld, platesPerBrick: number): void {
+  const recipe = world.pieceRecipe;
+  if (!recipe) return;
+  tilePieces(
+    world,
+    (id) => PIECE_STYLES[recipe.styles[id] ?? 0] ?? 'mixed',
+    platesPerBrick,
+    recipe.seed,
+  );
+}

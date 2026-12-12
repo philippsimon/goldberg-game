@@ -4,7 +4,8 @@ import { test } from 'node:test';
 import { parse } from 'yaml';
 
 import { decodeWorld, encodeWorld } from './binary.ts';
-import { BLOCK_IDS, pieceLayers } from './blocks.ts';
+import { AIR, BLOCK_IDS, pieceLayers } from './blocks.ts';
+import { PIECE_SIZES, pieceAt } from './pieces.ts';
 import {
   compileMap,
   FLOOR_HEIGHT,
@@ -153,4 +154,86 @@ test('every surface type needs a valid underlay', () => {
   const wrong: MapDefinition = structuredClone(def);
   wrong.ground.underlay.street = 'wall';
   assert.throws(() => validateDefinition(wrong), /unknown underlay block/);
+});
+
+/** Every piece whose minimum corner lies in the given layers. */
+function piecesIn(y0: number, y1: number) {
+  const out: Array<NonNullable<ReturnType<typeof pieceAt>>> = [];
+  const hx = world.sizeX / 2;
+  const hz = world.sizeZ / 2;
+  for (let y = y0; y < y1; y++) {
+    for (let z = -hz; z < hz; z++) {
+      for (let x = -hx; x < hx; x++) {
+        const p = pieceAt(world, x, y, z, P);
+        if (p && p.x === x && p.y === y && p.z === z) out.push(p);
+      }
+    }
+  }
+  return out;
+}
+
+test('every cell belongs to one valid piece of an allowed size', () => {
+  const allowed = new Set(PIECE_SIZES.flatMap(([a, b]) => [`${a}x${b}`, `${b}x${a}`]));
+  const hx = world.sizeX / 2;
+  const hz = world.sizeZ / 2;
+  // The top two brick rows of ground and everything above them.
+  for (let y = world.groundTop - 2 * P; y < world.height; y++) {
+    for (let z = -hz; z < hz; z++) {
+      for (let x = -hx; x < hx; x++) {
+        const p = pieceAt(world, x, y, z, P);
+        if (!p) continue;
+        assert.ok(allowed.has(`${p.w}x${p.d}`), `size ${p.w}x${p.d}`);
+        assert.ok(p.x + p.w <= hx && p.z + p.d <= hz, 'inside the map');
+        // All cells of the piece agree on material and origin.
+        for (let py = p.y; py < p.y + p.h; py++) {
+          for (let dz = 0; dz < p.d; dz++) {
+            for (let dx = 0; dx < p.w; dx++) {
+              const q = pieceAt(world, p.x + dx, py, p.z + dz, P);
+              assert.deepEqual(q, p);
+            }
+          }
+        }
+      }
+    }
+  }
+});
+
+test('streets and the sports field mostly use 2x4 plates', () => {
+  const surface = piecesIn(world.groundTop - 1, world.groundTop);
+  for (const id of [BLOCK_IDS.street, BLOCK_IDS.sport]) {
+    const cells = (big: boolean) =>
+      surface
+        .filter((p) => p.id === id && (!big || p.w * p.d === 8))
+        .reduce((n, p) => n + p.w * p.d, 0);
+    assert.ok(cells(true) / cells(false) > 0.7, `id ${id}`);
+  }
+});
+
+test('gravel plates are 1x1; other materials mix many sizes', () => {
+  const ground = piecesIn(world.groundTop - P, world.groundTop);
+  const gravel = ground.filter((p) => p.id === BLOCK_IDS.gravel);
+  assert.ok(gravel.length > 0);
+  assert.ok(gravel.every((p) => p.w === 1 && p.d === 1));
+  const sizes = (id: number) =>
+    new Set(ground.filter((p) => p.id === id).map((p) => `${p.w}x${p.d}`));
+  assert.ok(sizes(BLOCK_IDS.grass).size >= 6, 'grass sizes');
+  assert.ok(sizes(BLOCK_IDS.earth).size >= 6, 'earth sizes');
+  // Walls are one stud thick, so their bricks are 1xN.
+  const walls = piecesIn(world.groundTop, world.height).filter(
+    (p) => p.id === BLOCK_IDS.wall,
+  );
+  assert.ok(walls.some((p) => p.w * p.d >= 3));
+  assert.ok(walls.every((p) => Math.min(p.w, p.d) === 1 && p.h === P));
+});
+
+test('piece layout is deterministic and validated', () => {
+  const again = compileMap(def);
+  assert.equal(Buffer.compare(again.shape, world.shape), 0);
+  const bad: MapDefinition = structuredClone(def);
+  (bad.pieces as Record<string, string>).street = 'huge';
+  assert.throws(() => validateDefinition(bad), /unknown style huge/);
+  const unknown: MapDefinition = structuredClone(def);
+  (unknown.pieces as Record<string, string>).lava = 'large';
+  assert.throws(() => validateDefinition(unknown), /unknown block lava/);
+  assert.equal(getBlock(world, 0, world.height - 1, 0), AIR);
 });

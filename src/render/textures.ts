@@ -47,10 +47,10 @@ function plastic(
   noise = 0.04,
 ): PixelFn {
   return (x, y, rand) => {
+    // Only the one-pixel border is darker: it is the seam, drawn just at
+    // piece outlines (REQ-029), so no other edge highlight is used.
     const seam = isEdge(x, y) ? 0.72 : 1;
-    // Slight highlight toward the upper-left inner edge, like molded plastic.
-    const bevel = x === 1 || y === TEXTURE_SIZE - 2 ? 1.08 : 1;
-    const s = (1 - noise + rand() * noise) * seam * bevel;
+    const s = (1 - noise + rand() * noise) * seam;
     return [
       Math.min(255, rgb[0] * s),
       Math.min(255, rgb[1] * s),

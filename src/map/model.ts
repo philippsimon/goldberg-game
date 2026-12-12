@@ -19,6 +19,12 @@ export interface VoxelWorld {
    * 0 means a 1x1 piece.
    */
   shape: Uint8Array;
+  /**
+   * How pieces were laid out (REQ-029): seed and a style code per block id
+   * (index = id; 0 mixed, 1 large, 2 single). Stored in the map file
+   * instead of every cell's shape, and replayed when loading.
+   */
+  pieceRecipe?: { seed: number; styles: Uint8Array };
 }
 
 export function createWorld(
