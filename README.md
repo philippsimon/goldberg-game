@@ -24,7 +24,7 @@ pointer). A left click breaks the piece under the crosshair, which is shown in a
 lighter tint; a right
 click places the piece shown in the picker bar
 ([REQ-030](docs/requirements/REQ-030.md)): `1`–`7` choose the size (1×1 to
-2×4), `Q`/`E` or the mouse wheel the material, and `R` rotates it. A white line frame previews where it will go.
+2×4; `8` and `9` are 2×2 and 2×4 Duplo bricks), `Q`/`E` or the mouse wheel the material, and `R` rotates it. A white line frame previews where it will go.
 Studs are drawn only near the player; slow devices switch to a low graphics
 level without studs automatically, and `G` (or `?quality=low` in the
 address) switches it by hand ([REQ-031](docs/requirements/REQ-031.md)).
@@ -62,10 +62,15 @@ centre point, with the terrain heights and the streets, paths, grass,
 sports pitches, playgrounds and sand of the open data below. Buildings
 from the state's 3D building model follow in reviewed steps of at most
 two; until then their footprints are paved. Around it the surroundings
-continue to about 4 km in each direction in Duplo-size bricks (2 × 2 studs,
-two bricks high): terrain, streets, fields, forests, water and every
-building as a solid block, loaded as you approach and climbed one Duplo
-brick at a time ([REQ-038](docs/requirements/REQ-038.md)). Both parts
+continue to about 4 km in each direction in Duplo bricks: terrain, streets,
+fields, forests, water and every building as a solid block, loaded as you
+approach and climbed one Duplo brick at a time
+([REQ-038](docs/requirements/REQ-038.md)). These are 2 × 2 and 2 × 4 Duplo
+bricks of the usual Duplo size (each Duplo stud covers 2 × 2 toy studs, a
+Duplo brick is two toy bricks high). Near the player you can take them out
+and put new ones in with keys 8 and 9, and stack toy bricks of at least
+2 × 2 studs on their studs; changes are not saved between visits
+([REQ-040](docs/requirements/REQ-040.md)). Both parts
 show more landscape types from the same data
 ([REQ-039](docs/requirements/REQ-039.md)): streets, paving, sports
 surfaces, water and rails are flat tiles without studs; ponds, pools and
@@ -76,7 +81,7 @@ meadows, garden beds, flower beds, building sites and railway tracks
 have their own plates. Trees inside areas stand on an approximate grid,
 not at their surveyed places. There are 10 m of ground below the lowest point to dig into
 ([REQ-023](docs/requirements/REQ-023.md)). Near the player everything is
-made of pieces; farther away the world is drawn as Duplo-size blocks and
+made of pieces; farther away the world is drawn as Duplo blocks and
 then as big boxes, which keeps large maps fast
 ([REQ-037](docs/requirements/REQ-037.md)). The earlier hand-made map with
 two buildings ([REQ-020](docs/requirements/REQ-020.md),
