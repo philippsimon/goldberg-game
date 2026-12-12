@@ -54,22 +54,48 @@ the map. The lowest brick cannot be broken. The world is built from toy-brick vo
 ([REQ-028](docs/requirements/REQ-028.md)), each with a stud on top. Grass,
 streets, and the yard are plates on two gravel-grey or earth plates. Pieces
 come in 1×1 to 2×4 studs ([REQ-029](docs/requirements/REQ-029.md)), and a
-click removes the whole piece. It contains brick
-approximations of the first two buildings
-([REQ-020](docs/requirements/REQ-020.md)), satellite-style ground surfaces
-([REQ-021](docs/requirements/REQ-021.md)), and 10 m (23 bricks) of ground
-that can be dug out ([REQ-023](docs/requirements/REQ-023.md)).
+click removes the whole piece.
+
+The game opens the real Goldberg area
+([REQ-036](docs/requirements/REQ-036.md)): about 600 m × 600 m around a
+centre point, with the terrain heights and the streets, paths, grass,
+sports pitches, playgrounds and sand of the open data below. Buildings
+follow in reviewed steps of at most two; until then their footprints are
+paved. There are 10 m of ground below the lowest point to dig into
+([REQ-023](docs/requirements/REQ-023.md)). Near the player everything is
+made of pieces; farther away the world is drawn as Duplo-size blocks and
+then as big boxes, which keeps large maps fast
+([REQ-037](docs/requirements/REQ-037.md)). The earlier hand-made map with
+two buildings ([REQ-020](docs/requirements/REQ-020.md),
+[REQ-021](docs/requirements/REQ-021.md)) is still available with
+`?map=goldberg`.
+
+### Map data
+
+The Goldberg area is built from open data, not from Google or Bing maps,
+whose terms forbid deriving data from their imagery:
+
+- terrain heights: digital terrain model DGM1, © LGL, www.lgl-bw.de
+  (Datenlizenz Deutschland);
+- ground features: © OpenStreetMap contributors (ODbL).
+
+[scripts/import-area.ts](scripts/import-area.ts) turns the downloads into
+[maps/goldberg-area/](maps/goldberg-area) (see its README for the licences);
+[maps/goldberg-area.yaml](maps/goldberg-area.yaml) records the centre and
+the import command. The game shows the attribution in the bottom corner.
 
 ### Editing the map
 
-The map is authored in [maps/goldberg.yaml](maps/goldberg.yaml) and compiled
-to a compact binary the game loads ([REQ-022](docs/requirements/REQ-022.md)):
+Every `maps/*.yaml` file is compiled to a compact, gzip-compressed binary
+the game loads ([REQ-022](docs/requirements/REQ-022.md)):
 
 ```sh
-npm run map:generate   # compile maps/goldberg.yaml -> public/maps/goldberg.gmb
-npm run map:check      # verify the compiled map is up to date
+npm run map:generate   # compile maps/*.yaml -> public/maps/*.gmb
+npm run map:check      # verify the compiled maps are up to date
 ```
 
+The hand-made map in [maps/goldberg.yaml](maps/goldberg.yaml) works as
+follows.
 Coordinates in the YAML are real-world meters; the compiler converts them to
 studs and plate layers (1 stud ≈ 0.365 m, 1 brick ≈ 0.44 m = 3 plates). The
 `ground.underlay` table sets which plate lies under each surface type, and
@@ -246,6 +272,8 @@ No live services, accounts, secrets, or paid resources are needed for planning.
 
 ## License
 
-The code is released under the [MIT License](LICENSE). This does not grant
+The code is released under the [MIT License](LICENSE). The map data in
+[maps/goldberg-area/](maps/goldberg-area) keeps its own licences (LGL
+Datenlizenz Deutschland and OpenStreetMap ODbL). The MIT License does not grant
 rights to any third-party names, logos or assets
 (LEGO, Minecraft), which the project does not include.
