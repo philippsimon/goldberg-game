@@ -37,6 +37,15 @@ buildings:
   - DEBW_001000spBb4
   - DEBW_001000spBvl
   - DEBW_001000spBl5
+  # Step 3 (owner request 2026-12-12: all school buildings including the
+  # sports hall): the fourth school wing (LoD2 use 31001_3021), the sports
+  # hall (31001_3211) and three structures joined to them (two canopies,
+  # 51009_1610, and one other structure, 51009_9999).
+  - DEBW_001000spBvf
+  - DEBW_001000spzUd
+  - DEBW_001000spJei
+  - DEBW_001000spJgJ
+  - DEBW_001000spJdZ
 # Surroundings up to about 4 km in Duplo-size bricks (REQ-038), from
 # goldberg-surroundings/ (created by scripts/import-surroundings.ts from
 # two Overpass extracts, ground features and waterways/railways/trees, with
