@@ -5,10 +5,10 @@
 #   (Datenlizenz Deutschland, © LGL, www.lgl-bw.de);
 # - features.json: OpenStreetMap ground features
 #   (© OpenStreetMap contributors, ODbL 1.0).
-# Centre (provisional, REQ-036): 48.6980 N, 9.0110 E; 300 m to each side.
+# Centre (owner-chosen site, REQ-036): 48.6989 N, 9.0130 E; 300 m to each side.
 # Import command used:
 #   npx tsx scripts/import-area.ts --osm <map.osm> --dgm <dgm1 dir>
-#     --lat 48.6980 --lon 9.0110 --half 300 --name goldberg-area
+#     --lat 48.6989 --lon 9.0130 --half 300 --name goldberg-area
 
 name: goldberg-area
 type: area
