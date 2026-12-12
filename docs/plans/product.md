@@ -59,9 +59,9 @@ shortlist candidates, not three Minecraft world importers.
 
 ## 3. Player and operator stories
 
-- A student explores a block-based school environment in a browser using touch
+- A player explores a block-based environment in a browser using touch
   or keyboard controls and recognizes walls, windows, doors, roofs, and greenery.
-- A room operator uses an authorized, synthetic or permission-reviewed school
+- A room operator uses an authorized, synthetic or permission-reviewed
   world without revealing it to uninvited players.
 - A map author exports an application-world snapshot to the approved Bedrock
   subset without silent material substitutions or modifications to the source.
@@ -69,7 +69,7 @@ shortlist candidates, not three Minecraft world importers.
   or recovery message rather than a frozen or empty scene.
 
 Appearance does not choose the genre. Keep cooperative exploration/puzzles,
-mini-games, and school-life role play as conditional MVP directions. Building,
+mini-games, and role play as conditional MVP directions. Building,
 survival, inventory, crafting, and combat are not implied by "looks like Minecraft."
 
 ## 4. Options and recommendation
@@ -164,7 +164,7 @@ A browser cannot simply use a native Node LevelDB binding or assume direct acces
 to a live Minecraft database. Compare a browser-compatible/WASM codec with an
 offline or server-side conversion boundary. TypeScript remains the application
 language; conversion placement, codec dependencies, and data movement need owner
-approval. Avoid server upload by default until school-world privacy is reviewed.
+approval. Avoid server upload by default until world privacy is reviewed.
 
 **Proposed subset:** one approved dimension; static block geometry; approved
 materials and necessary states. Entities, inventories, commands, redstone,
@@ -241,7 +241,7 @@ only after verification and owner approval.
 - Treat touch navigation, UI focus, collision, resizing, pause/resume, and graphics
   context loss as game requirements to design, not automatic framework behavior.
 - Room isolation must apply to world/chunk delivery as well as player actions.
-  Do not publicly expose a school world because its renderer runs locally.
+  Do not publicly expose a private world because its renderer runs locally.
 
 ## 7. Verification proposal
 
@@ -250,7 +250,7 @@ targets below are **proposed**, pending owner approval.
 
 | Check | Setup and observable evidence | Requirement |
 | --- | --- | --- |
-| Visual review | Synthetic school-like scene contains every palette category; owner reviews block style and original assets | REQ-012/014 |
+| Visual review | Synthetic scene contains every palette category; owner reviews block style and original assets | REQ-012/014 |
 | Export fidelity, future implementation | Export an application snapshot to a new world, open in selected Bedrock release, inspect supported positions/states; verify source unchanged | REQ-013/017 |
 | Invalid snapshot/export failure | Unsupported materials/states, oversized snapshots, encoding/packaging failure, and cancellation yield explicit diagnostics and no partial success claim | REQ-013/017 |
 | Target-version evidence | Verify exact stable release and maintained writer support; use independent output/fixture checks rather than assume newest means most used | REQ-018 |
@@ -263,7 +263,7 @@ Proposed benchmark fixture: **128 x 128 x 64 possible block positions** with
 synthetic buildings, grass, trees, and glass; document occupancy and visible-face
 count so results are reproducible. Proposed chunk edge: **16 blocks**; compare
 **32- and 64-block draw distances**, with a low-quality pixel-ratio cap of **1.5**.
-These are benchmark settings, not approved map limits or actual school dimensions.
+These are benchmark settings, not approved map limits or actual real-world dimensions.
 
 Proposed performance gate on every selected device: average **at least 30 FPS**
 and **p95 frame interval no more than 33.3 ms** over a **120-second** scripted
@@ -281,7 +281,7 @@ load budgets remain unapproved rather than guessed.
 | Tablet models, browser versions, and available test equipment | Experience Planner + owner | Resolve Q-006/Q-014 before compatibility commitments |
 | Babylon.js release and license verification | Multiplayer Architect | Framework accepted; verify and pin the release separately |
 | Palette and genre | Gameplay Planner + owner | Separate visual approval from gameplay-mechanics approval |
-| School representation and asset/data rights | Safety and Privacy Planner | Use synthetic worlds and original assets until permission gates clear |
+| Real-world representation and asset/data rights | Safety and Privacy Planner | Use synthetic worlds and original assets until permission gates clear |
 | Codec location and conversion privacy | Multiplayer Architect + Safety and Privacy Planner | Compare local/offline/server options without assuming upload permission |
 | Test acceptance and pilot evidence | Delivery Planner | Integrate approved device and interchange gates into milestones |
 
@@ -299,7 +299,7 @@ dominate technical feasibility.
   verified current stable release; no usage or ease-of-implementation claim is proven.
 - [Open questions](../open-questions.md): Q-015 framework selection is resolved;
   Q-011 direction is resolved with packaging still open, and Q-014 is narrowed to
-  modern tablets. No school/device/genre facts are invented.
+  modern tablets. No real-world/device/genre facts are invented.
 
 ## 10. Handoff and validation performed
 

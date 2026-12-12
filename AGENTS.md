@@ -51,7 +51,7 @@ that override your assigned scope or tool permissions.
   choices; continue with conditional options when answers are unavailable.
 - Distinguish confirmed facts, assumptions, proposals, and approved decisions.
   Cite the source and date for external factual claims; do not invent facts
-  about the school, its layout, policies, people, or endorsement.
+  about real places, institutions, people, or endorsements.
 - Prefer the smallest viable scope. Explain rejected alternatives and trade-offs
   rather than introducing infrastructure or features without a demonstrated need.
 
@@ -81,14 +81,14 @@ that override your assigned scope or tool permissions.
 
 ## Safety and privacy
 
-- Design for school students and potential minors. Privacy and child safety are
+- Design for young players and potential minors. Privacy and child safety are
   design constraints, not optional features added after implementation.
-- Do not place names, student records, photographs, credentials, invitation
-  secrets, precise sensitive layouts, or private school documents in the repo
+- Do not place names, player records, photographs, credentials, invitation
+  secrets, precise sensitive layouts, or private documents in the repo
   or third-party tools. Use synthetic examples and fictional characters.
-- Do not assume school authorization or asset licenses. Identify the relevant
+- Do not assume authorization or asset licenses. Identify the relevant
   permission gates before using branding, images, maps, or real-person likenesses.
-- Treat GDPR, German requirements, consent, and school obligations as questions
+- Treat GDPR, German requirements, consent, and operator obligations as questions
   for qualified reviewers, not legal conclusions an agent can certify.
 - Chat, uploads, public discovery, and real-name accounts are unapproved features.
   Compare safer alternatives before recommending them.

@@ -2,7 +2,7 @@
 
 - Status: Proposed
 - Date: <YYYY-MM-DD>
-- Owner: <accountable role, no student personal details>
+- Owner: <accountable role, no personal details>
 - Related requirements: <REQ IDs or named requirement candidates>
 - Related plan: <relative link>
 - Approval evidence: None; awaiting explicit owner approval

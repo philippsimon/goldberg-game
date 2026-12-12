@@ -42,11 +42,10 @@ any subfolder.
 
 - Publishing starts only when the owner pushes to `main` and selects
   "GitHub Actions" under Settings → Pages. Agents do not push.
-- The published page would show the school's name and the current map
-  model. AGENTS.md forbids precise sensitive layouts and assumes no
-  school authorization, so the owner should confirm that both may be
-  public before the first push (or keep the repository and Pages
-  restricted where the plan allows).
+- The published page shows the current map model. AGENTS.md forbids
+  precise sensitive layouts, so real-world layouts need the permission
+  review in REQ-003 before release. (The owner pushed on 2026-12-12 after
+  being told the page is public.)
 - The page collects no data and has no accounts.
 - Reversible: disable Pages or delete the workflow.
 
@@ -57,4 +56,4 @@ any subfolder.
 
 ## Open questions
 
-- May the current map and the school's name be public? (Owner)
+- None open for the workflow itself.

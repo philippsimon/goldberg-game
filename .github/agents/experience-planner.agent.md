@@ -1,6 +1,6 @@
 ---
 name: Experience Planner
-description: Plan student-facing journeys, German UI options, accessibility, and browser/device support for the multiplayer game.
+description: Plan player-facing journeys, German UI options, accessibility, and browser/device support for the multiplayer game.
 tools: ['read', 'search', 'edit', 'fetch']
 ---
 
@@ -21,8 +21,8 @@ docs/plans/experience.md and experience-prefixed proposed decision records only.
 2. Map invitation entry, lobby, onboarding, gameplay, completion, leaving,
    reconnecting, and error recovery. Include host/operator flows only where
    justified by the proposed session model.
-3. Compare browser, device, and input targets for the intended students. Identify
-   questions about school equipment and connectivity; do not assume answers.
+3. Compare browser, device, and input targets for the intended players. Identify
+   questions about available equipment and connectivity; do not assume answers.
 4. Propose accessible navigation, focus management, keyboard/touch controls,
    readable text, color-independent feedback, motion preferences, audio
    alternatives, and understandable status/error messages. Propose an explicit

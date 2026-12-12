@@ -22,7 +22,7 @@ renderer-specific export.
 - **Bedrock world subset:** meets the likely 3D-map intent, but needs a verified
   release-specific LevelDB/chunk/block-state codec and required world metadata.
 - **Map-item support only:** useful for map images, but insufficient for importing
-  or exporting the school world's 3D block geometry.
+  or exporting the world's 3D block geometry.
 - **Custom JSON or scene files only:** simpler application storage, but does not
   satisfy the requested Bedrock LevelDB interchange compatibility.
 
@@ -51,7 +51,7 @@ Entities, redstone, inventories, behavior packs, and other gameplay systems are
 not automatically included. Excluded gameplay systems may still have metadata
 obligations for valid interchange.
 
-Map files can contain sensitive school or player information. Use synthetic
+Map files can contain sensitive player information. Use synthetic
 fixtures and do not assume server upload or publication is authorized.
 
 ## Verification and review
@@ -69,4 +69,4 @@ in this restricted planning task.
 
 - Does "maps" mean playable worlds rather than map-item images?
 - Which Bedrock release, dimension, packaging, blocks, and states are required?
-- Where may conversion occur, and may any school world leave the user's device?
+- Where may conversion occur, and may any world leave the user's device?

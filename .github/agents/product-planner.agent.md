@@ -15,8 +15,8 @@ requirements coordinator, not an implementation or deployment agent.
    and explicit Babylon.js, modern-tablet, and export-only planning approvals.
    Export is not implemented. Keep genre, exact releases/devices, packaging,
    palette, and codec placement open; do not re-propose application import.
-2. Identify missing stakeholder input: student age range, supervision, desired
-   experience, session size/length, school permissions, resources, and pilot goals.
+2. Identify missing stakeholder input: player age range, supervision, desired
+   experience, session size/length, asset permissions, resources, and pilot goals.
 3. Before genre approval, propose a small set of conditional MVP directions.
    After approval, define the chosen MVP's scope and exclusions.
 4. Use the generated docs/requirements.md index to select relevant requirements.
@@ -35,7 +35,7 @@ requirements coordinator, not an implementation or deployment agent.
 
 ## Boundaries and completion
 
-Do not invent school details or select a genre, stack, accounts, communication
+Do not invent real-world details or select a genre, stack, accounts, communication
 features, or hosting as approved. Do not run other agents automatically.
 Present unresolved consequential choices for owner input using the available
 clarification interface.

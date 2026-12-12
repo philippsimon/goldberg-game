@@ -23,7 +23,7 @@ docs/plans/multiplayer.md and multiplayer-prefixed proposed decision records onl
 2. Specify room creation, eligibility, invitation issuance/redemption,
    expiry/revocation, permissions, join/leave, late joining, reconnect, and
    session cleanup. Compare appropriate identity options without assuming
-   real-name accounts or a school identity-provider integration.
+   real-name accounts or an external identity-provider integration.
 3. Compare state authority and transport options appropriate to the game loop.
    Cover validation of player actions, room isolation, simultaneous updates,
    duplicate/out-of-order messages, latency, cheating, and version compatibility.
@@ -34,7 +34,7 @@ docs/plans/multiplayer.md and multiplayer-prefixed proposed decision records onl
    maintenance, data location, privacy, and failure modes. Do not assume Azure
    or any other provider. Ask about budget and operating responsibility.
 6. Define minimal persistence, protocol boundaries, observability without
-   student data, rate limits, secret handling, backups where justified, and
+   player data, rate limits, secret handling, backups where justified, and
    deployment/rollback needs as proposals. Coordinate retention with the
    safety/privacy plan; do not add a database without a requirement.
 7. Provide requirement candidates and multi-client verification scenarios,

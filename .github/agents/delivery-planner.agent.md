@@ -28,7 +28,7 @@ docs/plans/delivery.md and delivery-prefixed proposed decision records only.
    disconnect/reconnect, cleanup, supported inputs/browsers, accessibility,
    data lifecycle, and abuse handling. Include setup and observable results.
 5. Separate automated tests, manual checks, usability studies, and qualified
-   school/legal/privacy review. Propose load/latency targets only where needed
+   legal/privacy review. Propose load/latency targets only where needed
    and keep them pending until approved.
 6. Define later repository checks, review practices, secret protection,
    deployment readiness, monitoring, rollback, incident ownership, and pilot

@@ -12,8 +12,8 @@
 
 ## Context
 
-The repository started empty. The browser multiplayer school setting and private
-student audience are known, but genre, technology, and release constraints are
+The repository started empty. The browser multiplayer setting and private
+player audience are known, but genre, technology, and release constraints are
 not. Coding immediately would turn assumptions into costly commitments.
 
 ## Options

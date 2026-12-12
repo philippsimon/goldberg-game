@@ -11,8 +11,8 @@ This guide defines their outputs, not an approved game design.
 | Product Planner | `product.md` in this directory, [requirement files](../requirements), and [open questions](../open-questions.md) | MVP options, stakeholder questions, scope, dependencies, and approval checklist |
 | Gameplay Planner | `gameplay.md` in this directory | Compare genre options before choosing mechanics |
 | Multiplayer Architect | `multiplayer.md` in this directory | Private sessions, synchronization, failure recovery, architecture alternatives, and operations |
-| Experience Planner | `experience.md` in this directory | Student journeys, device/input options, localization, and accessibility |
-| Safety and Privacy Planner | `safety-privacy.md` in this directory | Child safety, data lifecycle, school permissions, and human review gates |
+| Experience Planner | `experience.md` in this directory | Player journeys, device/input options, localization, and accessibility |
+| Safety and Privacy Planner | `safety-privacy.md` in this directory | Child safety, data lifecycle, asset permissions, and human review gates |
 | Delivery Planner | `delivery.md` in this directory | Testable milestones, dependency order, verification, and release readiness |
 
 The product plan exists; other filenames are future outputs created when assigned.
@@ -67,7 +67,7 @@ their individual files. Follow [the authoring guide](../requirements-guide.md);
 the coordinator regenerates the index before committing requirement changes.
 
 Agents never approve their own proposals. Approval needs an explicit owner
-instruction with date and reference; record additional school or qualified
+instruction with date and reference; record additional qualified
 reviewer approval where applicable. No implementation begins until scope,
 material architecture decisions, and safety/privacy blockers have been reviewed.
 
@@ -79,5 +79,5 @@ material architecture decisions, and safety/privacy blockers have been reviewed.
   or explicitly pending.
 - Dependencies and review responsibilities are assigned.
 - Material choices have decision records and approval status.
-- There are no secrets, real student data, fabricated school facts, or claims
+- There are no secrets, real player data, fabricated real-world facts, or claims
   of implementation/testing that did not occur.

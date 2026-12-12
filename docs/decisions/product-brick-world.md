@@ -29,13 +29,13 @@ and 2023 ([IPKat](https://ipkitten.blogspot.com/2023/12/general-court-maintains-
 
 ## Options
 
-- **Voxel = 1×1 brick, real-size campus at minifigure scale (proposed):**
+- **Voxel = 1×1 brick, real-size area at minifigure scale (proposed):**
   bricks read clearly, layer count stays moderate, and buildings have
   believable proportions next to figures.
 - **Voxel = 1×1 plate:** finer vertical detail (plates, slopes later) but
   three times the layers and meshing work.
 - **Keep today's block counts:** least work, but a figure four bricks tall
-  would reach a building's shoulders and the campus would look miniature.
+  would reach a building's shoulders and the area would look miniature.
 
 ## Decision and rationale
 
@@ -73,6 +73,6 @@ brick-aligned height, so the alignment holds for the generated map.
 
 ## Open questions
 
-- Real-size campus? Keep Bedrock export planned? (Brick or plate: both,
+- Real-size area? Keep Bedrock export planned? (Brick or plate: both,
   answered by REQ-028.)
 - Who reviews the branding and figure-shape question before release?
