@@ -35,10 +35,17 @@ Select **Babylon.js** following explicit owner approval. Modular TypeScript
 packages, **WebGL2 as the proposed baseline**, and no mandatory WebGPU path remain
 implementation recommendations. Its balance of typed APIs and game-oriented
 facilities informed the recommendation accepted by the owner.
-The comparison is preliminary; no live sources or releases were checked in this
-restricted planning session and no framework was installed.
+The comparison is preliminary; no live sources or releases were checked in the
+original restricted planning session and no framework was installed.
+Coordinator verification on 2026-12-12: `@babylonjs/core` 9.39.0 is the current
+npm release under Apache-2.0 with bundled TypeScript declarations, and the
+official documentation states the engine requests a WebGL2 context and
+transparently falls back to WebGL1. This verifies license and availability
+only; no release is pinned and no framework was installed.
 
-Do not promise WebGL1 support. If the approved tablet matrix requires it, verify
+Do not promise WebGL1 support. The engine documents an automatic WebGL1
+fallback, but this project does not promise WebGL1-only devices; the approved
+tablet matrix governs. If that matrix requires WebGL1, verify
 the selected release's capabilities and revisit this proposal. A graphics API
 feature check does not certify tablet performance.
 

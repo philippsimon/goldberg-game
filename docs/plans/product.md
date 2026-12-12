@@ -32,24 +32,25 @@ Privacy/accessibility proposals [REQ-008](../requirements/REQ-008.md) and
 [Babylon.js selection](../decisions/product-rendering-framework.md) is accepted
 from the owner's follow-up, not from agent self-approval.
 
-**Evidence limitation:** this agent has no web-fetch, terminal, or browser tools.
-The comparison below is a preliminary engineering assessment based on known
-framework architecture, not a fresh check of current releases or documentation.
-The reference URLs below are verification targets, not sources claimed to have
-been accessed on this date. Version-specific capabilities must be confirmed
-before adopting a dependency.
+**Evidence status (updated 2026-12-12):** the original evaluation was written by
+a planner without web access, so every reference was a verification target only.
+On 2026-12-12 the execution-capable coordinator fetched the sources below and
+recorded per-reference findings. Items not actually accessed remain marked
+unverified. A verified current version or license is dated evidence, not a
+pinned-release decision; release pinning and the broader stack remain
+provisional pending owner approval.
 
-| Reference to verify | Purpose |
-| --- | --- |
-| [Owner-supplied Map item format](https://minecraft.wiki/w/Map_item_format) | Separate map-item data from playable world data |
-| [Bedrock level format](https://minecraft.wiki/w/Bedrock_Edition_level_format) | Verify world metadata, LevelDB variant, chunk/subchunk records, and block palettes |
-| [Babylon.js documentation](https://doc.babylonjs.com/) | Verify typed engine APIs, graphics backends, meshes, picking, cameras, and touch input |
-| [Babylon.js engine repository](https://github.com/BabylonJS/Babylon.js) | Verify selected release, package layout, and Apache-2.0 licensing |
-| [Three.js documentation](https://threejs.org/docs/) | Verify current WebGLRenderer requirements, geometry, instancing, and controls |
-| [Three.js repository](https://github.com/mrdoob/three.js) | Verify release-specific WebGL support, TypeScript declarations, and MIT licensing |
-| [PlayCanvas engine documentation](https://developer.playcanvas.com/user-manual/engine/) | Verify TypeScript use, render backends, batching, and input |
-| [PlayCanvas engine repository](https://github.com/playcanvas/engine) | Verify selected release and MIT licensing separately from hosted editor terms |
-| [WebGL2 browser compatibility](https://developer.mozilla.org/en-US/docs/Web/API/WebGL2RenderingContext#browser_compatibility) | Inform a real-device matrix; not a performance guarantee |
+| Reference | Purpose | Verification status (2026-12-12) |
+| --- | --- | --- |
+| [Owner-supplied Map item format](https://minecraft.wiki/w/Map_item_format) | Separate map-item data from playable world data | Verified: map items store their data outside the item, as numbered entries inside the world's LevelDB in Bedrock. Confirms map-item data is not the 3D world format. |
+| [Bedrock level format](https://minecraft.wiki/w/Bedrock_Edition_level_format) | Verify world metadata, LevelDB variant, chunk/subchunk records, and block palettes | Verified: Bedrock worlds use a Mojang-modified Google LevelDB with zlib support; `level.dat` is little-endian NBT behind an 8-byte header; chunk keys combine little-endian x/z, an optional dimension, a record-tag byte, and a signed subchunk Y index; blocks and biomes use palettes. The wiki page is itself flagged "needs update", so record details must be re-confirmed against the pinned release. |
+| [Babylon.js documentation](https://doc.babylonjs.com/) | Verify typed engine APIs, graphics backends, meshes, picking, cameras, and touch input | Partially verified: the official WebGL2 support page states the engine requests a WebGL2 context and transparently falls back to WebGL1 (`engine.webGLVersion`). Mesh/picking/touch API details were not exhaustively re-checked. |
+| [Babylon.js engine repository](https://github.com/BabylonJS/Babylon.js) | Verify selected release, package layout, and Apache-2.0 licensing | Partially verified via the npm registry: `@babylonjs/core` 9.39.0 current, Apache-2.0, bundles TypeScript declarations. The repository itself was not opened (GitHub API unavailable from the verification environment). |
+| [Three.js documentation](https://threejs.org/docs/) | Verify current WebGLRenderer requirements, geometry, instancing, and controls | Not verified: the docs site was not fetched; current `WebGLRenderer` WebGL requirements remain to confirm before any reconsideration. |
+| [Three.js repository](https://github.com/mrdoob/three.js) | Verify release-specific WebGL support, TypeScript declarations, and MIT licensing | Partially verified via the npm registry: `three` 0.187.0 current, MIT, with no bundled type declarations (typings ship separately as `@types/three`, unverified). |
+| [PlayCanvas engine documentation](https://developer.playcanvas.com/user-manual/engine/) | Verify TypeScript use, render backends, batching, and input | Not verified: the engine user manual was not fetched. |
+| [PlayCanvas engine repository](https://github.com/playcanvas/engine) | Verify selected release and MIT licensing separately from hosted editor terms | Partially verified via the npm registry: `playcanvas` 2.24.4 current, MIT, bundles TypeScript declarations. |
+| [WebGL2 browser compatibility](https://developer.mozilla.org/en-US/docs/Web/API/WebGL2RenderingContext#browser_compatibility) | Inform a real-device matrix; not a performance guarantee | Verified: MDN lists `WebGL2RenderingContext` as Baseline "Widely available" across browsers since September 2021. Still not a device performance guarantee. |
 
 Known architecture distinctions: Babylon.js is a TypeScript game-oriented engine;
 Three.js is a lower-level rendering library commonly used from TypeScript;
@@ -77,17 +78,21 @@ survival, inventory, crafting, and combat are not implied by "looks like Minecra
 
 | Criterion | Babylon.js | Three.js | PlayCanvas engine |
 | --- | --- | --- | --- |
-| TypeScript fit | Strong: engine designed in TypeScript with typed APIs | Strong application fit; verify matching declarations for the pinned package | Suitable for TypeScript applications; verify declarations for the pinned package |
-| Tablet graphics route | WebGL baseline recommended; verify WebGL2 support and any WebGL1 fallback on chosen release | Modern WebGLRenderer uses WebGL2; do not assume older WebGL1-only devices work | Verify current WebGL2 baseline and any legacy fallback; mobile focus is not certification |
+| TypeScript fit | Strong: TypeScript engine; `@babylonjs/core` bundles declarations (verified 2026-12-12) | Strong application fit; npm package bundles no declarations, so `@types/three` must match the pinned release (metadata verified 2026-12-12) | Suitable; npm package bundles declarations (verified 2026-12-12) |
+| Tablet graphics route | WebGL2 requested with a documented transparent WebGL1 fallback (docs verified 2026-12-12); real-device behavior still needs testing | Modern WebGLRenderer uses WebGL2 (unverified); do not assume older WebGL1-only devices work | Verify current WebGL2 baseline and any legacy fallback; mobile focus is not certification |
 | Voxel geometry | Custom meshes and instancing; game-oriented scene facilities reduce integration work | Excellent direct BufferGeometry/instancing control; more game facilities must be assembled | Meshes, batching/instancing, and entity/component facilities; custom voxel meshing still needed |
 | Cameras, picking, input | Useful built-in facilities; touch UX still requires design and testing | Raycasting and controls are available; integrate collision and touch gameplay explicitly | Game-oriented input/entity facilities; integrate the required touch gameplay |
 | Simple materials | Suitable for opaque blocks, glass, cutout foliage, and simple lighting | Suitable, with direct low-level material control | Suitable; verify material/pass choices on target devices |
 | Delivery trade-off | Best starting fit when building a small game with limited integration capacity; avoid importing unused features | Best alternative when a lean custom renderer and existing Three.js expertise matter most | Credible alternative for a team comfortable with its engine/workflow; no hosted editor required |
-| Licensing to verify | Apache-2.0 engine; assets and extensions checked separately | MIT library; assets and add-ons checked separately | MIT engine; hosted editor/service terms are separate |
+| Licensing (npm metadata verified 2026-12-12) | Apache-2.0 engine; assets and extensions checked separately | MIT library; assets and add-ons checked separately | MIT engine; hosted editor/service terms are separate |
 | Bedrock compatibility | No automatic Bedrock LevelDB compatibility | No automatic Bedrock LevelDB compatibility | No automatic Bedrock LevelDB compatibility |
 
 **Selected framework: Babylon.js**, approved by the owner on 2026-12-12.
 Modular TypeScript packages and a WebGL2 baseline remain recommendations.
+`@babylonjs/core` 9.39.0 (Apache-2.0) was the current release on 2026-12-12;
+this is dated evidence, not a pinned release. The release pin and the broader
+stack (packaging, codec placement, server/hosting) remain provisional pending
+an owner stack decision.
 It offers a favorable balance of typed APIs,
 custom geometry, scene/camera/input facilities, and game integration effort.
 This is a fit recommendation, not evidence that it is faster than the alternatives
@@ -135,11 +140,14 @@ performance requirement has been promoted to Confirmed.
 
 ### Bedrock compatibility boundary
 
-The linked map-item format is not a complete 3D world format. Bedrock world
+The linked map-item format is not a complete 3D world format (verified against
+the wiki on 2026-12-12: map items are stored as separate numbered LevelDB
+entries, not as the playable world). Bedrock world
 compatibility requires a release-specific contract for world metadata, its
 LevelDB variant, relevant chunk/subchunk records, and block palettes/states.
 A standard LevelDB library or browser IndexedDB database is not automatically
-binary-compatible with Bedrock's modified database implementation.
+binary-compatible with Bedrock's modified database implementation (verified:
+Bedrock uses a Mojang-modified LevelDB with zlib compression support).
 
 Keep three layers separate:
 
@@ -327,3 +335,13 @@ planning/decision conventions, and agent ownership; checked that all recommendat
 and numeric targets remain proposed except for explicit owner-approved choices.
 No sources were fetched and no commands,
 regeneration, benchmarks, or commit were performed by this restricted agent.
+
+Coordinator verification (2026-12-12): the execution-capable coordinator granted
+`fetch` to the product, multiplayer, experience, and safety/privacy planner
+configs; regenerated and checked the requirements index; and fetched the
+external references recorded in section 2 (minecraft.wiki level/map formats,
+the MDN WebGL2 baseline, the Babylon.js WebGL2 support page, and npm registry
+metadata for all three engines). The sub-agent harness did not expose `fetch`
+to the re-run Product Planner, so these fetches were performed by the
+coordinator session and the planner's provisional framing is preserved. No
+benchmarks, devices, codecs, or releases were tested or pinned.
