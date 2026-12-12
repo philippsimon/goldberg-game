@@ -29,30 +29,12 @@ buildingData: goldberg-area/buildings.json
 #     --lat 48.6989 --lon 9.0130 --half 300 --name goldberg-area
 ground: goldberg-area/ground.bin.gz
 photoTrees: goldberg-area/trees.json
-# Buildings are added in reviewed steps (REQ-036): first two, then five
-# per step, nearest to the school first; each entry is a LoD2 building id
-# and includes all of its parts.
-buildings:
-  # Step 1: the two two-storey school wings west of the centre.
-  - DEBW_001000spBvn
-  - DEBW_001000spBvm
-  # Step 2 (REQ-041 roofs): the five buildings nearest to these wings: a
-  # nursery building, a canopy, a shed with a gable roof, the east school
-  # wing and a house with a mixed roof.
-  - DEBW_001000spBs1
-  - DEBW_001000spJjv
-  - DEBW_001000spBb4
-  - DEBW_001000spBvl
-  - DEBW_001000spBl5
-  # Step 3 (owner request 2026-12-12: all school buildings including the
-  # sports hall): the fourth school wing (LoD2 use 31001_3021), the sports
-  # hall (31001_3211) and three structures joined to them (two canopies,
-  # 51009_1610, and one other structure, 51009_9999).
-  - DEBW_001000spBvf
-  - DEBW_001000spzUd
-  - DEBW_001000spJei
-  - DEBW_001000spJgJ
-  - DEBW_001000spJdZ
+# Buildings (REQ-036): all LoD2 buildings of the area (owner request
+# 2026-12-12: "alle weiteren fehlenden Gebäude"). Earlier reviewed steps
+# built the school first: its wings DEBW_001000spBvn, spBvm, spBvl and
+# spBvf, the sports hall spzUd and the structures joined to them (spJei,
+# spJgJ, spJdZ), then nearby buildings spBs1, spJjv, spBb4 and spBl5.
+buildings: all
 # A fence about 4 m high around the large sports ground (REQ-043, owner
 # 2026-12-12): five lattice fence elements (3185, two bricks each, about
 # 4.4 m) stacked on the outline of sports areas of at least 1500 m²

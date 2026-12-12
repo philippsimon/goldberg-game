@@ -51,7 +51,7 @@ interface AreaDefinition {
   features: string;
   /** LoD2 building file and the buildings (ids, with all parts) to build. */
   buildingData?: string;
-  buildings?: string[];
+  buildings?: string[] | 'all';
   /** Ground classes and tree points from aerial photos (REQ-045). */
   ground?: string;
   photoTrees?: string;
@@ -108,7 +108,10 @@ function compileSource(source: string): { name: string; world: VoxelWorld } {
           buildings: AreaBuilding[];
         }
       ).buildings;
-      for (const id of def.buildings) {
+      // `all` (owner request 2026-12-12): every building of the data.
+      const ids =
+        def.buildings === 'all' ? [...new Set(all.map((b) => b.id.split('#')[0]!))] : def.buildings;
+      for (const id of ids) {
         const parts = all.filter((b) => b.id === id || b.id.startsWith(`${id}#`));
         if (parts.length === 0) throw new Error(`${source}: unknown building ${id}`);
         buildings = buildings.concat(
