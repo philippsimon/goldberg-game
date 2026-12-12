@@ -1,0 +1,108 @@
+# Goldberg Multiplayer Game
+
+A planned browser-based multiplayer game set at Gemeinschaftsschule Goldberg
+in Sindelfingen, Germany.
+
+**Status:** project discovery and planning. There is no playable application yet,
+and no technology stack, game genre, or hosting provider has been selected.
+
+## Project brief
+
+The intended players are school students playing in private, invite-only groups.
+The game should use the school as its setting, without assuming permission to
+reproduce its buildings, branding, or real people.
+
+Documentation is in English. A German-first game interface is a proposal to
+evaluate during planning, not an approved requirement.
+
+The school setting does not imply school endorsement. Use fictional characters
+and placeholder locations until the necessary permissions and safety review are
+complete. Do not collect student information or publish school floor plans as
+part of discovery.
+
+## What is decided, and what is open?
+
+Confirmed:
+
+- A web multiplayer game.
+- Set at Gemeinschaftsschule Goldberg in Sindelfingen, Germany.
+- School students in private, invite-only groups.
+- English project documentation.
+- Documentation and planning agents before application implementation.
+
+Open:
+
+- Genre, core gameplay loop, learning goals, and win or completion conditions.
+- Age range, group size, session length, and supervision arrangements.
+- Fidelity of the school setting and permission to use school-related assets.
+- Identity, invitations, moderation, communication, and data retention.
+- Supported devices, accessibility targets, architecture, budget, and hosting.
+
+See [requirements](docs/requirements.md) for statuses, acceptance criteria, and
+open questions. See [decision records](docs/decisions/README.md) for proposals
+and approved decisions.
+
+## Planning agents
+
+Workspace custom agents live in [.github/agents](.github/agents). They plan and
+write documentation; they do not implement the game or provision services.
+
+| Agent | Responsibility | Main output |
+| --- | --- | --- |
+| [Product Planner](.github/agents/product-planner.agent.md) | Scope, requirements, dependencies, and approval gates | Requirements and planning overview |
+| [Gameplay Planner](.github/agents/gameplay-planner.agent.md) | Genre options, core loop, school setting, and progression | Gameplay feature plan |
+| [Multiplayer Architect](.github/agents/multiplayer-architect.agent.md) | Rooms, invitations, synchronization, persistence, and operations | Multiplayer feature plan |
+| [Experience Planner](.github/agents/experience-planner.agent.md) | Player journeys, German UI proposal, devices, and accessibility | Experience feature plan |
+| [Safety and Privacy Planner](.github/agents/safety-privacy-planner.agent.md) | Child safety, abuse prevention, data minimization, and permissions | Safety and privacy feature plan |
+| [Delivery Planner](.github/agents/delivery-planner.agent.md) | Milestones, acceptance tests, release gates, and risks | Delivery feature plan |
+
+### Use in VS Code
+
+1. Open this repository with GitHub Copilot enabled and the Copilot chat harness.
+2. Open **Chat: Open Customizations**, then **Agents**, and confirm the six
+   workspace agents are listed. Select one in the chat agent selector.
+3. Start with **Product Planner**:
+   > Review the project brief and open questions. Propose a bounded MVP and
+   > document requirements. Keep unapproved choices proposed; do not write code.
+4. Run **Gameplay Planner** next to compare game directions. Ask the project
+   owner to approve a direction before dependent plans assume it.
+5. Use the multiplayer, experience, and safety/privacy agents for their plans.
+   Early exploration can happen before genre approval, but dependent conclusions
+   must stay conditional. Run agents sequentially when their decisions depend
+   on one another.
+6. Use **Delivery Planner** to connect the plans to testable milestones. Return
+   to **Product Planner** to reconcile requirements and request owner approval.
+
+Example specialist prompt:
+
+> Plan your feature area using AGENTS.md and docs/plans/README.md. Write your
+> assigned feature plan and proposed decision records. Include alternatives,
+> requirement candidates, acceptance tests, dependencies, and unresolved questions.
+> Stop before implementation.
+
+Agent files are reusable configurations, not evidence that the plans have
+already been executed. If an agent is not listed, check the file errors in the
+customization editor and that the active harness supports Copilot custom agents.
+
+## AI-assisted development workflow
+
+1. **Discover:** establish user needs and constraints; record uncertainties.
+2. **Propose:** compare viable options and document trade-offs.
+3. **Approve:** the project owner approves scope and material decisions. Obtain
+   school approval and qualified legal/privacy review where applicable.
+4. **Implement later:** work in small, reviewable changes against approved
+   requirements, with tests and documentation updated together.
+5. **Verify:** demonstrate acceptance criteria, multiplayer failure handling,
+   accessibility, and safety before a supervised pilot or release.
+6. **Commit each completed task:** review and validate changes, then create a
+   focused local commit with a fitting summary and the requirement IDs delivered.
+   Distinguish planning work from implemented game behavior. Documentation-only
+   agents hand off to an execution-capable coordinator for committing; run their
+   tasks sequentially. Do not push without explicit authorization.
+
+Shared agent rules are in [AGENTS.md](AGENTS.md). Feature-plan ownership and
+the output format are in [the planning guide](docs/plans/README.md).
+
+There are no install, build, or test commands yet. The architecture plan will
+define them once a stack is approved. No live services, accounts, secrets, or
+paid resources are needed for this planning phase.
