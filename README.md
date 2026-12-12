@@ -65,7 +65,16 @@ two; until then their footprints are paved. Around it the surroundings
 continue to about 4 km in each direction in Duplo-size bricks (2 × 2 studs,
 two bricks high): terrain, streets, fields, forests, water and every
 building as a solid block, loaded as you approach and climbed one Duplo
-brick at a time ([REQ-038](docs/requirements/REQ-038.md)). There are 10 m of ground below the lowest point to dig into
+brick at a time ([REQ-038](docs/requirements/REQ-038.md)). Both parts
+show more landscape types from the same data
+([REQ-039](docs/requirements/REQ-039.md)): streets, paving, sports
+surfaces, water and rails are flat tiles without studs; ponds, pools and
+streams are water one brick deep that you can wade through slowly;
+forests, parks, orchards, tree rows and single trees grow trees of trunk
+and crown that you can walk under, scrub and allotments grow bushes; and
+meadows, garden beds, flower beds, building sites and railway tracks
+have their own plates. Trees inside areas stand on an approximate grid,
+not at their surveyed places. There are 10 m of ground below the lowest point to dig into
 ([REQ-023](docs/requirements/REQ-023.md)). Near the player everything is
 made of pieces; farther away the world is drawn as Duplo-size blocks and
 then as big boxes, which keeps large maps fast
