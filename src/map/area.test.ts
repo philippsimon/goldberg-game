@@ -174,3 +174,44 @@ test('water areas are one brick deep and flat (REQ-039)', () => {
   assert.notEqual(getBlock(world, 3, top - P - 1, 3), BLOCK_IDS.water);
   assert.equal(getBlock(world, 3, top - 1, -4), BLOCK_IDS.grass);
 });
+
+test('single trees and bushes are stamped as bricks (REQ-039)', () => {
+  const half = 30;
+  const n = 2 * half + 1;
+  const m = METERS_PER_STUD;
+  const world = compileArea({
+    name: 't',
+    halfSize: half,
+    samples: n,
+    heights: new Float32Array(n * n).fill(450),
+    features: [
+      { kind: 'tree', line: [[0.5 * m, 0.5 * m]] },
+      {
+        kind: 'scrub',
+        rings: [[[-25 * m, -25 * m], [-10 * m, -25 * m], [-10 * m, -10 * m], [-25 * m, -10 * m]]],
+      },
+    ],
+    depth: 2,
+    headroom: 40,
+  });
+  const top = world.groundTop;
+  // A wood trunk on whole bricks (plates of ground fill up to them), and
+  // leaves around it higher up.
+  const base = Math.ceil(top / P) * P;
+  for (let y = top; y < base; y++) assert.equal(getBlock(world, 0, y, 0), BLOCK_IDS.grass);
+  assert.equal(getBlock(world, 0, base, 0), BLOCK_IDS.wood);
+  assert.equal(getBlock(world, 0, base + 5 * P, 0), BLOCK_IDS.wood);
+  let leaves = 0;
+  for (let y = top; y < world.height; y++) {
+    for (let x = -6; x <= 6; x++) if (getBlock(world, x, y, 0) === BLOCK_IDS.leaves) leaves++;
+  }
+  assert.ok(leaves > 20, `${leaves} leaf plates`);
+  // One walks under the crown: the air beside the trunk stays free.
+  assert.equal(getBlock(world, 2, base + 2 * P, 0), BLOCK_IDS.air);
+  // Bushes in the scrub, standing on the ground.
+  let bushes = 0;
+  for (let z = -25; z < -10; z++) {
+    for (let x = -25; x < -10; x++) if (getBlock(world, x, base, z) === BLOCK_IDS.leaves) bushes++;
+  }
+  assert.ok(bushes > 10, `${bushes} bush columns`);
+});

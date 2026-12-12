@@ -11,10 +11,13 @@ import {
   DUPLO_STUDS,
   type Overview,
   OVERVIEW_STUDS,
+  type PlantHeights,
+  plantHeights,
   sideBlockOf,
   type SurroundingsMeta,
   type SurroundingsTile,
   TILE_CELLS,
+  type TilePlant,
   TILE_STUDS,
 } from './surroundings.ts';
 
@@ -26,6 +29,9 @@ export interface OuterCell {
   sideId: number;
 }
 
+/** Coarse cells at least this wide (studs) show tree crowns as canopy. */
+export const CANOPY_FACTOR = 8;
+
 /** Tiles loaded at once at most. */
 const PARALLEL_LOADS = 4;
 
@@ -35,6 +41,7 @@ export class SurroundingsWorld {
   /** Side of the whole map in studs. */
   readonly size: number;
   private readonly tiles = new Map<string, SurroundingsTile>();
+  private readonly plants = new Map<string, PlantHeights>();
   private readonly loading = new Set<string>();
   private readonly available: Set<string>;
 
@@ -60,7 +67,11 @@ export class SurroundingsWorld {
     if (this.loading.size >= PARALLEL_LOADS) return;
     this.loading.add(key);
     this.load(i, j)
-      .then((bytes) => this.tiles.set(key, decodeTile(bytes)))
+      .then((bytes) => {
+        const tile = decodeTile(bytes);
+        this.plants.set(key, plantHeights(tile));
+        this.tiles.set(key, tile);
+      })
       .catch(() => {
         // Retried on the next request.
       })
@@ -108,8 +119,10 @@ export class SurroundingsWorld {
     const cx = Math.floor((gx - i * TILE_STUDS) / DUPLO_STUDS);
     const cz = Math.floor((gz - j * TILE_STUDS) / DUPLO_STUDS);
     const c = cz * TILE_CELLS + cx;
-    // Water is one Duplo brick deep and can be walked into (REQ-039).
-    return tile.top[c]! - (tile.topId[c] === BLOCK_IDS.water ? DUPLO_PLATES : 0);
+    // Water is one Duplo brick deep and can be walked into (REQ-039);
+    // trunks and bushes block.
+    const floor = tile.top[c]! - (tile.topId[c] === BLOCK_IDS.water ? DUPLO_PLATES : 0);
+    return Math.max(floor, this.plants.get(`${i},${j}`)!.solid[c]!);
   }
 
   /** Whether the Duplo cell at world column (x, z) is loaded water. */
@@ -128,7 +141,33 @@ export class SurroundingsWorld {
       Math.floor((gz - j * TILE_STUDS) / DUPLO_STUDS) * TILE_CELLS +
       Math.floor((gx - i * TILE_STUDS) / DUPLO_STUDS);
     const topId = tile.topId[c]!;
-    return topId === AIR ? null : { top: tile.top[c]!, topId };
+    if (topId === AIR) return null;
+    const plants = this.plants.get(`${i},${j}`)!;
+    if (plants.solid[c]! > tile.top[c]!) return { top: plants.solid[c]!, topId: plants.solidId[c]! };
+    return { top: tile.top[c]!, topId };
+  }
+
+  /**
+   * Trees in a map grid square (REQ-039): trunk position (map grid studs
+   * of the cell corner), ground and kind, for drawing their crowns.
+   */
+  treesIn(gx0: number, gz0: number, size: number): Array<{ gx: number; gz: number; ground: number; plant: TilePlant }> {
+    const out: Array<{ gx: number; gz: number; ground: number; plant: TilePlant }> = [];
+    const last = Math.ceil(this.size / TILE_STUDS) - 1;
+    for (let j = Math.max(0, Math.floor(gz0 / TILE_STUDS)); j <= Math.min(last, Math.floor((gz0 + size - 1) / TILE_STUDS)); j++) {
+      for (let i = Math.max(0, Math.floor(gx0 / TILE_STUDS)); i <= Math.min(last, Math.floor((gx0 + size - 1) / TILE_STUDS)); i++) {
+        const tile = this.tiles.get(`${i},${j}`);
+        if (!tile) continue;
+        for (const p of tile.plants) {
+          if (p.kind === 'bush') continue;
+          const gx = i * TILE_STUDS + p.cx * DUPLO_STUDS;
+          const gz = j * TILE_STUDS + p.cz * DUPLO_STUDS;
+          if (gx < gx0 || gz < gz0 || gx >= gx0 + size || gz >= gz0 + size) continue;
+          out.push({ gx, gz, ground: tile.top[p.cz * TILE_CELLS + p.cx]!, plant: p });
+        }
+      }
+    }
+    return out;
   }
 
   /**
@@ -156,9 +195,20 @@ export class SurroundingsWorld {
         const c =
           Math.floor((z - j * TILE_STUDS) / DUPLO_STUDS) * TILE_CELLS +
           Math.floor((x - i * TILE_STUDS) / DUPLO_STUDS);
-        const id = tile.topId[c]!;
+        let id = tile.topId[c]!;
         if (id === AIR) continue;
-        const top = tile.top[c]!;
+        let top = tile.top[c]!;
+        // Trunks and bushes stand in the heightfield; crowns join it only
+        // farther away, where trees are not drawn one by one (REQ-039).
+        const plants = this.plants.get(`${i},${j}`)!;
+        if (plants.solid[c]! > top) {
+          top = plants.solid[c]!;
+          id = plants.solidId[c]!;
+        }
+        if (factor >= CANOPY_FACTOR && plants.canopy[c]! > top) {
+          top = plants.canopy[c]!;
+          id = BLOCK_IDS.leaves;
+        }
         tops.push(top);
         ids.push(id);
         max = Math.max(max, top);
@@ -215,7 +265,10 @@ export class SurroundingsWorld {
       const z0 = j * TILE_STUDS - this.halfStuds;
       const dx = Math.max(x0 - x, 0, x - (x0 + TILE_STUDS));
       const dz = Math.max(z0 - z, 0, z - (z0 + TILE_STUDS));
-      if (Math.hypot(dx, dz) > keep) this.tiles.delete(key);
+      if (Math.hypot(dx, dz) > keep) {
+        this.tiles.delete(key);
+        this.plants.delete(key);
+      }
     }
   }
 }

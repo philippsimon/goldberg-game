@@ -25,6 +25,9 @@ export const BLOCK_IDS = {
   leaves: 13,
   field: 14,
   water: 15,
+  // Trees (REQ-039): trunks; forest floor.
+  wood: 16,
+  moss: 17,
 } as const;
 
 export type BlockName = keyof typeof BLOCK_IDS;
@@ -47,6 +50,8 @@ export const BLOCK_NAMES: readonly BlockName[] = [
   'leaves',
   'field',
   'water',
+  'wood',
+  'moss',
 ];
 
 /** Plate blocks that may lie under a ground surface plate (REQ-028). */
@@ -103,6 +108,7 @@ const PLATE_BLOCKS: ReadonlySet<number> = new Set<number>([
   BLOCK_IDS.playground,
   BLOCK_IDS.field,
   BLOCK_IDS.water,
+  BLOCK_IDS.moss,
 ]);
 
 export function blockShape(id: number): BlockShape {

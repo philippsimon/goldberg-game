@@ -250,3 +250,33 @@ export function buildCoarseGeometry(
   }
   return geo;
 }
+
+/** A solid box of one block colour (tree crowns, REQ-039). */
+export function pushBox(
+  geo: ChunkGeometry,
+  id: number,
+  x0: number,
+  y0: number,
+  z0: number,
+  x1: number,
+  y1: number,
+  z1: number,
+): void {
+  for (const face of FACES) {
+    pushQuad(
+      geo,
+      face.corners.map((c) => [
+        c[0] ? x1 : x0,
+        c[1] ? y1 : y0,
+        c[2] ? z1 : z0,
+      ]),
+      face.corners.map(() => face.normal),
+      [
+        [tileU(id, 0), tileV(0)],
+        [tileU(id, 0), tileV(1)],
+        [tileU(id, 1), tileV(1)],
+        [tileU(id, 1), tileV(0)],
+      ],
+    );
+  }
+}

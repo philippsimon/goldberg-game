@@ -8,6 +8,17 @@
 import { BLOCK_IDS, BLOCK_NAMES, type BlockName } from './blocks.ts';
 import { CHUNK_SIZE, createWorld, getBlock, setBlock, type VoxelWorld } from './model.ts';
 import { applyPieceRecipe, PIECE_STYLES, type PieceStyle } from './pieces.ts';
+import {
+  brickTreeShape,
+  hash01,
+  KIND_VEG,
+  type Plant,
+  plantAt,
+  pointsAlong,
+  TREE_ROW_SPACING,
+  VEG,
+  VEG_CONIFER_FOREST,
+} from './vegetation.ts';
 import { METERS_PER_BRICK, METERS_PER_STUD, PLATES_PER_BRICK } from './scale.ts';
 
 export type FeatureKind =
@@ -19,10 +30,16 @@ export type FeatureKind =
   | 'building'
   | 'path'
   | 'street'
-  // Surroundings only (REQ-038).
   | 'forest'
   | 'field'
-  | 'water';
+  | 'water'
+  // Vegetation (REQ-039): areas with trees or bushes, tree rows (lines)
+  // and single trees (one-point lines). Rows and trees leave the ground.
+  | 'park'
+  | 'orchard'
+  | 'scrub'
+  | 'treerow'
+  | 'tree';
 
 export interface AreaFeature {
   kind: FeatureKind;
@@ -32,6 +49,8 @@ export interface AreaFeature {
   line?: Array<[number, number]>;
   /** Full width of a line feature in metres. */
   width?: number;
+  /** Needle-leaved trees (forests and single trees, REQ-039). */
+  conifer?: boolean;
 }
 
 /**
@@ -58,6 +77,9 @@ export const KIND_ORDER: readonly FeatureKind[] = [
   'field',
   'forest',
   'grass',
+  'park',
+  'orchard',
+  'scrub',
   'water',
   'paved',
   'sport',
@@ -68,8 +90,11 @@ export const KIND_ORDER: readonly FeatureKind[] = [
   'street',
 ];
 
-export const KIND_BLOCK: Record<FeatureKind, BlockName> = {
-  forest: 'leaves',
+export const KIND_BLOCK: Partial<Record<FeatureKind, BlockName>> = {
+  forest: 'moss',
+  park: 'grass',
+  orchard: 'grass',
+  scrub: 'grass',
   field: 'field',
   water: 'water',
   grass: 'grass',
@@ -179,6 +204,8 @@ export function rasterizeSurfaces(
   size: number,
   features: readonly AreaFeature[],
   fallback: BlockName = 'grass',
+  /** Optional out: vegetation class per column (REQ-039). */
+  veg?: Uint8Array,
 ): Uint8Array {
   const out = new Uint8Array(size * size).fill(BLOCK_IDS[fallback]);
   const half = size / 2;
@@ -188,27 +215,31 @@ export function rasterizeSurfaces(
     (a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind),
   );
   for (const f of sorted) {
-    const id = BLOCK_IDS[KIND_BLOCK[f.kind]];
-    if (f.rings) fillRings(out, size, f.rings.map((r) => r.map(([x, z]) => [gx(x), gx(z)])), id);
+    const block = KIND_BLOCK[f.kind];
+    if (!block) continue;
+    const id = BLOCK_IDS[block];
+    const v = vegOf(f);
+    if (f.rings) {
+      forEachInRings(size, f.rings.map((r) => r.map(([x, z]) => [gx(x), gx(z)])), (c) => {
+        out[c] = id;
+        if (veg) veg[c] = v;
+      });
+    }
     if (f.line && f.width) {
       const pts = f.line.map(([x, z]) => [gx(x), gx(z)] as [number, number]);
       const r = f.width / METERS_PER_STUD / 2;
-      for (let k = 0; k + 1 < pts.length; k++) strokeSegment(out, size, pts[k]!, pts[k + 1]!, r, id);
+      for (let k = 0; k + 1 < pts.length; k++) {
+        strokeSegment(out, size, pts[k]!, pts[k + 1]!, r, id, veg);
+      }
     }
   }
   return out;
 }
 
-/** Even-odd scanline fill of polygon rings given in grid coordinates. */
-function fillRings(
-  out: Uint8Array,
-  size: number,
-  rings: Array<Array<[number, number] | number[]>>,
-  id: number,
-): void {
-  forEachInRings(size, rings, (c) => {
-    out[c] = id;
-  });
+/** Vegetation class a feature gives its cells (REQ-039). */
+export function vegOf(f: AreaFeature): number {
+  if (f.kind === 'forest' && f.conifer) return VEG_CONIFER_FOREST;
+  return KIND_VEG[f.kind] ?? VEG.none;
 }
 
 /** Call `visit` with the grid index of every column inside the rings. */
@@ -258,6 +289,8 @@ export function strokeSegment(
   b: [number, number],
   r: number,
   id: number,
+  /** Optional vegetation classes, cleared under the line. */
+  veg?: Uint8Array,
 ): void {
   const x0 = Math.max(0, Math.floor(Math.min(a[0], b[0]) - r));
   const x1 = Math.min(size - 1, Math.ceil(Math.max(a[0], b[0]) + r));
@@ -273,7 +306,10 @@ export function strokeSegment(
       const t = Math.max(0, Math.min(1, (px * dx + pz * dz) / len2));
       const ex = px - t * dx;
       const ez = pz - t * dz;
-      if (ex * ex + ez * ez <= r * r) out[z * size + x] = id;
+      if (ex * ex + ez * ez <= r * r) {
+        out[z * size + x] = id;
+        if (veg) veg[z * size + x] = 0;
+      }
     }
   }
 }
@@ -363,6 +399,133 @@ export function stampAreaBuilding(
   }
 }
 
+/** Surfaces trees and bushes grow on (REQ-039). */
+const PLANTABLE: ReadonlySet<number> = new Set<number>([BLOCK_IDS.grass, BLOCK_IDS.moss]);
+/** Surfaces single trees and tree rows may not stand on. */
+const NO_TREE: ReadonlySet<number> = new Set<number>([BLOCK_IDS.street, BLOCK_IDS.water]);
+
+/**
+ * Trees and bushes of the toy-brick area (REQ-039): on a jittered grid in
+ * vegetation areas, along tree rows and at mapped single trees, never on
+ * building footprints. `tops` holds each column's first air layer.
+ */
+function plantAreaTrees(
+  world: VoxelWorld,
+  features: readonly AreaFeature[],
+  surfaces: Uint8Array,
+  veg: Uint8Array,
+  tops: Uint16Array,
+): void {
+  const size = world.sizeX;
+  const half = size / 2;
+  const gx = (m: number) => m / METERS_PER_STUD + half;
+  const buildings = new Uint8Array(size * size);
+  for (const f of features) {
+    if (f.kind !== 'building' || !f.rings) continue;
+    forEachInRings(size, f.rings.map((r) => r.map(([x, z]) => [gx(x), gx(z)])), (c) => {
+      buildings[c] = 1;
+    });
+  }
+  const plant = (c: number, p: Plant) => {
+    const x = (c % size) - half;
+    const z = Math.floor(c / size) - half;
+    if (p.kind === 'bush') stampBush(world, x, z, tops[c]!, p.variant, surfaces[c]!);
+    else stampTree(world, x, z, tops[c]!, p, surfaces[c]!);
+  };
+  for (let c = 0; c < size * size; c++) {
+    if (!veg[c] || buildings[c] || !PLANTABLE.has(surfaces[c]!)) continue;
+    const p = plantAt(veg[c]!, (c % size) - half, Math.floor(c / size) - half, METERS_PER_STUD);
+    if (p) plant(c, p);
+  }
+  for (const f of features) {
+    if (f.kind !== 'tree' && f.kind !== 'treerow') continue;
+    const pts = f.kind === 'tree' ? (f.line ?? []).slice(0, 1) : pointsAlong(f.line ?? [], TREE_ROW_SPACING);
+    for (const [x, z] of pts) {
+      const cx = Math.floor(gx(x));
+      const cz = Math.floor(gx(z));
+      if (cx < 0 || cz < 0 || cx >= size || cz >= size) continue;
+      const c = cz * size + cx;
+      if (buildings[c] || NO_TREE.has(surfaces[c]!)) continue;
+      plant(c, {
+        kind: f.conifer ? 'conifer' : 'tree',
+        variant: Math.floor(hash01(cx, cz, 78) * 256),
+      });
+    }
+  }
+}
+
+/** First brick-aligned layer at or above `top`; plates fill the gap. */
+function alignedBase(world: VoxelWorld, x: number, z: number, top: number, fill: number): number {
+  const base = Math.ceil(top / PLATES_PER_BRICK) * PLATES_PER_BRICK;
+  for (let y = top; y < base; y++) setBlock(world, x, y, z, fill);
+  return base;
+}
+
+/** Fill one brick level (three plates) with leaves where it is air. */
+function leafBrick(world: VoxelWorld, x: number, y: number, z: number): void {
+  if (getBlock(world, x, y, z) !== BLOCK_IDS.air) return;
+  for (let p = 0; p < PLATES_PER_BRICK; p++) setBlock(world, x, y + p, z, BLOCK_IDS.leaves);
+}
+
+/**
+ * A toy-brick tree (REQ-039): a trunk of wood bricks and a round crown of
+ * leaf bricks (a cone for conifers).
+ */
+export function stampTree(
+  world: VoxelWorld,
+  x: number,
+  z: number,
+  top: number,
+  plant: Plant,
+  surface: number,
+): void {
+  const P = PLATES_PER_BRICK;
+  const shape = brickTreeShape(plant.variant);
+  const conifer = plant.kind === 'conifer';
+  const base = alignedBase(world, x, z, top, surface);
+  const trunk = conifer ? shape.trunk - 2 : shape.trunk;
+  const crown = conifer ? shape.crown + 4 : shape.crown;
+  for (let b = 0; b < trunk + crown - 1; b++) {
+    for (let p = 0; p < P; p++) setBlock(world, x, base + b * P + p, z, BLOCK_IDS.wood);
+  }
+  const crownBase = base + (trunk - 2) * P;
+  for (let k = 0; k < crown + 1; k++) {
+    // Sphere-like layers, or a cone for conifers.
+    const t = (k + 0.5) / (crown + 1);
+    const r = conifer
+      ? shape.radius * (1 - t) + 0.5
+      : shape.radius * Math.sqrt(Math.max(0, 1 - (2 * t - 1) ** 2)) + 0.5;
+    const ri = Math.floor(r);
+    for (let dz = -ri; dz <= ri; dz++) {
+      for (let dx = -ri; dx <= ri; dx++) {
+        if (dx * dx + dz * dz > r * r) continue;
+        leafBrick(world, x + dx, crownBase + k * P, z + dz);
+      }
+    }
+  }
+}
+
+/** A bush (REQ-039): two to three studs wide, two bricks of leaves. */
+export function stampBush(
+  world: VoxelWorld,
+  x: number,
+  z: number,
+  top: number,
+  variant: number,
+  surface: number,
+): void {
+  const w = 2 + (variant % 2);
+  const base = alignedBase(world, x, z, top, surface);
+  for (let dz = 0; dz < w; dz++) {
+    for (let dx = 0; dx < w; dx++) {
+      const corner = (dx === 0 || dx === w - 1) && (dz === 0 || dz === w - 1);
+      for (let b = 0; b < (corner && w > 2 ? 1 : 2); b++) {
+        leafBrick(world, x + dx, base + b * PLATES_PER_BRICK, z + dz);
+      }
+    }
+  }
+}
+
 /**
  * Plate layer of the first air above a terrain height, for an area with
  * `depth` metres of ground below `datum` (as compileArea counts).
@@ -378,7 +541,8 @@ export function compileArea(src: AreaSource): VoxelWorld {
   const size = areaGridSize(src.halfSize);
   const half = size / 2;
   const plateM = METERS_PER_BRICK / PLATES_PER_BRICK;
-  const surfaces = rasterizeSurfaces(size, src.features);
+  const veg = new Uint8Array(size * size);
+  const surfaces = rasterizeSurfaces(size, src.features, 'grass', veg);
   let minH = Infinity;
   let maxH = -Infinity;
   for (const h of src.heights) {
@@ -446,6 +610,7 @@ export function compileArea(src: AreaSource): VoxelWorld {
       }
     }
   }
+  plantAreaTrees(world, src.features, surfaces, veg, tops);
   const toPlates = plateLayerOf(src.depth, minH);
   for (const b of src.buildings ?? []) stampAreaBuilding(world, b, toPlates);
   world.pieceRecipe = {

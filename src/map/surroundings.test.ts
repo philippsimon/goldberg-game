@@ -18,6 +18,7 @@ import {
   generateTile,
   gridHeight,
   indexSources,
+  plantHeights,
   type SurroundingsSource,
   TILE_CELLS,
   TILE_STUDS,
@@ -74,7 +75,7 @@ test('terrain becomes whole Duplo bricks and the inner area stays empty', () => 
   assert.equal(toDuplo(15), 18);
 });
 
-test('buildings become solid roof blocks at their height and forests grow canopy', () => {
+test('buildings become solid roof blocks at their height and forests grow trees', () => {
   const m = METERS_PER_STUD * DUPLO_STUDS;
   // A 10 x 10 cell building in the south-west of tile (0, 0), 12 m high.
   const at = (cells: number) => cells * m - TILE_STUDS * METERS_PER_STUD;
@@ -99,17 +100,49 @@ test('buildings become solid roof blocks at their height and forests grow canopy
   const c = 15 * n + 15;
   assert.equal(tile.topId[c], BLOCK_IDS.roof);
   assert.equal(tile.top[c], Math.max(toDuplo(src.toPlates(392)), tile.ground[c]! + DUPLO_PLATES));
-  let trees = 0;
-  let clearings = 0;
+  // Forests (REQ-039): forest floor, and trees on a jittered grid.
   for (let z = 41; z < 79; z++) {
-    for (let x = 41; x < 79; x++) {
-      const k = z * n + x;
-      assert.equal(tile.topId[k], BLOCK_IDS.leaves);
-      if (tile.top[k]! > tile.ground[k]!) trees++;
-      else clearings++;
-    }
+    for (let x = 41; x < 79; x++) assert.equal(tile.topId[z * n + x], BLOCK_IDS.moss);
   }
-  assert.ok(trees > clearings * 3 && clearings > 0, `${trees} trees, ${clearings} clearings`);
+  const inForest = tile.plants.filter((p) => p.cx >= 40 && p.cx < 80 && p.cz >= 40 && p.cz < 80);
+  assert.equal(inForest.length, tile.plants.length);
+  // 40 x 40 cells of 0.73 m, one tree per ~4.4 m square at 85 %.
+  assert.ok(inForest.length > 25 && inForest.length < 60, `${inForest.length} trees`);
+  assert.ok(inForest.every((p) => p.kind === 'tree'));
+  // Trunks block, crowns stand above them.
+  const heights = plantHeights(tile);
+  const t = inForest[0]!;
+  const k = t.cz * n + t.cx;
+  assert.equal(heights.solidId[k], BLOCK_IDS.wood);
+  assert.ok(heights.solid[k]! >= tile.top[k]! + 3 * DUPLO_PLATES);
+  assert.ok(heights.canopy[k]! > heights.solid[k]!);
+});
+
+test('single trees, tree rows and scrub become plants (REQ-039)', () => {
+  const m = METERS_PER_STUD * DUPLO_STUDS;
+  const at = (cells: number) => cells * m - TILE_STUDS * METERS_PER_STUD;
+  const src = source({
+    features: [
+      { kind: 'tree', line: [[at(10.5), at(10.5)]], conifer: true },
+      { kind: 'treerow', line: [[at(10), at(30)], [at(60), at(30)]] },
+      {
+        kind: 'scrub',
+        rings: [[[at(40), at(60)], [at(60), at(60)], [at(60), at(80)], [at(40), at(80)]]],
+      },
+    ],
+  });
+  const tile = generateTile(src, indexSources(src), 0, 0);
+  const single = tile.plants.find((p) => p.cx === 10 && p.cz === 10);
+  assert.equal(single?.kind, 'conifer');
+  // 50 cells = 36.5 m, a tree every 7 m.
+  const row = tile.plants.filter((p) => p.cz === 30);
+  assert.equal(row.length, 5);
+  const bushes = tile.plants.filter((p) => p.kind === 'bush');
+  assert.ok(bushes.length > 10, `${bushes.length} bushes`);
+  const h = plantHeights(tile);
+  const b = bushes[0]!;
+  assert.equal(h.solidId[b.cz * TILE_CELLS + b.cx], BLOCK_IDS.leaves);
+  assert.equal(h.canopy[b.cz * TILE_CELLS + b.cx], 0);
 });
 
 test('tiles and the overview round-trip through their files', () => {
@@ -119,6 +152,9 @@ test('tiles and the overview round-trip through their files', () => {
   assert.deepEqual(back.ground, tile.ground);
   assert.deepEqual(back.top, tile.top);
   assert.deepEqual(back.topId, tile.topId);
+  tile.plants.push({ cx: 3, cz: 200, kind: 'bush', variant: 9 });
+  assert.deepEqual(decodeTile(encodeTile(tile)).plants, tile.plants);
+  tile.plants.pop();
   const ov = createOverview(src.halfStuds);
   addToOverview(ov, tile, 1, 0);
   const ovBack = decodeOverview(encodeOverview(ov));

@@ -105,23 +105,31 @@ export function parseOsmFeatures(
     ) {
       return 'paved';
     }
-    if (opts.surroundings) {
-      if (tags.landuse === 'forest' || tags.natural === 'wood') return 'forest';
-      if (tags.landuse === 'farmland' || tags.landuse === 'vineyard' || tags.landuse === 'orchard') {
-        return 'field';
-      }
+    // Trees and bushes (REQ-039).
+    if (tags.landuse === 'forest' || tags.natural === 'wood') return 'forest';
+    if (tags.landuse === 'orchard') return 'orchard';
+    if (tags.natural === 'scrub' || tags.natural === 'heath') return 'scrub';
+    if (tags.leisure === 'park') return 'park';
+    if (opts.surroundings && (tags.landuse === 'farmland' || tags.landuse === 'vineyard')) {
+      return 'field';
     }
     if (
-      ['grass', 'meadow', 'village_green', 'recreation_ground', 'allotments', 'flowerbed', 'forest'].includes(
+      ['grass', 'meadow', 'village_green', 'recreation_ground', 'allotments', 'flowerbed'].includes(
         tags.landuse ?? '',
       ) ||
-      ['park', 'garden'].includes(tags.leisure ?? '') ||
-      ['scrub', 'wood', 'heath', 'grassland'].includes(tags.natural ?? '')
+      tags.leisure === 'garden' ||
+      tags.natural === 'grassland'
     ) {
       return 'grass';
     }
     return null;
   }
+
+  /** Mark needle-leaved forests, tree rows and trees (REQ-039). */
+  const withLeaf = (f: AreaFeature, tags: Record<string, string>): AreaFeature =>
+    tags.leaf_type === 'needleleaved' && (f.kind === 'forest' || f.kind === 'tree' || f.kind === 'treerow')
+      ? { ...f, conifer: true }
+      : f;
 
   const coords = (refs: string[]): Array<[number, number]> =>
     refs.map((r) => nodes.get(r)).filter((p): p is [number, number] => p !== undefined);
@@ -134,7 +142,11 @@ export function parseOsmFeatures(
     const closed = way.refs[0] === way.refs[way.refs.length - 1];
     const kind = closed ? areaKind(t, opts) : null;
     if (kind) {
-      features.push({ kind, rings: [pts] });
+      features.push(withLeaf({ kind, rings: [pts] }, t));
+      continue;
+    }
+    if (t.natural === 'tree_row') {
+      features.push(withLeaf({ kind: 'treerow', line: pts }, t));
       continue;
     }
     const width = Number.parseFloat(t.width ?? '');
@@ -189,7 +201,14 @@ export function parseOsmFeatures(
       .map((r) => ways.get(r[1]!)?.refs)
       .filter((r): r is string[] => r !== undefined);
     const rings = assemble(members).map(coords).filter((r) => r.length >= 4);
-    if (rings.length > 0 && rings.some(near)) features.push({ kind, rings });
+    if (rings.length > 0 && rings.some(near)) features.push(withLeaf({ kind, rings }, tags));
+  }
+  // Single trees (REQ-039) as one-point lines.
+  for (const m of xml.matchAll(/<node id="(\d+)"[^>]*>([\s\S]*?)<\/node>/g)) {
+    const tags = tagsOf(m[2]!);
+    if (tags.natural !== 'tree') continue;
+    const p = nodes.get(m[1]!);
+    if (p && near([p])) features.push(withLeaf({ kind: 'tree', line: [p] }, tags));
   }
   return features;
 }

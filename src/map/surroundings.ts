@@ -13,9 +13,18 @@ import {
   KIND_BLOCK,
   KIND_ORDER,
   strokeSegment,
+  vegOf,
 } from './area.ts';
 import { AIR, BLOCK_IDS } from './blocks.ts';
 import { METERS_PER_STUD, PLATES_PER_BRICK } from './scale.ts';
+import {
+  duploTreeShape,
+  hash01,
+  type Plant,
+  plantAt,
+  pointsAlong,
+  TREE_ROW_SPACING,
+} from './vegetation.ts';
 
 /** Studs per Duplo cell edge. */
 export const DUPLO_STUDS = 2;
@@ -59,12 +68,24 @@ export interface SurroundingsSource {
   toPlates: (heightM: number) => number;
 }
 
-/** Cells of one tile: ground and top in plates, block on top. */
+/** Plant kinds stored in tiles (REQ-039). */
+export const PLANT_KINDS = ['tree', 'conifer', 'bush'] as const;
+
+/** A tree or bush standing on a cell of a tile (REQ-039). */
+export interface TilePlant {
+  cx: number;
+  cz: number;
+  kind: (typeof PLANT_KINDS)[number];
+  variant: number;
+}
+
+/** Cells of one tile: ground and top in plates, block on top, plants. */
 export interface SurroundingsTile {
   ground: Int16Array;
   top: Int16Array;
   /** Block on top; AIR marks cells inside the toy-brick area. */
   topId: Uint8Array;
+  plants: TilePlant[];
 }
 
 /** Tiles per side of the map. */
@@ -147,20 +168,6 @@ export function toDuplo(plates: number): number {
   return Math.round(plates / DUPLO_PLATES) * DUPLO_PLATES;
 }
 
-/** Deterministic hash of a cell to [0, 1). */
-function hash01(x: number, z: number, seed: number): number {
-  let h = Math.imul(x, 374761393) ^ Math.imul(z, 668265263) ^ Math.imul(seed, 2147483647);
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
-
-/** Forest canopy: tree heights in Duplo bricks, with a few clearings. */
-function canopy(cx: number, cz: number): number {
-  if (hash01(cx, cz, 1) < 0.12) return 0;
-  const cluster = hash01(Math.floor(cx / 3), Math.floor(cz / 3), 2);
-  return 12 + Math.floor(cluster * 9);
-}
-
 interface Bounds {
   x0: number;
   x1: number;
@@ -218,7 +225,17 @@ export function indexSources(src: SurroundingsSource): TileIndex {
   return index;
 }
 
-/** Generate the cells of tile (i, j). */
+/** Surfaces trees and bushes grow on (REQ-039). */
+const PLANTABLE: ReadonlySet<number> = new Set<number>([BLOCK_IDS.grass, BLOCK_IDS.moss]);
+/** Surfaces single trees and tree rows may not stand on. */
+const NO_TREE: ReadonlySet<number> = new Set<number>([
+  BLOCK_IDS.street,
+  BLOCK_IDS.water,
+  BLOCK_IDS.roof,
+  AIR,
+]);
+
+/** Generate the cells and plants of tile (i, j). */
 export function generateTile(
   src: SurroundingsSource,
   index: TileIndex,
@@ -230,25 +247,34 @@ export function generateTile(
     ground: new Int16Array(n * n),
     top: new Int16Array(n * n),
     topId: new Uint8Array(n * n),
+    plants: [],
   };
   const key = `${i},${j}`;
   // Metres to tile-local cell coordinates (cell centres at integer + 0.5).
   const cellX = (m: number) => (m / METERS_PER_STUD + src.halfStuds - i * TILE_STUDS) / DUPLO_STUDS;
   const cellZ = (m: number) => (m / METERS_PER_STUD + src.halfStuds - j * TILE_STUDS) / DUPLO_STUDS;
-  // Surfaces, in draw order.
+  // Surfaces and vegetation classes, in draw order.
   const surface = new Uint8Array(n * n).fill(BLOCK_IDS.grass);
-  for (const f of index.features.get(key) ?? []) {
-    const id = BLOCK_IDS[KIND_BLOCK[f.kind]];
+  const veg = new Uint8Array(n * n);
+  const features = index.features.get(key) ?? [];
+  for (const f of features) {
+    const block = KIND_BLOCK[f.kind];
+    if (!block) continue;
+    const id = BLOCK_IDS[block];
+    const v = vegOf(f);
     if (f.rings) {
       forEachInRings(n, f.rings.map((r) => r.map(([x, z]) => [cellX(x), cellZ(z)])), (c) => {
         surface[c] = id;
+        veg[c] = v;
       });
     }
     if (f.line && f.width) {
       const pts = f.line.map(([x, z]) => [cellX(x), cellZ(z)] as [number, number]);
       // At least one cell wide, so small paths stay connected.
       const r = Math.max(0.75, f.width / METERS_PER_STUD / DUPLO_STUDS / 2);
-      for (let k = 0; k + 1 < pts.length; k++) strokeSegment(surface, n, pts[k]!, pts[k + 1]!, r, id);
+      for (let k = 0; k + 1 < pts.length; k++) {
+        strokeSegment(surface, n, pts[k]!, pts[k + 1]!, r, id, veg);
+      }
     }
   }
   // Terrain, and cells inside the toy-brick area.
@@ -266,10 +292,6 @@ export function generateTile(
       tile.ground[c] = ground;
       tile.top[c] = ground;
       tile.topId[c] = surface[c]!;
-      if (surface[c] === BLOCK_IDS.leaves) {
-        const trees = canopy(i * n + cx, j * n + cz);
-        tile.top[c] = ground + trees * DUPLO_PLATES;
-      }
     }
   }
   // Buildings: solid blocks with a roof on top.
@@ -283,26 +305,134 @@ export function generateTile(
       tile.topId[c] = BLOCK_IDS.roof;
     });
   }
+  // Plants (REQ-039): on a jittered grid in vegetation areas, along tree
+  // rows and at mapped single trees. One plant per cell.
+  const taken = new Set<number>();
+  const cellM = DUPLO_STUDS * METERS_PER_STUD;
+  const add = (cx: number, cz: number, plant: Plant) => {
+    const c = cz * n + cx;
+    if (taken.has(c)) return;
+    taken.add(c);
+    tile.plants.push({ cx, cz, kind: plant.kind, variant: plant.variant });
+  };
+  for (let cz = 0; cz < n; cz++) {
+    for (let cx = 0; cx < n; cx++) {
+      const c = cz * n + cx;
+      if (!veg[c] || !PLANTABLE.has(tile.topId[c]!)) continue;
+      const plant = plantAt(veg[c]!, i * n + cx, j * n + cz, cellM);
+      if (plant) add(cx, cz, plant);
+    }
+  }
+  for (const f of features) {
+    if (f.kind !== 'tree' && f.kind !== 'treerow') continue;
+    const pts = f.kind === 'tree' ? (f.line ?? []).slice(0, 1) : pointsAlong(f.line ?? [], TREE_ROW_SPACING);
+    for (const [x, z] of pts) {
+      const cx = Math.floor(cellX(x));
+      const cz = Math.floor(cellZ(z));
+      if (cx < 0 || cz < 0 || cx >= n || cz >= n) continue;
+      if (NO_TREE.has(tile.topId[cz * n + cx]!)) continue;
+      add(cx, cz, {
+        kind: f.conifer ? 'conifer' : 'tree',
+        variant: Math.floor(hash01(i * n + cx, j * n + cz, 78) * 256),
+      });
+    }
+  }
   return tile;
+}
+
+/**
+ * Heights the plants of a tile add (REQ-039), in plates: `solid` is the
+ * top of trunks and bushes (they block the player), `canopy` the top of
+ * tree crowns over each cell (for the far view; one walks under them).
+ */
+export interface PlantHeights {
+  solid: Int16Array;
+  solidId: Uint8Array;
+  canopy: Int16Array;
+}
+
+/** Cells of a tree crown around its trunk: 5 x 5 without corners. */
+export const CROWN_CELLS: ReadonlyArray<readonly [number, number]> = (() => {
+  const out: Array<[number, number]> = [];
+  for (let dz = -2; dz <= 2; dz++) {
+    for (let dx = -2; dx <= 2; dx++) if (Math.abs(dx) + Math.abs(dz) < 4) out.push([dx, dz]);
+  }
+  return out;
+})();
+
+/** Trunk top, crown bottom and crown top of a Duplo tree, in plates. */
+export function duploTreeLevels(
+  plant: TilePlant,
+  ground: number,
+): { trunkTop: number; crownBottom: number; crownTop: number } {
+  const shape = duploTreeShape(plant.variant);
+  const trunkTop = ground + shape.trunk * DUPLO_PLATES;
+  const crown = shape.crown + (plant.kind === 'conifer' ? 1 : 0);
+  return {
+    trunkTop,
+    crownBottom: trunkTop - DUPLO_PLATES,
+    crownTop: trunkTop - DUPLO_PLATES + crown * DUPLO_PLATES,
+  };
+}
+
+export function plantHeights(tile: SurroundingsTile): PlantHeights {
+  const n = TILE_CELLS;
+  const h: PlantHeights = {
+    solid: new Int16Array(n * n),
+    solidId: new Uint8Array(n * n),
+    canopy: new Int16Array(n * n),
+  };
+  for (const p of tile.plants) {
+    const c = p.cz * n + p.cx;
+    const ground = tile.top[c]!;
+    if (p.kind === 'bush') {
+      // Two by two cells, one Duplo brick high.
+      for (const [dx, dz] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) {
+        const x = p.cx + dx;
+        const z = p.cz + dz;
+        if (x >= n || z >= n || tile.topId[z * n + x] === AIR) continue;
+        const k = z * n + x;
+        const top = tile.top[k]! + DUPLO_PLATES;
+        if (top > h.solid[k]!) {
+          h.solid[k] = top;
+          h.solidId[k] = BLOCK_IDS.leaves;
+        }
+      }
+      continue;
+    }
+    const { trunkTop, crownTop } = duploTreeLevels(p, ground);
+    h.solid[c] = Math.max(h.solid[c]!, trunkTop);
+    h.solidId[c] = BLOCK_IDS.wood;
+    for (const [dx, dz] of CROWN_CELLS) {
+      const x = p.cx + dx;
+      const z = p.cz + dz;
+      if (x < 0 || z < 0 || x >= n || z >= n) continue;
+      const k = z * n + x;
+      h.canopy[k] = Math.max(h.canopy[k]!, crownTop);
+    }
+  }
+  return h;
 }
 
 /** Block a coarse box side shows below a top block. */
 export function sideBlockOf(topId: number): number {
   if (topId === BLOCK_IDS.roof) return BLOCK_IDS.wall;
   if (topId === BLOCK_IDS.leaves) return BLOCK_IDS.leaves;
+  if (topId === BLOCK_IDS.wood) return BLOCK_IDS.wood;
   return BLOCK_IDS.dirt;
 }
 
-// --- Tile file "GST1": u16 cells per side, then ground in Duplo bricks
+// --- Tile file "GST2": u16 cells per side, then ground in Duplo bricks
 // as per-row differences (i16), block height above ground in Duplo
-// bricks (u8), and the top block (u8). Gzip-compressed on disk. ---
+// bricks (u8), the top block (u8), then u32 plant count and per plant
+// cell x, cell z, kind and variant (u8 each). Gzip-compressed on disk. ---
 
 export function encodeTile(tile: SurroundingsTile): Uint8Array {
   const n = TILE_CELLS;
   const cells = n * n;
-  const bytes = new Uint8Array(6 + cells * 4);
+  const bytes = new Uint8Array(6 + cells * 4 + 4 + tile.plants.length * 4);
   const view = new DataView(bytes.buffer);
-  bytes.set([71, 83, 84, 49]); // GST1
+  bytes.set([71, 83, 84, 50]); // GST2
   view.setUint16(4, n, true);
   for (let z = 0; z < n; z++) {
     let prev = 0;
@@ -315,19 +445,38 @@ export function encodeTile(tile: SurroundingsTile): Uint8Array {
       bytes[6 + cells * 3 + c] = tile.topId[c]!;
     }
   }
+  const at = 6 + cells * 4;
+  view.setUint32(at, tile.plants.length, true);
+  tile.plants.forEach((p, k) => {
+    bytes.set([p.cx, p.cz, PLANT_KINDS.indexOf(p.kind), p.variant], at + 4 + k * 4);
+  });
   return bytes;
 }
 
 export function decodeTile(bytes: Uint8Array): SurroundingsTile {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  if (String.fromCharCode(...bytes.subarray(0, 4)) !== 'GST1') throw new Error('bad tile file');
+  if (String.fromCharCode(...bytes.subarray(0, 4)) !== 'GST2') throw new Error('bad tile file');
   const n = view.getUint16(4, true);
-  if (n !== TILE_CELLS || bytes.length !== 6 + n * n * 4) throw new Error('tile size mismatch');
   const cells = n * n;
+  const at = 6 + cells * 4;
+  if (n !== TILE_CELLS || bytes.length < at + 4) throw new Error('tile size mismatch');
+  const count = view.getUint32(at, true);
+  if (bytes.length !== at + 4 + count * 4) throw new Error('tile size mismatch');
+  const plants: TilePlant[] = [];
+  for (let k = 0; k < count; k++) {
+    const o = at + 4 + k * 4;
+    plants.push({
+      cx: bytes[o]!,
+      cz: bytes[o + 1]!,
+      kind: PLANT_KINDS[bytes[o + 2]!] ?? 'tree',
+      variant: bytes[o + 3]!,
+    });
+  }
   const tile: SurroundingsTile = {
     ground: new Int16Array(cells),
     top: new Int16Array(cells),
     topId: bytes.slice(6 + cells * 3, 6 + cells * 4),
+    plants,
   };
   for (let z = 0; z < n; z++) {
     let g = 0;
@@ -363,6 +512,16 @@ export function createOverview(halfStuds: number): Overview {
 /** Add tile (i, j) to the overview: highest top, lowest ground, top block. */
 export function addToOverview(ov: Overview, tile: SurroundingsTile, i: number, j: number): void {
   const per = TILE_CELLS / OVERVIEW_CELLS;
+  // Tree crowns and bushes count in the far view (REQ-039).
+  const plants = plantHeights(tile);
+  const topOf = (c: number) =>
+    Math.max(tile.top[c]!, plants.solid[c]!, plants.canopy[c]!);
+  const idOf = (c: number) =>
+    plants.canopy[c]! > Math.max(tile.top[c]!, plants.solid[c]!)
+      ? BLOCK_IDS.leaves
+      : plants.solid[c]! > tile.top[c]!
+        ? plants.solidId[c]!
+        : tile.topId[c]!;
   for (let bz = 0; bz < per; bz++) {
     for (let bx = 0; bx < per; bx++) {
       const ox = i * per + bx;
@@ -375,7 +534,7 @@ export function addToOverview(ov: Overview, tile: SurroundingsTile, i: number, j
         for (let x = 0; x < OVERVIEW_CELLS; x++) {
           const c = (bz * OVERVIEW_CELLS + z) * TILE_CELLS + bx * OVERVIEW_CELLS + x;
           if (tile.topId[c] === AIR) continue;
-          max = Math.max(max, tile.top[c]!);
+          max = Math.max(max, topOf(c));
           min = Math.min(min, tile.ground[c]!);
         }
       }
@@ -384,8 +543,8 @@ export function addToOverview(ov: Overview, tile: SurroundingsTile, i: number, j
       for (let z = 0; z < OVERVIEW_CELLS; z++) {
         for (let x = 0; x < OVERVIEW_CELLS; x++) {
           const c = (bz * OVERVIEW_CELLS + z) * TILE_CELLS + bx * OVERVIEW_CELLS + x;
-          const id = tile.topId[c]!;
-          if (id === AIR || tile.top[c]! < max - DUPLO_PLATES) continue;
+          if (tile.topId[c] === AIR || topOf(c) < max - DUPLO_PLATES) continue;
+          const id = idOf(c);
           counts.set(id, (counts.get(id) ?? 0) + 1);
         }
       }

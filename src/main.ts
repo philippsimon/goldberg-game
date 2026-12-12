@@ -98,6 +98,8 @@ const MATERIAL_LABELS: Record<BlockName, string> = {
   leaves: 'Laub / leaves',
   field: 'Acker / field',
   water: 'Wasser / water',
+  wood: 'Holz / wood',
+  moss: 'Waldboden / forest floor',
 };
 
 /** Selected material, size, and rotation for placing (REQ-030). */

@@ -93,6 +93,9 @@ const BLOCK_PIXELS: Partial<Record<BlockName, PixelFn>> = {
   leaves: plastic([46, 104, 52], 0.1),
   field: plastic([196, 170, 92], 0.08),
   water: plastic([58, 116, 186], 0.05),
+  // Trees (REQ-039): brown trunks, dark mossy forest floor.
+  wood: plastic([112, 76, 48], 0.08),
+  moss: plastic([62, 120, 58], 0.08),
 };
 
 /** Representative CSS colors for the piece picker swatch (REQ-030). */
@@ -113,6 +116,8 @@ export const BLOCK_SWATCH: Record<BlockName, string> = {
   leaves: 'rgb(46 104 52)',
   field: 'rgb(196 170 92)',
   water: 'rgb(58 116 186)',
+  wood: 'rgb(112 76 48)',
+  moss: 'rgb(62 120 58)',
 };
 
 /**

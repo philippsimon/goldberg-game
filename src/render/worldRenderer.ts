@@ -24,8 +24,8 @@ import {
   type ChunkGeometry,
   pushStud,
 } from './chunkMesh.ts';
-import { hasStuds } from '../map/blocks.ts';
-import { DUPLO_STUDS } from '../map/surroundings.ts';
+import { BLOCK_IDS, hasStuds } from '../map/blocks.ts';
+import { DUPLO_PLATES, DUPLO_STUDS, duploTreeLevels } from '../map/surroundings.ts';
 import { PLATE_HEIGHT } from '../map/scale.ts';
 import type { SurroundingsWorld } from '../map/surroundingsWorld.ts';
 import {
@@ -34,6 +34,7 @@ import {
   type ColumnTops,
   columnSource,
   createColumnTops,
+  pushBox,
   updateColumnTops,
 } from './coarseMesh.ts';
 import {
@@ -249,6 +250,9 @@ export class WorldRenderer {
         const geo = buildCoarseGeometry(this.source, s.i * L.tile, s.j * L.tile, L.tile, L.factor, (gx, gz) =>
           skipped.has(keyOf(gx, gz)),
         );
+        // Tree crowns of the surroundings, one by one in the middle level
+        // (REQ-039); farther levels show them as canopy.
+        if (k === 0 && this.surroundings) this.addCrowns(geo, s.i * L.tile, s.j * L.tile, L.tile);
         L.tiles.get(s.key)?.mesh?.dispose();
         L.tiles.set(s.key, {
           mesh: meshFrom(`${L.name}_${s.key}`, geo, this.material, this.scene),
@@ -286,6 +290,32 @@ export class WorldRenderer {
 
     this.updateStuds(x, z, nearWanted.map((s) => s.key), unlimited);
     this.updateDuploStuds(x, z, unlimited);
+  }
+
+  /** Crowns of the Duplo trees whose trunks stand in a map grid square. */
+  private addCrowns(geo: ChunkGeometry, gx0: number, gz0: number, size: number): void {
+    const sur = this.surroundings!;
+    const leaves = BLOCK_IDS.leaves;
+    const h = PLATE_HEIGHT;
+    for (const t of sur.treesIn(gx0, gz0, size)) {
+      const x = t.gx - sur.halfStuds;
+      const z = t.gz - sur.halfStuds;
+      const { crownBottom, crownTop } = duploTreeLevels(t.plant, t.ground);
+      const d = DUPLO_STUDS;
+      // A plus of 5 x 3 and 3 x 5 cells; conifers taper in tiers.
+      const plus = (y0: number, y1: number, wide: number, narrow: number) => {
+        pushBox(geo, leaves, x - wide * d, y0 * h, z - narrow * d, x + (wide + 1) * d, y1 * h, z + (narrow + 1) * d);
+        pushBox(geo, leaves, x - narrow * d, y0 * h, z - wide * d, x + (narrow + 1) * d, y1 * h, z + (wide + 1) * d);
+      };
+      if (t.plant.kind === 'conifer') {
+        const step = DUPLO_PLATES;
+        plus(crownBottom, crownBottom + 2 * step, 2, 1);
+        pushBox(geo, leaves, x - d, (crownBottom + 2 * step) * h, z - d, x + 2 * d, (crownTop - step) * h, z + 2 * d);
+        pushBox(geo, leaves, x, (crownTop - step) * h, z, x + d, crownTop * h, z + d);
+      } else {
+        plus(crownBottom, crownTop, 2, 1);
+      }
+    }
   }
 
   /** Big studs on the Duplo cells of built mid tiles near the player. */
