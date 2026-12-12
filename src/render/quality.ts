@@ -30,7 +30,7 @@ export const QUALITY_SETTINGS: Record<Quality, QualitySettings> = {
     // Proposed (owner request 2026-12-12, against aliasing): studs up to
     // about 12 m, lines and textures up to about 23 m.
     studDistance: 32,
-    lineDistance: 64,
+    lineDistance: 96,
     hardwareScaling: 1,
     // Full detail up to about 70 m so buildings do not change style just
     // before the player (owner request 2026-12-12).

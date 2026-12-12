@@ -134,7 +134,7 @@ export class WorldRenderer {
    * Horizontal distance (studs) within which near chunks show seam lines
    * and textures; farther ones and all coarse levels are plain colours.
    */
-  lineDistance = 64;
+  lineDistance = 96;
   /** False on the low quality level: no studs at all. */
   studsEnabled = true;
   distances: LevelDistances;
