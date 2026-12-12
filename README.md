@@ -61,6 +61,11 @@ on lawns, trees and flat roofs ([REQ-064](docs/requirements/REQ-064.md)).
 `?season=summer` or `?season=winter` picks the season by hand (winter
 also preselects the snowball battle).
 
+The gear button in the start menu opens the settings
+([REQ-067](docs/requirements/REQ-067.md)): language (German or English),
+the debug display with the frame rate, and the graphics quality
+(automatic, high, low). They are kept in the browser on this device.
+
 ### Group games (test server)
 
 After loading, a menu offers single player, creating a group game or
