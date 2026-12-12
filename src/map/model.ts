@@ -14,6 +14,11 @@ export interface VoxelWorld {
   groundTop: number;
   /** Block ids, indexed via the centered coordinate scheme below. */
   data: Uint8Array;
+  /**
+   * Packed piece footprint per cell (REQ-029), see src/map/pieces.ts;
+   * 0 means a 1x1 piece.
+   */
+  shape: Uint8Array;
 }
 
 export function createWorld(
@@ -28,6 +33,7 @@ export function createWorld(
     height,
     groundTop,
     data: new Uint8Array(sizeX * sizeZ * height),
+    shape: new Uint8Array(sizeX * sizeZ * height),
   };
 }
 
@@ -49,7 +55,7 @@ export function inBounds(
   );
 }
 
-function index(world: VoxelWorld, x: number, y: number, z: number): number {
+export function index(world: VoxelWorld, x: number, y: number, z: number): number {
   const gx = x + world.sizeX / 2;
   const gz = z + world.sizeZ / 2;
   return (y * world.sizeZ + gz) * world.sizeX + gx;
@@ -75,4 +81,26 @@ export function setBlock(
 ): void {
   if (!inBounds(world, x, y, z)) return;
   world.data[index(world, x, y, z)] = id;
+}
+
+/** Packed piece footprint at a cell; 0 (1x1) outside the grid. */
+export function getShape(
+  world: VoxelWorld,
+  x: number,
+  y: number,
+  z: number,
+): number {
+  if (!inBounds(world, x, y, z)) return 0;
+  return world.shape[index(world, x, y, z)] ?? 0;
+}
+
+export function setShape(
+  world: VoxelWorld,
+  x: number,
+  y: number,
+  z: number,
+  shape: number,
+): void {
+  if (!inBounds(world, x, y, z)) return;
+  world.shape[index(world, x, y, z)] = shape;
 }

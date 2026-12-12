@@ -113,6 +113,7 @@ test('binary encoding round-trips exactly', () => {
   assert.equal(back.height, world.height);
   assert.equal(back.groundTop, world.groundTop);
   assert.equal(Buffer.compare(back.data, world.data), 0);
+  assert.equal(Buffer.compare(back.shape, world.shape), 0);
   // RLE should compress the flat world far below raw size.
   assert.ok(bytes.length < world.data.length / 10);
 });

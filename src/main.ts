@@ -10,8 +10,8 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData.js';
 import { Scene } from '@babylonjs/core/scene.js';
 
 import { decodeWorld } from './map/binary.ts';
-import { AIR, pieceLayers } from './map/blocks.ts';
-import { getBlock, setBlock, type VoxelWorld } from './map/model.ts';
+import { pieceAt, removePiece } from './map/pieces.ts';
+import type { VoxelWorld } from './map/model.ts';
 import { raycastBlock, type RayHit } from './map/raycast.ts';
 import {
   metersToStuds,
@@ -75,8 +75,19 @@ class WorldRenderer {
     this.meshes.set(key, mesh);
   }
 
-  blockChanged(x: number, z: number): void {
-    for (const c of affectedChunks(this.world, x, z)) this.rebuild(c.cx, c.cz);
+  /** Rebuild every chunk touched by a change in the given x/z area. */
+  areaChanged(x0: number, z0: number, x1: number, z1: number): void {
+    const seen = new Set<string>();
+    for (let x = x0; x <= x1; x++) {
+      for (let z = z0; z <= z1; z++) {
+        for (const c of affectedChunks(this.world, x, z)) {
+          const key = `${c.cx},${c.cz}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          this.rebuild(c.cx, c.cz);
+        }
+      }
+    }
   }
 
   get chunkMeshes(): Mesh[] {
@@ -165,18 +176,20 @@ function createGame(
     const dir = camera.getDirection(Vector3.Forward());
     const p = camera.position;
     target = raycastBlock(world, [p.x, p.y, p.z], [dir.x, dir.y, dir.z]);
-    if (target) {
-      const id = getBlock(world, target.x, target.y, target.z);
-      const [from, to] = pieceLayers(id, target.y, PLATES_PER_BRICK);
-      const height = (to - from + 1) * PLATE_HEIGHT;
-      outline.scaling.y = height * 1.004;
+    const piece =
+      target &&
+      pieceAt(world, target.x, target.y, target.z, PLATES_PER_BRICK);
+    if (piece) {
+      // Outline the whole piece (REQ-029).
+      const height = piece.h * PLATE_HEIGHT;
+      outline.scaling.set(piece.w, height * 1.004, piece.d);
       outline.position.set(
-        target.x + 0.5,
-        from * PLATE_HEIGHT + height / 2,
-        target.z + 0.5,
+        piece.x + piece.w / 2,
+        piece.y * PLATE_HEIGHT + height / 2,
+        piece.z + piece.d / 2,
       );
     }
-    outline.setEnabled(target !== null);
+    outline.setEnabled(Boolean(piece));
   };
 
   scene.onBeforeRenderObservable.add(() => {
@@ -217,15 +230,16 @@ function createGame(
   const breakTarget = (): boolean => {
     updateTarget();
     if (!target) return false;
-    const id = getBlock(world, target.x, target.y, target.z);
-    if (id === AIR) return false;
-    // Bricks come out whole, plates one at a time (REQ-028).
-    const [from, to] = pieceLayers(id, target.y, PLATES_PER_BRICK);
-    if (from <= UNBREAKABLE_Y) return false;
-    for (let y = from; y <= to; y++) {
-      setBlock(world, target.x, y, target.z, AIR);
-    }
-    renderer.blockChanged(target.x, target.z);
+    // Whole pieces come out together (REQ-028, REQ-029).
+    const piece = pieceAt(world, target.x, target.y, target.z, PLATES_PER_BRICK);
+    if (!piece || piece.y <= UNBREAKABLE_Y) return false;
+    removePiece(world, target.x, target.y, target.z, PLATES_PER_BRICK);
+    renderer.areaChanged(
+      piece.x,
+      piece.z,
+      piece.x + piece.w - 1,
+      piece.z + piece.d - 1,
+    );
     updateTarget();
     return true;
   };

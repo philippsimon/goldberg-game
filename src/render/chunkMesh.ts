@@ -6,6 +6,7 @@
  */
 
 import { BLOCK_NAMES, isSolid, pieceLayers } from '../map/blocks.ts';
+import { samePiece } from '../map/pieces.ts';
 import { getBlock, type VoxelWorld } from '../map/model.ts';
 import {
   PLATE_HEIGHT,
@@ -103,7 +104,7 @@ const FACES: readonly Face[] = [
   },
 ];
 
-const CORNER_UV: ReadonlyArray<[number, number]> = [
+const CORNER_UV: ReadonlyArray<readonly [number, number]> = [
   [0, 0],
   [0, 1],
   [1, 1],
@@ -112,6 +113,36 @@ const CORNER_UV: ReadonlyArray<[number, number]> = [
 
 /** Half a texel inset keeps nearest sampling from bleeding across tiles. */
 const UV_INSET = 0.5 / 16;
+/**
+ * Inset that skips the tile's one-pixel seam border, used on edges shared
+ * with another cell of the same piece (REQ-029).
+ */
+const UV_NO_SEAM = 1.5 / 16;
+
+interface FaceAxes {
+  /** World axis (0 x, 1 y, 2 z) that u / v run along. */
+  uAxis: number;
+  vAxis: number;
+  /** Neighbor direction along the axis on the t = 0 side. */
+  uLow: number;
+  vLow: number;
+}
+
+/** Derive which world axes a face's u and v follow from its corners. */
+function faceAxes(face: Face): FaceAxes {
+  const c = face.corners;
+  const diff = (a: readonly number[], b: readonly number[]): number =>
+    [0, 1, 2].find((i) => a[i] !== b[i])!;
+  // CORNER_UV: corner 0 is (0,0), corner 1 is (0,1), corner 3 is (1,0).
+  const uAxis = diff(c[0]!, c[3]!);
+  const vAxis = diff(c[0]!, c[1]!);
+  return {
+    uAxis,
+    vAxis,
+    uLow: c[0]![uAxis] === 0 ? -1 : 1,
+    vLow: c[0]![vAxis] === 0 ? -1 : 1,
+  };
+}
 
 /**
  * Whether a cell hides the face of a neighbor. Out-of-grid cells beside
@@ -174,6 +205,8 @@ export function affectedChunks(
   }
   return [...result.values()];
 }
+
+const FACE_AXES: readonly FaceAxes[] = FACES.map(faceAxes);
 
 function tileU(id: number, u: number): number {
   return (id + UV_INSET + u * (1 - 2 * UV_INSET)) / ATLAS_TILES;
@@ -272,24 +305,45 @@ export function buildChunkGeometry(
       for (let x = x0; x < x1; x++) {
         const id = getBlock(world, x, y, z);
         if (!isSolid(id)) continue;
-        for (const face of FACES) {
+        for (let fi = 0; fi < FACES.length; fi++) {
+          const face = FACES[fi]!;
           const [nx, ny, nz] = face.normal;
           if (hidesFace(world, x + nx, y + ny, z + nz)) continue;
-          // A brick's side spans its layers with one tile, so seams show
-          // only between whole bricks (REQ-028).
+          // Texture coordinates per edge: the seam border shows only where
+          // the neighbor cell belongs to another piece (REQ-029), and a
+          // brick's side spans its layers with one tile (REQ-028).
+          const axes = FACE_AXES[fi]!;
           const [from, to] = pieceLayers(id, y, n);
           const span = to - from + 1;
           const offset = y - from;
+          const cell = [x, y, z] as const;
+          const edge = (axis: number, dir: number): number => {
+            const other = [x, y, z];
+            other[axis] = other[axis]! + dir;
+            return samePiece(world, cell, other as [number, number, number], n)
+              ? UV_NO_SEAM
+              : UV_INSET;
+          };
+          const along = (axis: number, low: number, t: number): number => {
+            if (axis === 1) {
+              const v = (offset + t) / span;
+              return v === 0 ? UV_INSET : v === 1 ? 1 - UV_INSET : v;
+            }
+            return t === 0 ? edge(axis, low) : 1 - edge(axis, -low);
+          };
           pushQuad(
             geo,
             face.corners.map(
               ([ox, oy, oz]) => [x + ox, (y + oy) * h, z + oz] as const,
             ),
             [face.normal, face.normal, face.normal, face.normal],
-            CORNER_UV.map(([u, v]) => {
-              const sideV = ny === 0 ? (offset + v) / span : v;
-              return [tileU(id, u), tileV(sideV)] as const;
-            }),
+            CORNER_UV.map(
+              ([u, v]) =>
+                [
+                  (id + along(axes.uAxis, axes.uLow, u)) / ATLAS_TILES,
+                  along(axes.vAxis, axes.vLow, v),
+                ] as const,
+            ),
           );
           if (studs && ny === 1) pushStud(geo, id, x, (y + 1) * h, z);
         }
