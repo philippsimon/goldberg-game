@@ -159,3 +159,14 @@ test('the map edge is impassable and the bottom holds', () => {
   assert.ok(s.z >= -8 + PLAYER_RADIUS, `z=${s.z}`);
   assert.equal(s.y, 0);
 });
+
+test('walk velocity: keyboard diagonals are normalized, stick input scales', async () => {
+  const { walkVelocity, WALK_SPEED } = await import('./player.ts');
+  const fwd = walkVelocity(0, 1, 0);
+  assert.ok(Math.abs(fwd.vz - WALK_SPEED) < 1e-9 && Math.abs(fwd.vx) < 1e-9);
+  const diag = walkVelocity(1, 1, 0);
+  assert.ok(Math.abs(Math.hypot(diag.vx, diag.vz) - WALK_SPEED) < 1e-9);
+  const half = walkVelocity(0, 0.5, Math.PI / 2);
+  assert.ok(Math.abs(half.vx - WALK_SPEED / 2) < 1e-9);
+  assert.deepEqual(walkVelocity(0, 0, 1), { vx: 0, vz: 0 });
+});

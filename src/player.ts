@@ -20,6 +20,25 @@ export const PLAYER_HEIGHT = 4 * BRICK_HEIGHT;
 export const EYE_HEIGHT = 3.5 * BRICK_HEIGHT;
 /** Horizontal walking speed: 4.3 m/s at figure scale, in studs/s. */
 export const WALK_SPEED = 4.3 / METERS_PER_STUD;
+
+/**
+ * Horizontal velocity from walk input relative to the view yaw. Input
+ * longer than 1 (keyboard diagonals) is normalized; shorter input (a
+ * touch stick pushed part way, REQ-034) walks proportionally slower.
+ */
+export function walkVelocity(
+  mx: number,
+  mz: number,
+  yaw: number,
+  speed = WALK_SPEED,
+): { vx: number; vz: number } {
+  const len = Math.hypot(mx, mz);
+  if (len === 0) return { vx: 0, vz: 0 };
+  const k = speed / Math.max(1, len);
+  const fx = Math.sin(yaw);
+  const fz = Math.cos(yaw);
+  return { vx: (fx * mz + fz * mx) * k, vz: (fz * mz - fx * mx) * k };
+}
 /** Downward acceleration: 28 m/s² at figure scale (proposed, gamey). */
 export const GRAVITY = 28 / METERS_PER_STUD;
 /** Jump peak: clears one brick but not two (proposed 1.4 bricks). */

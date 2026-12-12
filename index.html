@@ -2,7 +2,10 @@
 <html lang="de">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
     <title>GMS Goldberg Game</title>
     <style>
       html,
@@ -13,6 +16,13 @@
         height: 100%;
         overflow: hidden;
         background: #000;
+        /* No scrolling, zooming, selection or callouts while playing (REQ-034). */
+        touch-action: none;
+        overscroll-behavior: none;
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-touch-callout: none;
+        -webkit-tap-highlight-color: transparent;
       }
       #renderCanvas {
         width: 100%;
@@ -98,6 +108,99 @@
         font-size: 14px;
         pointer-events: none;
       }
+      /* Touch overlay (REQ-034). */
+      #touch {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        font-family: system-ui, sans-serif;
+      }
+      #touch button {
+        pointer-events: auto;
+        touch-action: none;
+        border: 2px solid rgba(255, 255, 255, 0.7);
+        background: rgba(0, 0, 0, 0.45);
+        color: #fff;
+        font: inherit;
+        padding: 0;
+        line-height: 1.1;
+      }
+      #touch button.down {
+        background: rgba(255, 255, 255, 0.45);
+      }
+      #touch button small {
+        display: block;
+        font-size: 10px;
+        opacity: 0.85;
+      }
+      #stick {
+        position: absolute;
+        left: calc(24px + env(safe-area-inset-left));
+        bottom: calc(24px + env(safe-area-inset-bottom));
+        width: 128px;
+        height: 128px;
+        border-radius: 50%;
+        border: 2px solid rgba(255, 255, 255, 0.6);
+        background: rgba(0, 0, 0, 0.3);
+        pointer-events: auto;
+        touch-action: none;
+      }
+      #stickKnob {
+        position: absolute;
+        left: 39px;
+        top: 39px;
+        width: 50px;
+        height: 50px;
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.75);
+        pointer-events: none;
+      }
+      #touchActions {
+        position: absolute;
+        right: calc(20px + env(safe-area-inset-right));
+        bottom: calc(20px + env(safe-area-inset-bottom));
+        display: grid;
+        grid-template-columns: 68px 68px;
+        grid-template-areas: 'place jump' 'break jump';
+        gap: 12px;
+      }
+      #touchActions button {
+        width: 68px;
+        height: 68px;
+        border-radius: 50%;
+        font-size: 22px;
+      }
+      #touchActions [data-act='jump'] {
+        grid-area: jump;
+        align-self: end;
+      }
+      #touchActions [data-act='place'] {
+        grid-area: place;
+      }
+      #touchActions [data-act='break'] {
+        grid-area: break;
+      }
+      #touchPiece {
+        position: absolute;
+        top: calc(58px + env(safe-area-inset-top));
+        left: 50%;
+        transform: translateX(-50%);
+        display: flex;
+        gap: 8px;
+      }
+      #touchPiece button {
+        min-width: 52px;
+        height: 44px;
+        border-radius: 8px;
+        font-size: 16px;
+      }
+      body.touch #picker {
+        top: calc(8px + env(safe-area-inset-top));
+        bottom: auto;
+      }
+      body.touch #hint {
+        display: none;
+      }
       .hidden {
         display: none;
       }
@@ -116,6 +219,20 @@
     <div id="picker"></div>
     <div id="toast" class="hidden"></div>
     <div id="debug" class="hidden"></div>
+    <div id="touch" class="hidden">
+      <div id="stick" aria-label="Laufen / move"><div id="stickKnob"></div></div>
+      <div id="touchPiece">
+        <button data-act="materialPrev" aria-label="Material zurück / previous material">◀</button>
+        <button data-act="size" aria-label="Größe / size">⬚<small>Größe / size</small></button>
+        <button data-act="rotate" aria-label="Drehen / rotate">⟳<small>Drehen / rotate</small></button>
+        <button data-act="materialNext" aria-label="Material weiter / next material">▶</button>
+      </div>
+      <div id="touchActions">
+        <button data-act="place" aria-label="Setzen / place">＋<small>Setzen / place</small></button>
+        <button data-act="break" aria-label="Abbauen / break">✕<small>Abbauen / break</small></button>
+        <button data-act="jump" aria-label="Springen / jump">▲<small>Springen / jump</small></button>
+      </div>
+    </div>
     <div id="crosshair" class="hidden"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

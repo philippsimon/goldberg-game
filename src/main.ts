@@ -1,3 +1,4 @@
+import type { FreeCameraMouseInput } from '@babylonjs/core/Cameras/Inputs/freeCameraMouseInput.js';
 import { UniversalCamera } from '@babylonjs/core/Cameras/universalCamera.js';
 import { Engine } from '@babylonjs/core/Engines/engine.js';
 import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight.js';
@@ -29,8 +30,9 @@ import {
   pieceOverlapsPlayer,
   type PlayerState,
   stepPlayer,
-  WALK_SPEED,
+  walkVelocity,
 } from './player.ts';
+import { TouchControls } from './touch.ts';
 import {
   affectedChunks,
   buildChunkGeometry,
@@ -335,6 +337,7 @@ function createGame(
   canvas: HTMLCanvasElement,
   world: VoxelWorld,
   onPickerChange: (picker: PiecePicker) => void,
+  touch: { mx: number; mz: number; jump: boolean },
 ): Game {
   const scene = new Scene(engine);
   // No pointer picking is used; skip its per-move scene traversal.
@@ -365,7 +368,13 @@ function createGame(
   const look = metersToStuds(-14);
   camera.setTarget(new Vector3(look, eyeY, look));
   // Mouse look only; movement is handled by the player physics below.
+  // Touch look and movement come from the touch overlay (REQ-034).
   camera.inputs.removeByType('FreeCameraKeyboardMoveInput');
+  camera.inputs.removeByType('FreeCameraTouchInput');
+  const mouseInput = camera.inputs.attached['mouse'] as
+    | FreeCameraMouseInput
+    | undefined;
+  if (mouseInput) mouseInput.touchEnabled = false;
   camera.attachControl(canvas, true);
 
   // Lighter tint over the targeted piece (REQ-025); white line frame
@@ -414,22 +423,18 @@ function createGame(
     if (pressed.has('KeyS')) mz -= 1;
     if (pressed.has('KeyA')) mx -= 1;
     if (pressed.has('KeyD')) mx += 1;
-    let vx = 0;
-    let vz = 0;
-    if (mx !== 0 || mz !== 0) {
-      // Walk on the horizontal plane relative to the view direction.
-      const yaw = camera.rotation.y;
-      const len = Math.hypot(mx, mz);
-      const fx = Math.sin(yaw);
-      const fz = Math.cos(yaw);
-      vx = ((fx * mz + fz * mx) / len) * WALK_SPEED;
-      vz = ((fz * mz - fx * mx) / len) * WALK_SPEED;
+    // Touch stick (REQ-034) adds analog input; keys win when both are used.
+    if (mx === 0 && mz === 0) {
+      mx = touch.mx;
+      mz = touch.mz;
     }
+    // Walk on the horizontal plane relative to the view direction.
+    const { vx, vz } = walkVelocity(mx, mz, camera.rotation.y);
 
     player = stepPlayer(
       world,
       player,
-      { vx, vz, jump: pressed.has('Space') },
+      { vx, vz, jump: pressed.has('Space') || touch.jump },
       engine.getDeltaTime() / 1000,
     );
     camera.position.set(player.x, player.y + EYE_HEIGHT, player.z);
@@ -546,26 +551,60 @@ async function main(): Promise<void> {
     label.textContent = `${w}×${d} ${shape} – ${MATERIAL_LABELS[picker.name]}`;
     pickerBar.append(swatch, label);
   };
-  const game = createGame(engine, canvas, world, showPicker);
+  // Touch overlay (REQ-034); its callbacks only fire after the game exists.
+  let gameRef: Game | null = null;
+  const touchOverlay = document.getElementById('touch');
+  const touchInput = { mx: 0, mz: 0, jump: false };
+  const touch = touchOverlay
+    ? new TouchControls(canvas, touchOverlay, {
+        look: (yaw, pitch) => {
+          if (!gameRef) return;
+          gameRef.camera.rotation.y += yaw;
+          gameRef.camera.rotation.x += pitch;
+        },
+        action: (act) => {
+          const g = gameRef;
+          if (!g) return;
+          if (act === 'break') g.breakTarget();
+          else if (act === 'place') g.placeTarget();
+          else if (act === 'size') g.picker.setSize((g.picker.size + 1) % PIECE_SIZES.length);
+          else if (act === 'rotate') g.picker.rotate();
+          else if (act === 'materialPrev') g.picker.cycleMaterial(-1);
+          else if (act === 'materialNext') g.picker.cycleMaterial(1);
+        },
+        activated: () => {
+          hint?.classList.add('hidden');
+          crosshair?.classList.remove('hidden');
+        },
+      })
+    : touchInput;
+  const game = createGame(engine, canvas, world, showPicker, touch);
+  gameRef = game;
   const locked = (): boolean => document.pointerLockElement === canvas;
 
   canvas.addEventListener('pointerdown', (e) => {
+    // Touch looks by dragging; no pointer lock on phones (REQ-034).
+    if (e.pointerType === 'touch') return;
     if (locked()) {
       if (e.button === 0) game.breakTarget();
       else if (e.button === 2) game.placeTarget();
       return;
     }
-    // Some browsers return a promise and reject when pointer lock is
-    // unavailable; drag-look still works in that case.
-    const result = canvas.requestPointerLock() as unknown;
-    if (result instanceof Promise) {
-      result.catch(() => undefined);
+    // Pointer lock may be missing (iPhone Safari) or rejected; drag-look
+    // still works in that case.
+    if (typeof canvas.requestPointerLock !== 'function') return;
+    try {
+      const result = canvas.requestPointerLock() as unknown;
+      if (result instanceof Promise) result.catch(() => undefined);
+    } catch {
+      // Ignore: mouse drag-look keeps working.
     }
   });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   document.addEventListener('pointerlockchange', () => {
-    hint?.classList.toggle('hidden', locked());
-    crosshair?.classList.toggle('hidden', !locked());
+    const touchMode = touch instanceof TouchControls && touch.active;
+    hint?.classList.toggle('hidden', locked() || touchMode);
+    crosshair?.classList.toggle('hidden', !locked() && !touchMode);
   });
 
   // Graphics quality (REQ-031): forced by ?quality=, toggled with G, or
