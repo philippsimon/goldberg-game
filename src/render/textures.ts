@@ -4,6 +4,7 @@
  */
 
 import { Constants } from '@babylonjs/core/Engines/constants.js';
+import { Material } from '@babylonjs/core/Materials/material.js';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial.js';
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture.js';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture.js';
@@ -34,7 +35,7 @@ type PixelFn = (
   x: number,
   y: number,
   rand: () => number,
-) => [number, number, number];
+) => [number, number, number] | [number, number, number, number];
 
 /**
  * Original, procedurally generated plastic-brick textures (REQ-026): a
@@ -129,6 +130,13 @@ const BLOCK_PIXELS: Partial<Record<BlockName, PixelFn>> = {
     if (x % 4 === 0 || y % 4 === 0) return [96 * s, 112 * s, 150 * s];
     return [36 * s, 52 * s, 104 * s];
   },
+  // Lattice fence (REQ-043): a frame at the element's outline and
+  // diagonal bars; the gaps are see-through (alpha 0).
+  fence: (x, y) => {
+    const bar = (x + y) % 8 < 2 || (x - y + 16) % 8 < 2;
+    if (isEdge(x, y)) return [64, 86, 74];
+    return bar ? [78, 104, 90] : [0, 0, 0, 0];
+  },
 };
 
 /** Representative CSS colors for the piece picker swatch (REQ-030). */
@@ -160,6 +168,7 @@ export const BLOCK_SWATCH: Record<BlockName, string> = {
   concrete: 'rgb(158 160 158)',
   sedum: 'rgb(118 122 70)',
   solar: 'rgb(36 52 104)',
+  fence: 'rgb(78 104 90)',
 };
 
 /**
@@ -176,11 +185,11 @@ export function createAtlasMaterial(scene: Scene): StandardMaterial {
     for (let y = 0; y < TEXTURE_SIZE; y++) {
       for (let x = 0; x < TEXTURE_SIZE; x++) {
         const i = (y * width + id * TEXTURE_SIZE + x) * 4;
-        const [r, g, b] = pixel(x, y, rand);
+        const [r, g, b, a = 255] = pixel(x, y, rand);
         data[i] = r;
         data[i + 1] = g;
         data[i + 2] = b;
-        data[i + 3] = 255;
+        data[i + 3] = a;
       }
     }
   });
@@ -199,6 +208,11 @@ export function createAtlasMaterial(scene: Scene): StandardMaterial {
   texture.wrapV = Texture.CLAMP_ADDRESSMODE;
   const material = new StandardMaterial('blockAtlasMat', scene);
   material.diffuseTexture = texture;
+  // See-through tiles such as the lattice fence (REQ-043) are cut out.
+  texture.hasAlpha = true;
+  material.useAlphaFromDiffuseTexture = true;
+  material.transparencyMode = Material.MATERIAL_ALPHATEST;
+  material.alphaCutOff = 0.5;
   // Low, tight highlight for a molded-plastic sheen.
   material.specularColor = new Color3(0.18, 0.18, 0.18);
   material.specularPower = 48;

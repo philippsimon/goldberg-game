@@ -51,6 +51,8 @@ interface AreaDefinition {
   /** LoD2 building file and the buildings (ids, with all parts) to build. */
   buildingData?: string;
   buildings?: string[];
+  /** Fences around large sports grounds (REQ-043). */
+  sportFences?: { minArea: number; elements: number };
   /** Roof details per building or part id (REQ-044). */
   looks?: Record<string, BuildingLook>;
   /** Duplo-size surroundings (REQ-038) generated into public/maps/<name>/. */
@@ -141,6 +143,7 @@ function compileSource(source: string): { name: string; world: VoxelWorld } {
         heights: grid.heights,
         features: data.features,
         buildings,
+        ...(def.sportFences ? { sportFences: def.sportFences } : {}),
         depth: def.depth,
         headroom: def.headroom,
         ...(datum === undefined ? {} : { datum }),

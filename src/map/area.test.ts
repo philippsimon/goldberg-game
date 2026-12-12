@@ -395,3 +395,36 @@ test('roof details: a planted roof, solar panel rows and skylights (REQ-044)', (
   }
   assert.ok(skylights >= 2, `${skylights} skylights`);
 });
+
+test('a high lattice fence stands around a large sports ground (REQ-043)', () => {
+  const half = 30;
+  const n = 2 * half + 1;
+  const heights = new Float32Array(n * n).fill(450);
+  const ring: Array<[number, number]> = [
+    [-10, -10],
+    [10, -10],
+    [10, 10],
+    [-10, 10],
+  ];
+  const world = compileArea({
+    name: 't',
+    halfSize: half,
+    samples: n,
+    heights,
+    features: [{ kind: 'sport', rings: [ring] }],
+    sportFences: { minArea: 300, elements: 5 },
+    depth: 2,
+    headroom: 12,
+  });
+  const column = (x: number, z: number) => {
+    let fence = 0;
+    for (let y = 0; y < world.height; y++) if (getBlock(world, x, y, z) === BLOCK_IDS.fence) fence++;
+    return fence;
+  };
+  let edge = 0;
+  for (let x = 0; x < 40; x++) if (column(x, 0) > 0) edge = x;
+  assert.ok(Math.abs(edge - 10 / METERS_PER_STUD) < 2, `edge at ${edge}`);
+  // Five elements of two bricks on the outline, none inside.
+  assert.equal(column(edge, 0), 5 * 2 * P);
+  assert.equal(column(0, 0), 0);
+});

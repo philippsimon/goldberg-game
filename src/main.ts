@@ -115,6 +115,7 @@ const MATERIAL_LABELS: Record<BlockName, string> = {
   concrete: 'Beton / concrete',
   sedum: 'Gründach / green roof',
   solar: 'Solarmodul / solar panel',
+  fence: 'Gitterzaun / lattice fence',
 };
 
 /** One entry of the size picker. */

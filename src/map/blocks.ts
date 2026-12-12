@@ -40,6 +40,8 @@ export const BLOCK_IDS = {
   // School details (REQ-044): planted green roofs and solar panels.
   sedum: 25,
   solar: 26,
+  // Lattice fence elements 1 x 4 x 2 (REQ-043, part 3185), see-through.
+  fence: 27,
 } as const;
 
 export type BlockName = keyof typeof BLOCK_IDS;
@@ -73,6 +75,7 @@ export const BLOCK_NAMES: readonly BlockName[] = [
   'concrete',
   'sedum',
   'solar',
+  'fence',
 ];
 
 /**
@@ -120,6 +123,7 @@ export function isSolid(id: number): boolean {
  * water and rails.
  */
 const STUDLESS: ReadonlySet<number> = new Set<number>([
+  BLOCK_IDS.fence,
   BLOCK_IDS.street,
   BLOCK_IDS.paved,
   BLOCK_IDS.sport,

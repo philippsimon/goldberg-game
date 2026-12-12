@@ -175,6 +175,7 @@ const UNDERLAY: Partial<Record<BlockName, BlockName>> = {
 const STYLES: Partial<Record<BlockName, PieceStyle>> = {
   street: 'large',
   sport: 'large',
+  fence: 'large',
   gravel: 'single',
   sand: 'single',
 };
@@ -193,6 +194,11 @@ export interface AreaSource {
   features: AreaFeature[];
   /** Building parts to build (REQ-036 steps), from the LoD2 data. */
   buildings?: AreaBuilding[];
+  /**
+   * Fences around sports grounds of at least `minArea` square metres
+   * (REQ-043): `elements` lattice fence elements, two bricks each, stacked.
+   */
+  sportFences?: { minArea: number; elements: number };
   /** Diggable ground below the lowest point, metres. */
   depth: number;
   /** Free space above the highest point, metres. */
@@ -586,6 +592,47 @@ function roofDetail(
   return null;
 }
 
+/**
+ * Lattice fences (REQ-043) on the outline cells of large sports grounds:
+ * stacked elements two bricks high on the surface, where nothing else
+ * stands.
+ */
+function stampSportFences(
+  world: VoxelWorld,
+  features: AreaFeature[],
+  tops: ArrayLike<number>,
+  options: { minArea: number; elements: number },
+): void {
+  const size = world.sizeX;
+  const half = size / 2;
+  const gx = (m: number) => m / METERS_PER_STUD + half;
+  const height = options.elements * 2 * PLATES_PER_BRICK;
+  for (const f of features) {
+    if (f.kind !== 'sport' || !f.rings?.length) continue;
+    let area = 0;
+    const r = f.rings[0]!;
+    for (let i = 0; i < r.length; i++) {
+      const [x0, z0] = r[(i + r.length - 1) % r.length]!;
+      const [x1, z1] = r[i]!;
+      area += x0 * z1 - x1 * z0;
+    }
+    if (Math.abs(area) / 2 < options.minArea) continue;
+    const inside = new Set<number>();
+    forEachInRings(size, f.rings.map((ring) => ring.map(([x, z]) => [gx(x), gx(z)])), (c) => inside.add(c));
+    for (const c of inside) {
+      const cx = c % size;
+      const cz = Math.floor(c / size);
+      const edge = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dz]) => !inside.has((cz + dz!) * size + cx + dx!));
+      if (!edge) continue;
+      const base = tops[c]!;
+      for (let y = base; y < base + height && y < world.height; y++) {
+        if (getBlock(world, cx - half, y, cz - half) !== BLOCK_IDS.air) break;
+        setBlock(world, cx - half, y, cz - half, BLOCK_IDS.fence);
+      }
+    }
+  }
+}
+
 /** The cells and the ring of cells around them (eight neighbours). */
 function withRing(cells: Set<number>, size: number): Set<number> {
   const out = new Set(cells);
@@ -870,6 +917,7 @@ export function compileArea(src: AreaSource): VoxelWorld {
     }
   }
   plantAreaTrees(world, src.features, surfaces, veg, tops);
+  if (src.sportFences) stampSportFences(world, src.features, tops, src.sportFences);
   const toPlates = plateLayerOf(src.depth, minH);
   // One roof angle per building, over all its parts (REQ-041).
   const runs = new Map<string, number>();

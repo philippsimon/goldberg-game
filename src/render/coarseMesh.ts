@@ -83,7 +83,8 @@ export function updateColumnTops(
           y -= OVERHANG_GAP - 1;
           continue;
         }
-        if (isSolid(id)) {
+        // Fences (REQ-043) are see-through: from afar the ground shows.
+        if (isSolid(id) && id !== BLOCK_IDS.fence) {
           top = y + 1;
           break;
         }

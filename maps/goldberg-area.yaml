@@ -46,6 +46,11 @@ buildings:
   - DEBW_001000spJei
   - DEBW_001000spJgJ
   - DEBW_001000spJdZ
+# A fence about 4 m high around the large sports ground (REQ-043, owner
+# 2026-12-12): five lattice fence elements (3185, two bricks each, about
+# 4.4 m) stacked on the outline of sports areas of at least 1500 m²
+# (only the large ground west of the sports hall).
+sportFences: { minArea: 1500, elements: 5 }
 # Roof details of the school (REQ-044), from aerial photos the owner
 # provided as a visual reference on 2026-12-12 (not stored, not traced;
 # outlines and heights stay LGL LoD2): a planted roof with skylights on
