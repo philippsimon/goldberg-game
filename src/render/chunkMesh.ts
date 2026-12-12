@@ -47,7 +47,7 @@ export interface ChunkGeometry {
   indices: number[];
 }
 
-interface Face {
+export interface Face {
   normal: [number, number, number];
   corners: Array<[number, number, number]>;
 }
@@ -55,7 +55,7 @@ interface Face {
 // Corners per face, counter-clockwise seen from outside; pushQuad reverses
 // them because Babylon treats clockwise as front-facing (verified visually
 // in the browser).
-const FACES: readonly Face[] = [
+export const FACES: readonly Face[] = [
   {
     normal: [1, 0, 0],
     corners: [
@@ -234,16 +234,16 @@ export function affectedChunks(
 
 const FACE_AXES: readonly FaceAxes[] = FACES.map(faceAxes);
 
-function tileU(id: number, u: number): number {
+export function tileU(id: number, u: number): number {
   return (id + UV_INSET + u * (1 - 2 * UV_INSET)) / ATLAS_TILES;
 }
 
-function tileV(v: number): number {
+export function tileV(v: number): number {
   return UV_INSET + v * (1 - 2 * UV_INSET);
 }
 
 /** Push a quad given counter-clockwise corners seen from outside. */
-function pushQuad(
+export function pushQuad(
   geo: ChunkGeometry,
   corners: ReadonlyArray<readonly [number, number, number]>,
   normals: ReadonlyArray<readonly [number, number, number]>,

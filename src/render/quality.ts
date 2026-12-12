@@ -10,12 +10,16 @@ export interface QualitySettings {
   studs: boolean;
   /** Babylon hardware scaling level: 1 = full resolution, higher = fewer pixels. */
   hardwareScaling: number;
+  /** Distance levels (REQ-037): full pieces, then Duplo-size boxes. */
+  nearDistance: number;
+  midDistance: number;
 }
 
 export const QUALITY_SETTINGS: Record<Quality, QualitySettings> = {
-  high: { studs: true, hardwareScaling: 1 },
-  // Proposed: no studs and about 64 % of the pixels (1 / 1.25²).
-  low: { studs: false, hardwareScaling: 1.25 },
+  high: { studs: true, hardwareScaling: 1, nearDistance: 64, midDistance: 320 },
+  // Proposed: no studs, about 64 % of the pixels (1 / 1.25²), and shorter
+  // distance levels.
+  low: { studs: false, hardwareScaling: 1.25, nearDistance: 40, midDistance: 192 },
 };
 
 export const QUALITY_LABELS: Record<Quality, string> = {

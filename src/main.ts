@@ -8,15 +8,14 @@ import { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder.js';
 import { CreateLineSystem } from '@babylonjs/core/Meshes/Builders/linesBuilder.js';
 import type { LinesMesh } from '@babylonjs/core/Meshes/linesMesh.js';
-import { Mesh } from '@babylonjs/core/Meshes/mesh.js';
-import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData.js';
+import type { Mesh } from '@babylonjs/core/Meshes/mesh.js';
 import { Scene } from '@babylonjs/core/scene.js';
 
 import { decodeWorld } from './map/binary.ts';
-import { BLOCK_NAMES, type BlockName, blockShape } from './map/blocks.ts';
+import { BLOCK_NAMES, type BlockName, blockShape, isSolid } from './map/blocks.ts';
 import { type Piece, PIECE_SIZES, pieceAt, removePiece } from './map/pieces.ts';
 import { placePiece, planPlacement } from './map/placement.ts';
-import type { VoxelWorld } from './map/model.ts';
+import { getBlock, type VoxelWorld } from './map/model.ts';
 import { raycastBlock, type RayHit } from './map/raycast.ts';
 import {
   metersToStuds,
@@ -40,14 +39,6 @@ import {
   toggleFullscreen,
 } from './fullscreen.ts';
 import { TouchControls } from './touch.ts';
-import {
-  affectedChunks,
-  buildChunkGeometry,
-  buildStudGeometry,
-  type ChunkGeometry,
-  chunkCount,
-  chunkDistance,
-} from './render/chunkMesh.ts';
 import { debugFromQuery, formatDebugStats } from './render/debugOverlay.ts';
 import {
   FrameRateMonitor,
@@ -56,7 +47,8 @@ import {
   QUALITY_SETTINGS,
   qualityFromQuery,
 } from './render/quality.ts';
-import { BLOCK_SWATCH, createAtlasMaterial } from './render/textures.ts';
+import { WorldRenderer } from './render/worldRenderer.ts';
+import { BLOCK_SWATCH } from './render/textures.ts';
 
 const MAX_PITCH = Math.PI / 2 - 0.01;
 
@@ -69,137 +61,6 @@ const STUD_DISTANCE = 48;
 /** The lowest piece cannot be broken so nobody falls out of the world. */
 const UNBREAKABLE_Y = 0;
 
-/** Upload chunk geometry into a new mesh, or return null if empty. */
-function meshFrom(
-  name: string,
-  geo: ChunkGeometry,
-  material: StandardMaterial,
-  scene: Scene,
-): Mesh | null {
-  if (geo.indices.length === 0) return null;
-  const mesh = new Mesh(name, scene);
-  const data = new VertexData();
-  data.positions = geo.positions;
-  data.normals = geo.normals;
-  data.uvs = geo.uvs;
-  data.indices = geo.indices;
-  data.applyToMesh(mesh);
-  mesh.material = material;
-  mesh.isPickable = false;
-  mesh.doNotSyncBoundingInfo = true;
-  mesh.freezeWorldMatrix();
-  return mesh;
-}
-
-/**
- * Chunked voxel renderer (REQ-025, REQ-031): per chunk one mesh of exposed
- * faces and a separate stud mesh. Faces rebuild only when a block in or
- * next to the chunk changes; studs are built lazily and shown only while
- * the chunk is within `studDistance` of the camera and studs are enabled.
- */
-class WorldRenderer {
-  private readonly meshes = new Map<string, Mesh>();
-  private readonly studs = new Map<string, Mesh | null>();
-  private readonly material: StandardMaterial;
-  /** Horizontal distance (studs) within which chunks show studs. */
-  studDistance = STUD_DISTANCE;
-  /** False on the low quality level: no studs at all. */
-  studsEnabled = true;
-  /** Stud meshes built per frame at most, to avoid hitches. */
-  private static readonly STUD_BUILDS_PER_FRAME = 2;
-
-  constructor(
-    private readonly scene: Scene,
-    private readonly world: VoxelWorld,
-  ) {
-    this.material = createAtlasMaterial(scene);
-    // The atlas material never changes: skip per-frame shader checks.
-    this.material.freeze();
-    const count = chunkCount(world);
-    for (let cx = 0; cx < count.cx; cx++) {
-      for (let cz = 0; cz < count.cz; cz++) this.rebuild(cx, cz);
-    }
-  }
-
-  rebuild(cx: number, cz: number): void {
-    const key = `${cx},${cz}`;
-    this.meshes.get(key)?.dispose();
-    this.meshes.delete(key);
-    const mesh = meshFrom(
-      `chunk_${key}`,
-      buildChunkGeometry(this.world, cx, cz),
-      this.material,
-      this.scene,
-    );
-    if (mesh) this.meshes.set(key, mesh);
-    // Studs of a changed chunk are rebuilt when next shown.
-    this.studs.get(key)?.dispose();
-    this.studs.delete(key);
-  }
-
-  /** Show, hide, or lazily build stud meshes for the camera position. */
-  updateStuds(camX: number, camZ: number): void {
-    const count = chunkCount(this.world);
-    let builds = 0;
-    for (let cx = 0; cx < count.cx; cx++) {
-      for (let cz = 0; cz < count.cz; cz++) {
-        const key = `${cx},${cz}`;
-        const want =
-          this.studsEnabled &&
-          chunkDistance(this.world, cx, cz, camX, camZ) <= this.studDistance;
-        if (want && !this.studs.has(key)) {
-          if (builds >= WorldRenderer.STUD_BUILDS_PER_FRAME) continue;
-          builds++;
-          this.studs.set(
-            key,
-            meshFrom(
-              `studs_${key}`,
-              buildStudGeometry(this.world, cx, cz),
-              this.material,
-              this.scene,
-            ),
-          );
-        }
-        this.studs.get(key)?.setEnabled(want);
-      }
-    }
-  }
-
-  /** Triangles in face and visible stud meshes (for diagnostics). */
-  stats(): { faceTriangles: number; studTriangles: number; studChunks: number } {
-    let faceTriangles = 0;
-    let studTriangles = 0;
-    let studChunks = 0;
-    for (const m of this.meshes.values()) faceTriangles += m.getTotalIndices() / 3;
-    for (const m of this.studs.values()) {
-      if (m?.isEnabled()) {
-        studTriangles += m.getTotalIndices() / 3;
-        studChunks++;
-      }
-    }
-    return { faceTriangles, studTriangles, studChunks };
-  }
-
-  /** Rebuild every chunk touched by a change in the given x/z area. */
-  areaChanged(x0: number, z0: number, x1: number, z1: number): void {
-    const seen = new Set<string>();
-    for (let x = x0; x <= x1; x++) {
-      for (let z = z0; z <= z1; z++) {
-        for (const c of affectedChunks(this.world, x, z)) {
-          const key = `${c.cx},${c.cz}`;
-          if (seen.has(key)) continue;
-          seen.add(key);
-          this.rebuild(c.cx, c.cz);
-        }
-      }
-    }
-  }
-
-  get chunkMeshes(): Mesh[] {
-    return [...this.meshes.values()];
-  }
-}
-
 interface Game {
   scene: Scene;
   camera: UniversalCamera;
@@ -209,6 +70,8 @@ interface Game {
   breakTarget: () => boolean;
   placeTarget: () => boolean;
   picker: PiecePicker;
+  /** Move the player onto the ground at (x, z) (debug, REQ-037 checks). */
+  teleport: (x: number, z: number) => void;
 }
 
 /** Materials the player can place: every map block (REQ-030). */
@@ -355,17 +218,26 @@ function createGame(
   // Gentle distance fog toward the sky color gives a motion/depth cue.
   scene.fogMode = Scene.FOGMODE_LINEAR;
   scene.fogColor = new Color3(skyColor.r, skyColor.g, skyColor.b);
-  scene.fogStart = world.sizeX * 0.6;
-  scene.fogEnd = world.sizeX * 1.6;
+  // Large maps (REQ-037) cap the fog so the far edge fades out.
+  const extent = Math.max(world.sizeX, world.sizeZ);
+  scene.fogStart = Math.min(extent * 0.6, 400);
+  scene.fogEnd = Math.min(extent * 1.6, 1100);
 
   const light = new HemisphericLight('sun', new Vector3(0.3, 1, 0.2), scene);
   light.intensity = 1.0;
   light.groundColor = new Color3(0.45, 0.45, 0.5);
 
-  const renderer = new WorldRenderer(scene, world);
+  const renderer = new WorldRenderer(scene, world, {
+    studDistance: STUD_DISTANCE,
+    distances: {
+      near: QUALITY_SETTINGS.high.nearDistance,
+      mid: QUALITY_SETTINGS.high.midDistance,
+    },
+  });
 
   const floorY = world.groundTop * PLATE_HEIGHT;
   let player = createPlayer(0, floorY, 0);
+  renderer.update(0, 0, true);
   const eyeY = floorY + EYE_HEIGHT;
   const camera = new UniversalCamera('player', new Vector3(0, eyeY, 0), scene);
   camera.minZ = 0.05;
@@ -454,7 +326,7 @@ function createGame(
     stepLift *= Math.exp(-dt * 18);
     camera.position.set(player.x, player.y + EYE_HEIGHT + stepLift, player.z);
     updateTarget();
-    renderer.updateStuds(player.x, player.z);
+    renderer.update(player.x, player.z);
   });
 
   const breakTarget = (): boolean => {
@@ -512,6 +384,11 @@ function createGame(
     camera,
     renderer,
     getPlayer: () => player,
+    teleport: (x: number, z: number) => {
+      let y = world.height;
+      while (y > 0 && !isSolid(getBlock(world, Math.floor(x), y - 1, Math.floor(z)))) y--;
+      player = createPlayer(x, y * PLATE_HEIGHT, z);
+    },
     getTarget: () => target,
     breakTarget,
     placeTarget,
@@ -633,6 +510,10 @@ async function main(): Promise<void> {
     quality = q;
     const settings = QUALITY_SETTINGS[q];
     game.renderer.studsEnabled = settings.studs;
+    game.renderer.distances = {
+      near: settings.nearDistance,
+      mid: settings.midDistance,
+    };
     engine.setHardwareScalingLevel(settings.hardwareScaling);
     if (announce && toast) {
       toast.textContent = QUALITY_LABELS[q];
@@ -742,6 +623,7 @@ async function main(): Promise<void> {
       rotX: game.camera.rotation.x,
       rotY: game.camera.rotation.y,
     }),
+    teleport: (x: number, z: number) => game.teleport(x, z),
     setView: (rotX: number, rotY: number) => {
       game.camera.rotation.x = rotX;
       game.camera.rotation.y = rotY;

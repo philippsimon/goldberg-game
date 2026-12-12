@@ -1,0 +1,231 @@
+/**
+ * Distance levels (REQ-037): far from the player the world is drawn as a
+ * height field of coarse boxes, each covering `factor` x `factor` studs,
+ * instead of individual pieces. Factor 2 gives "Duplo-size" blocks, 8
+ * gives big boxes. Pure so it can be unit-tested.
+ */
+
+import { AIR, isSolid } from '../map/blocks.ts';
+import { chunkAt, CHUNK_SIZE, getBlock, type VoxelWorld } from '../map/model.ts';
+import { PLATE_HEIGHT } from '../map/scale.ts';
+import { FACES, pushQuad, tileU, tileV, type ChunkGeometry } from './chunkMesh.ts';
+
+/**
+ * Per column (grid x, z from the minimum corner): the first air layer
+ * above the highest solid cell, the block on top, and the block a little
+ * below the top that coarse box sides show (wall under a roof, earth
+ * under grass).
+ */
+export interface ColumnTops {
+  sizeX: number;
+  sizeZ: number;
+  top: Uint16Array;
+  topId: Uint8Array;
+  sideId: Uint8Array;
+}
+
+/** Layers below the top whose block colours a coarse box side. */
+const SIDE_DEPTH = 4;
+/** Drops up to this many layers count as terrain steps, not walls. */
+const TERRAIN_STEP = 9;
+/** Skirt below the lowest neighbour at the map edge, in layers. */
+const EDGE_SKIRT = 6;
+
+export function createColumnTops(world: VoxelWorld): ColumnTops {
+  const tops: ColumnTops = {
+    sizeX: world.sizeX,
+    sizeZ: world.sizeZ,
+    top: new Uint16Array(world.sizeX * world.sizeZ),
+    topId: new Uint8Array(world.sizeX * world.sizeZ),
+    sideId: new Uint8Array(world.sizeX * world.sizeZ),
+  };
+  updateColumnTops(tops, world, 0, 0, world.sizeX - 1, world.sizeZ - 1);
+  return tops;
+}
+
+/** Recompute the columns in an inclusive grid rectangle. */
+export function updateColumnTops(
+  tops: ColumnTops,
+  world: VoxelWorld,
+  gx0: number,
+  gz0: number,
+  gx1: number,
+  gz1: number,
+): void {
+  const hx = world.sizeX / 2;
+  const hz = world.sizeZ / 2;
+  for (let gz = Math.max(0, gz0); gz <= Math.min(world.sizeZ - 1, gz1); gz++) {
+    for (let gx = Math.max(0, gx0); gx <= Math.min(world.sizeX - 1, gx1); gx++) {
+      const chunk = chunkAt(
+        world,
+        Math.floor(gx / CHUNK_SIZE),
+        Math.floor(gz / CHUNK_SIZE),
+      )!;
+      const x = gx - hx;
+      const z = gz - hz;
+      let top = 0;
+      for (let y = chunk.base + chunk.layers - 1; y >= 0; y--) {
+        if (isSolid(getBlock(world, x, y, z))) {
+          top = y + 1;
+          break;
+        }
+        if (y < chunk.base) break; // Below the window everything is fill.
+      }
+      const i = gz * world.sizeX + gx;
+      tops.top[i] = top;
+      tops.topId[i] = top > 0 ? getBlock(world, x, top - 1, z) : AIR;
+      const side = getBlock(world, x, Math.max(0, top - 1 - SIDE_DEPTH), z);
+      tops.sideId[i] = isSolid(side) ? side : tops.topId[i]!;
+    }
+  }
+}
+
+/** Coarse cell summary: highest and lowest column top, and materials. */
+interface Cell {
+  max: number;
+  min: number;
+  topId: number;
+  sideId: number;
+}
+
+/** Summarise the columns of one coarse cell (grid corner gx, gz). */
+export function coarseCell(
+  tops: ColumnTops,
+  gx: number,
+  gz: number,
+  factor: number,
+): Cell | null {
+  if (gx < 0 || gz < 0 || gx >= tops.sizeX || gz >= tops.sizeZ) return null;
+  let max = -1;
+  let min = Infinity;
+  let sideId = AIR;
+  const x1 = Math.min(tops.sizeX, gx + factor);
+  const z1 = Math.min(tops.sizeZ, gz + factor);
+  for (let z = gz; z < z1; z++) {
+    for (let x = gx; x < x1; x++) {
+      const i = z * tops.sizeX + x;
+      const t = tops.top[i]!;
+      if (t > max) {
+        max = t;
+        sideId = tops.sideId[i]!;
+      }
+      min = Math.min(min, t);
+    }
+  }
+  // Top material: the most common block among columns within a brick of
+  // the highest one, so roofs win on buildings and the main surface wins
+  // on open ground.
+  const counts = new Map<number, number>();
+  for (let z = gz; z < z1; z++) {
+    for (let x = gx; x < x1; x++) {
+      const i = z * tops.sizeX + x;
+      if (tops.top[i]! < max - 3) continue;
+      const id = tops.topId[i]!;
+      counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+  }
+  let topId = AIR;
+  let best = 0;
+  for (const [id, n] of counts) {
+    if (n > best) {
+      best = n;
+      topId = id;
+    }
+  }
+  return { max, min, topId, sideId };
+}
+
+/**
+ * Build coarse boxes for a square tile of the map (grid corner ox, oz,
+ * `size` studs) with cells of `factor` studs. Cells for which `skip`
+ * returns true are drawn by a finer level; sides facing them or the tile
+ * border reach down to the lowest column there, so no gap opens at the
+ * level boundary.
+ */
+export function buildCoarseGeometry(
+  tops: ColumnTops,
+  ox: number,
+  oz: number,
+  size: number,
+  factor: number,
+  skip: (gx: number, gz: number) => boolean = () => false,
+): ChunkGeometry {
+  const geo: ChunkGeometry = { positions: [], normals: [], uvs: [], indices: [] };
+  const hx = tops.sizeX / 2;
+  const hz = tops.sizeZ / 2;
+  const n = Math.ceil(size / factor);
+  const cells: Array<Cell | null> = [];
+  // Cells of the tile plus a one-cell border.
+  for (let j = -1; j <= n; j++) {
+    for (let i = -1; i <= n; i++) {
+      cells.push(coarseCell(tops, ox + i * factor, oz + j * factor, factor));
+    }
+  }
+  const cellAt = (i: number, j: number) => cells[(j + 1) * (n + 2) + (i + 1)] ?? null;
+  const top = FACES[2]!;
+  for (let j = 0; j < n; j++) {
+    for (let i = 0; i < n; i++) {
+      const gx = ox + i * factor;
+      const gz = oz + j * factor;
+      const cell = cellAt(i, j);
+      if (!cell || cell.max === 0 || skip(gx, gz)) continue;
+      const w = Math.min(factor, tops.sizeX - gx);
+      const d = Math.min(factor, tops.sizeZ - gz);
+      const x0 = gx - hx;
+      const z0 = gz - hz;
+      const yTop = cell.max * PLATE_HEIGHT;
+      const box = (corner: readonly number[], yLow: number): [number, number, number] => [
+        x0 + corner[0]! * w,
+        corner[1] === 1 ? yTop : yLow,
+        z0 + corner[2]! * d,
+      ];
+      const uv = (id: number, u: number, v: number): [number, number] => [
+        tileU(id, u),
+        tileV(v),
+      ];
+      pushQuad(
+        geo,
+        top.corners.map((c) => box(c, yTop)),
+        top.corners.map(() => top.normal),
+        [uv(cell.topId, 0, 0), uv(cell.topId, 0, 1), uv(cell.topId, 1, 1), uv(cell.topId, 1, 0)],
+      );
+      // Sides: +x, -x, +z, -z.
+      for (const [face, di, dj] of [
+        [FACES[0]!, 1, 0],
+        [FACES[1]!, -1, 0],
+        [FACES[4]!, 0, 1],
+        [FACES[5]!, 0, -1],
+      ] as const) {
+        const ni = i + di;
+        const nj = j + dj;
+        const nb = cellAt(ni, nj);
+        let low: number;
+        if (!nb) {
+          low = Math.max(0, cell.min - EDGE_SKIRT);
+        } else {
+          const outside = ni < 0 || nj < 0 || ni >= n || nj >= n;
+          const finer = !outside && skip(ox + ni * factor, oz + nj * factor);
+          low = outside || finer ? Math.min(nb.min, cell.min) : nb.max;
+        }
+        if (low >= cell.max) continue;
+        const yLow = low * PLATE_HEIGHT;
+        const v = Math.min(1, (cell.max - low) / 6);
+        // Low terrain steps keep the surface colour, so distant slopes do
+        // not read as brown cliffs; tall drops (walls) show the side block.
+        const sideId = cell.max - low <= TERRAIN_STEP ? cell.topId : cell.sideId;
+        pushQuad(
+          geo,
+          face.corners.map((c) => box(c, yLow)),
+          face.corners.map(() => face.normal),
+          [
+            uv(sideId, 0, 0),
+            uv(sideId, 0, v),
+            uv(sideId, 1, v),
+            uv(sideId, 1, 0),
+          ],
+        );
+      }
+    }
+  }
+  return geo;
+}
