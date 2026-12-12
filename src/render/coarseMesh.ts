@@ -127,15 +127,56 @@ export interface CoarseSource {
    * bit 1 low x, 2 high x, 4 low z, 8 high z. Without it every edge does.
    */
   joined?(gx: number, gz: number, factor: number): number;
+  /**
+   * The block a cell's side shows at plate layer y: the most common solid
+   * material among its columns there, or AIR when it does not know.
+   * Tall sides are split into bands with it, so walls, windows and roofs
+   * keep their colours from afar.
+   */
+  side?(gx: number, gz: number, factor: number, y: number): number;
 }
 
 /** Coarse source of a voxel world's column tops. */
-export function columnSource(tops: ColumnTops): CoarseSource {
+export function columnSource(tops: ColumnTops, world?: VoxelWorld): CoarseSource {
   return {
     sizeX: tops.sizeX,
     sizeZ: tops.sizeZ,
     cell: (gx, gz, factor) => coarseCell(tops, gx, gz, factor),
+    ...(world ? { side: (gx: number, gz: number, factor: number, y: number) => cellSide(world, gx, gz, factor, y) } : {}),
   };
+}
+
+/**
+ * The most common solid material at plate layer y among the columns of
+ * the cell at grid (gx, gz), or AIR.
+ */
+export function cellSide(world: VoxelWorld, gx: number, gz: number, factor: number, y: number): number {
+  const hx = world.sizeX / 2;
+  const hz = world.sizeZ / 2;
+  const counts = new Map<number, number>();
+  let best = AIR;
+  let bestN = 0;
+  const x1 = Math.min(world.sizeX, gx + factor);
+  const z1 = Math.min(world.sizeZ, gz + factor);
+  for (let z = gz; z < z1; z++) {
+    for (let x = gx; x < x1; x++) {
+      const id = getBlock(world, x - hx, y, z - hz);
+      if (!isSolid(id)) continue;
+      const m = materialOf(id);
+      const n = (counts.get(m) ?? 0) + 1;
+      counts.set(m, n);
+      if (n > bestN) {
+        bestN = n;
+        best = m;
+      }
+    }
+  }
+  return best;
+}
+
+/** Plate layers per side band of a coarse box: a Duplo brick, or two far away. */
+function bandOf(factor: number): number {
+  return factor <= 2 ? 6 : 12;
 }
 
 /** Summarise the columns of one coarse cell (grid corner gx, gz). */
@@ -275,22 +316,44 @@ export function buildCoarseGeometry(
           low = outside || finer ? Math.min(nb.min, cell.min) : nb.max;
         }
         if (low >= cell.max) continue;
-        const yLow = low * PLATE_HEIGHT;
-        const v = Math.min(1, (cell.max - low) / 6);
         // Low terrain steps keep the surface colour, so distant slopes do
-        // not read as brown cliffs; tall drops (walls) show the side block.
-        const sideId = cell.max - low <= TERRAIN_STEP ? cell.topId : cell.sideId;
-        pushQuad(
-          geo,
-          face.corners.map((c) => box(c, yLow)),
-          face.corners.map(() => face.normal),
-          [
-            [su(sideId, joined & bit0 ? UV_NO_SEAM : UV_INSET), tileV(0)],
-            [su(sideId, joined & bit0 ? UV_NO_SEAM : UV_INSET), tileV(v)],
-            [su(sideId, 1 - (joined & bit1 ? UV_NO_SEAM : UV_INSET)), tileV(v)],
-            [su(sideId, 1 - (joined & bit1 ? UV_NO_SEAM : UV_INSET)), tileV(0)],
-          ],
-        );
+        // not read as brown cliffs; tall drops (walls) show the side
+        // blocks, in bands of their height where the source knows them.
+        const runs: Array<[number, number, number]> = [];
+        if (cell.max - low <= TERRAIN_STEP) {
+          runs.push([low, cell.max, cell.topId]);
+        } else if (!tops.side) {
+          runs.push([low, cell.max, cell.sideId]);
+        } else {
+          const band = bandOf(factor);
+          for (let a = low; a < cell.max; ) {
+            const b = Math.min(cell.max, (Math.floor(a / band) + 1) * band);
+            const found = tops.side(gx, gz, factor, Math.floor((a + b - 1) / 2));
+            const id = found === AIR ? cell.sideId : found;
+            const last = runs[runs.length - 1];
+            if (last && last[2] === id) last[1] = b;
+            else runs.push([a, b, id]);
+            a = b;
+          }
+        }
+        const uA = joined & bit0 ? UV_NO_SEAM : UV_INSET;
+        const uB = 1 - (joined & bit1 ? UV_NO_SEAM : UV_INSET);
+        for (const [a, b, sideId] of runs) {
+          const v = Math.min(1, (b - a) / 6);
+          const yA = a * PLATE_HEIGHT;
+          const yB = b * PLATE_HEIGHT;
+          pushQuad(
+            geo,
+            face.corners.map((c) => [x0 + c[0]! * w, c[1] === 1 ? yB : yA, z0 + c[2]! * d] as [number, number, number]),
+            face.corners.map(() => face.normal),
+            [
+              [su(sideId, uA), tileV(0)],
+              [su(sideId, uA), tileV(v)],
+              [su(sideId, uB), tileV(v)],
+              [su(sideId, uB), tileV(0)],
+            ],
+          );
+        }
       }
     }
   }

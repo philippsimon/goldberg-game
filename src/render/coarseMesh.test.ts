@@ -5,8 +5,14 @@ import { BLOCK_IDS } from '../map/blocks.ts';
 import { createWorld, setBlock } from '../map/model.ts';
 import { PLATE_HEIGHT } from '../map/scale.ts';
 import { slopeId } from '../map/slopes.ts';
-import type { ChunkGeometry } from './chunkMesh.ts';
-import { buildCoarseGeometry, coarseCell, createColumnTops, updateColumnTops } from './coarseMesh.ts';
+import { ATLAS_TILES, type ChunkGeometry } from './chunkMesh.ts';
+import {
+  buildCoarseGeometry,
+  coarseCell,
+  columnSource,
+  createColumnTops,
+  updateColumnTops,
+} from './coarseMesh.ts';
 import { squaresWithin, tileOfChunk, tileOfTile } from './levels.ts';
 
 /** 32x32 world: grass ground 3 layers high, a 4x4 roofed tower 12 high. */
@@ -109,4 +115,28 @@ test('coarse sides of a hollow house show its walls, not its roof (REQ-041)', ()
   // A cell holding the house's corner and its inner column (1, 1).
   assert.equal(tops.sideId[17 * 32 + 17], BLOCK_IDS.tile);
   assert.equal(coarseCell(tops, 16, 16, 2)!.sideId, BLOCK_IDS.plaster);
+});
+
+test('tall coarse sides are split into bands of their blocks (REQ-037)', () => {
+  const world = createWorld(32, 32, 30, 3);
+  for (let x = -16; x < 16; x++) for (let z = -16; z < 16; z++) setBlock(world, x, 2, z, BLOCK_IDS.grass);
+  for (let x = 0; x < 2; x++) {
+    for (let z = 0; z < 2; z++) {
+      for (let y = 3; y < 18; y++) setBlock(world, x, y, z, y >= 6 && y < 12 ? BLOCK_IDS.window : BLOCK_IDS.wall);
+      for (let y = 18; y < 21; y++) setBlock(world, x, y, z, BLOCK_IDS.roof);
+    }
+  }
+  const tops = createColumnTops(world);
+  const materials = (g: ChunkGeometry) => {
+    const ids = new Set<number>();
+    for (let k = 0; k < g.normals.length / 3; k++) {
+      if (g.normals[k * 3 + 1] !== 0) continue; // sides only
+      ids.add(Math.floor(g.uvs[k * 2]! * ATLAS_TILES + 1e-6));
+    }
+    return ids;
+  };
+  const plain = materials(buildCoarseGeometry(columnSource(tops), 16, 16, 2, 2));
+  const banded = materials(buildCoarseGeometry(columnSource(tops, world), 16, 16, 2, 2));
+  assert.deepEqual([...plain], [BLOCK_IDS.wall]);
+  assert.ok(banded.has(BLOCK_IDS.window) && banded.has(BLOCK_IDS.wall), [...banded].join());
 });

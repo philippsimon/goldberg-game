@@ -4,9 +4,11 @@
  * sits in the middle.
  */
 
-import { OVERVIEW_STUDS } from '../map/surroundings.ts';
+import { DUPLO_PLATES, DUPLO_SLOPE_LAYERS, OVERVIEW_STUDS } from '../map/surroundings.ts';
 import type { SurroundingsWorld } from '../map/surroundingsWorld.ts';
-import { type Cell, type CoarseSource, coarseCell, type ColumnTops } from './coarseMesh.ts';
+import type { VoxelWorld } from '../map/model.ts';
+import { AIR, BLOCK_IDS, isSlope, materialOf } from '../map/blocks.ts';
+import { type Cell, cellSide, type CoarseSource, coarseCell, type ColumnTops } from './coarseMesh.ts';
 
 export interface CombinedSource extends CoarseSource {
   /**
@@ -16,7 +18,7 @@ export interface CombinedSource extends CoarseSource {
   ready(gx: number, gz: number, size: number, factor: number): boolean;
 }
 
-export function combinedSource(tops: ColumnTops, sur: SurroundingsWorld): CombinedSource {
+export function combinedSource(tops: ColumnTops, sur: SurroundingsWorld, world?: VoxelWorld): CombinedSource {
   // Offset of the voxel world in the map grid (a multiple of 32 studs).
   const offset = sur.halfStuds - tops.sizeX / 2;
   const insideInner = (gx: number, gz: number, w: number) =>
@@ -42,6 +44,18 @@ export function combinedSource(tops: ColumnTops, sur: SurroundingsWorld): Combin
         topId: higher.topId,
         sideId: higher.sideId,
       };
+    },
+    side(gx, gz, factor, y) {
+      const ix = gx - offset;
+      const iz = gz - offset;
+      if (ix >= 0 && iz >= 0 && ix < tops.sizeX && iz < tops.sizeZ) {
+        return world ? cellSide(world, ix, iz, factor, y) : AIR;
+      }
+      // Duplo buildings: the roof bricks on top, walls below (REQ-041).
+      const c = sur.cell(gx, gz, factor);
+      if (!c || !(c.topId === BLOCK_IDS.roof || isSlope(c.topId))) return AIR;
+      const roof = (isSlope(c.topId) ? DUPLO_SLOPE_LAYERS : 1) * DUPLO_PLATES;
+      return y >= c.max - roof ? materialOf(c.topId) : BLOCK_IDS.wall;
     },
     joined(gx, gz, factor) {
       const ix = gx - offset;

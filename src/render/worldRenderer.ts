@@ -152,7 +152,7 @@ export class WorldRenderer {
     this.tops = createColumnTops(world);
     const sur = options.surroundings;
     this.surroundings = sur ?? null;
-    this.source = sur ? combinedSource(this.tops, sur) : columnSource(this.tops);
+    this.source = sur ? combinedSource(this.tops, sur, world) : columnSource(this.tops, world);
     this.extent = sur ? sur.size : world.sizeX;
     this.offset = (this.extent - world.sizeX) / 2;
     const level = (name: string, tile: number, factor: number, radius: () => number) => ({
