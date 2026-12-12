@@ -195,3 +195,21 @@ export function stepPlayer(
   }
   return s;
 }
+
+/** Whether a piece (grid cells and plate layers) overlaps the body. */
+export function pieceOverlapsPlayer(
+  s: PlayerState,
+  piece: { x: number; y: number; z: number; w: number; h: number; d: number },
+): boolean {
+  const b = playerBox(s.x, s.y, s.z);
+  const minY = piece.y * PLATE_HEIGHT;
+  const maxY = (piece.y + piece.h) * PLATE_HEIGHT;
+  return (
+    b.minX < piece.x + piece.w &&
+    b.maxX > piece.x &&
+    b.minZ < piece.z + piece.d &&
+    b.maxZ > piece.z &&
+    b.minY < maxY - 1e-6 &&
+    b.maxY > minY + 1e-6
+  );
+}
