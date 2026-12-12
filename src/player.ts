@@ -54,6 +54,8 @@ export const TERMINAL_SPEED = 60;
 const MAX_STEP = 1 / 240;
 /** Highest step climbed by walking: one brick, three plates (REQ-024). */
 export const STEP_PLATES = 3;
+/** In the Duplo surroundings: one Duplo brick, six plates (REQ-038). */
+export const DUPLO_STEP_PLATES = 6;
 /** Gap kept between the player and a touched face. */
 const EPSILON = 1e-4;
 
@@ -82,7 +84,8 @@ export function createPlayer(x: number, y: number, z: number): PlayerState {
 /**
  * Solid for collision, in voxel coordinates: solid voxels, plus everything
  * outside the map sideways or below it (an invisible boundary). Above the
- * map is open.
+ * map is open. Outside the grid, loaded surroundings (REQ-038) are solid
+ * up to their cell tops.
  */
 export function blocksPlayer(
   world: VoxelWorld,
@@ -90,11 +93,15 @@ export function blocksPlayer(
   y: number,
   z: number,
 ): boolean {
-  if (y >= world.height) return false;
   if (y < 0) return true;
   const hx = world.sizeX / 2;
   const hz = world.sizeZ / 2;
-  if (x < -hx || x >= hx || z < -hz || z >= hz) return true;
+  if (x < -hx || x >= hx || z < -hz || z >= hz) {
+    // Duplo surroundings (REQ-038), else an invisible boundary.
+    const top = world.outside?.(x, z) ?? null;
+    return top === null || y < top;
+  }
+  if (y >= world.height) return false;
   return isSolid(getBlock(world, x, y, z));
 }
 
@@ -178,8 +185,8 @@ function moveAxis(
 
 /**
  * After a horizontal move was blocked while standing, try climbing a step
- * of up to STEP_PLATES plates: lift the body onto the next plate layers
- * and redo the move. Fails (state unchanged) if the step is higher or the
+ * of up to STEP_PLATES plates (DUPLO_STEP_PLATES in the surroundings):
+ * lift the body onto the next plate layers and redo the move. Fails (state unchanged) if the step is higher or the
  * lifted body would hit anything, e.g. a low ceiling.
  */
 function tryStepUp(
@@ -192,7 +199,13 @@ function tryStepUp(
   const startY = s.y;
   const start = s[axis];
   const base = Math.round(startY / h);
-  for (let k = 1; k <= STEP_PLATES; k++) {
+  // Duplo steps where the body reaches out of the voxel grid.
+  const reach = PLAYER_RADIUS + 1;
+  const duplo =
+    world.outside !== undefined &&
+    (Math.abs(s.x) + reach >= world.sizeX / 2 || Math.abs(s.z) + reach >= world.sizeZ / 2);
+  const maxStep = duplo ? DUPLO_STEP_PLATES : STEP_PLATES;
+  for (let k = 1; k <= maxStep; k++) {
     const y = (base + k) * h;
     // Head room above the current spot, then room at the new spot.
     if (overlapsSolid(world, playerBox(s.x, y, s.z))) return false;

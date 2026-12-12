@@ -15,6 +15,7 @@ import {
   PLAYER_RADIUS,
   type PlayerInput,
   type PlayerState,
+  DUPLO_STEP_PLATES,
   STEP_PLATES,
   stepPlayer,
   WALK_SPEED,
@@ -226,4 +227,25 @@ test('walking down a plate step just drops onto it', () => {
   const s = run(world, start, { vx: WALK_SPEED, vz: 0, jump: false }, 1);
   assert.ok(s.x > 6, `x=${s.x}`);
   assert.ok(near(s.y, FLOOR), `y=${s.y}`);
+});
+
+test('surroundings outside the grid carry the player and steps of one Duplo brick are climbed (REQ-038)', () => {
+  const world = flatWorld();
+  const east: PlayerInput = { vx: WALK_SPEED, vz: 0, jump: false };
+  // East of the grid: ground level, then one Duplo brick (six plates) up
+  // from x = 16, then a two-Duplo wall from x = 24.
+  world.outside = (x) => (x >= 24 ? GROUND + 3 * DUPLO_STEP_PLATES : x >= 16 ? GROUND + DUPLO_STEP_PLATES : GROUND);
+  const s = run(world, createPlayer(9, FLOOR, 1), east, 2.5);
+  assert.ok(s.x > 17 && s.x < 24, `x=${s.x}`);
+  assert.ok(near(s.y, FLOOR + DUPLO_STEP_PLATES * PLATE_HEIGHT), `y=${s.y}`);
+  assert.ok(s.onGround);
+  // Inside the grid steps stay limited to one brick.
+  const inner = flatWorld();
+  stepAt(inner, 4, DUPLO_STEP_PLATES);
+  const t = run(inner, spawn(inner), east, 1);
+  assert.ok(t.x < 4, `x=${t.x}`);
+  // Where nothing is loaded the surroundings block like the map edge.
+  const unloaded = flatWorld();
+  unloaded.outside = () => null;
+  assert.ok(run(unloaded, createPlayer(9, FLOOR, 1), east, 1).x < 12);
 });

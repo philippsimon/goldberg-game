@@ -17,6 +17,8 @@ import { type Piece, PIECE_SIZES, pieceAt, removePiece } from './map/pieces.ts';
 import { placePiece, planPlacement } from './map/placement.ts';
 import { getBlock, type VoxelWorld } from './map/model.ts';
 import { raycastBlock, type RayHit } from './map/raycast.ts';
+import { decodeOverview, type SurroundingsMeta, TILE_STUDS } from './map/surroundings.ts';
+import { SurroundingsWorld } from './map/surroundingsWorld.ts';
 import {
   metersToStuds,
   PLATE_HEIGHT,
@@ -72,6 +74,8 @@ interface Game {
   picker: PiecePicker;
   /** Move the player onto the ground at (x, z) (debug, REQ-037 checks). */
   teleport: (x: number, z: number) => void;
+  /** Fog distance over the surroundings (REQ-038), studs. */
+  setViewDistance: (view: number) => void;
 }
 
 /** Materials the player can place: every map block (REQ-030). */
@@ -213,6 +217,7 @@ function createGame(
   world: VoxelWorld,
   onPickerChange: (picker: PiecePicker) => void,
   touch: { mx: number; mz: number; jump: boolean },
+  surroundings: SurroundingsWorld | null,
 ): Game {
   const scene = new Scene(engine);
   // No pointer picking is used; skip its per-move scene traversal.
@@ -227,6 +232,13 @@ function createGame(
   const extent = Math.max(world.sizeX, world.sizeZ);
   scene.fogStart = Math.min(extent * 0.6, 400);
   scene.fogEnd = Math.min(extent * 1.6, 1100);
+  // Over the surroundings (REQ-038) the fog follows the view distance.
+  const setViewDistance = (view: number): void => {
+    if (!surroundings) return;
+    scene.fogStart = view * 0.4;
+    scene.fogEnd = view;
+  };
+  setViewDistance(QUALITY_SETTINGS.high.viewDistance);
 
   const light = new HemisphericLight('sun', new Vector3(0.3, 1, 0.2), scene);
   light.intensity = 1.0;
@@ -238,10 +250,38 @@ function createGame(
       near: QUALITY_SETTINGS.high.nearDistance,
       mid: QUALITY_SETTINGS.high.midDistance,
     },
+    ...(surroundings
+      ? {
+          surroundings,
+          surroundingsDistances: {
+            far: QUALITY_SETTINGS.high.farDistance,
+            view: QUALITY_SETTINGS.high.viewDistance,
+          },
+        }
+      : {}),
   });
 
   const floorY = world.groundTop * PLATE_HEIGHT;
   let player = createPlayer(0, floorY, 0);
+  let dropPending = false;
+  let evictFrames = 0;
+  /**
+   * Cell top under (x, z) outside the voxel grid: a number when loaded,
+   * null while loading; inside the grid (or without surroundings) 0.
+   */
+  const outsideTop = (x: number, z: number): number | null => {
+    const fx = Math.floor(x);
+    const fz = Math.floor(z);
+    const inside =
+      Math.abs(fx + 0.5) < world.sizeX / 2 && Math.abs(fz + 0.5) < world.sizeZ / 2;
+    if (inside || !surroundings) return dropPending ? groundTopInside(fx, fz) : 0;
+    return surroundings.topAt(fx, fz);
+  };
+  const groundTopInside = (x: number, z: number): number => {
+    let y = world.height;
+    while (y > 0 && !isSolid(getBlock(world, x, y - 1, z))) y--;
+    return y;
+  };
   renderer.update(0, 0, true);
   const eyeY = floorY + EYE_HEIGHT;
   const camera = new UniversalCamera('player', new Vector3(0, eyeY, 0), scene);
@@ -319,12 +359,26 @@ function createGame(
 
     const dt = engine.getDeltaTime() / 1000;
     const prevY = player.y;
-    player = stepPlayer(
-      world,
-      player,
-      { vx, vz, jump: pressed.has('Space') || touch.jump },
-      dt,
-    );
+    // In the surroundings (REQ-038) wait until the ground there is loaded;
+    // after a teleport, land on it.
+    const groundTop = outsideTop(player.x, player.z);
+    if (groundTop === null) {
+      // Not loaded yet: hold still.
+    } else {
+      if (dropPending) {
+        player = createPlayer(player.x, Math.max(groundTop, 0) * PLATE_HEIGHT, player.z);
+        dropPending = false;
+      }
+      player = stepPlayer(
+        world,
+        player,
+        { vx, vz, jump: pressed.has('Space') || touch.jump },
+        dt,
+      );
+    }
+    if (surroundings && ++evictFrames % 120 === 0) {
+      surroundings.evict(player.x, player.z, renderer.surroundingsDistances.far + 2 * TILE_STUDS);
+    }
     // Ease the view up after walking onto a step (REQ-024) instead of
     // popping: the lift starts below and decays within about 0.2 s.
     if (player.onGround && player.y - prevY > 0.2) stepLift -= player.y - prevY;
@@ -390,15 +444,43 @@ function createGame(
     renderer,
     getPlayer: () => player,
     teleport: (x: number, z: number) => {
-      let y = world.height;
-      while (y > 0 && !isSolid(getBlock(world, Math.floor(x), y - 1, Math.floor(z)))) y--;
-      player = createPlayer(x, y * PLATE_HEIGHT, z);
+      // Landing happens in the frame loop once the ground there is known.
+      player = createPlayer(x, player.y, z);
+      dropPending = true;
     },
+    setViewDistance,
     getTarget: () => target,
     breakTarget,
     placeTarget,
     picker,
   };
+}
+
+/** Fetch a gzip-compressed file (REQ-037) and unpack it. */
+async function fetchGzip(url: string): Promise<Uint8Array> {
+  const response = await fetch(url);
+  if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`);
+  const unzipped = response.body.pipeThrough(new DecompressionStream('gzip'));
+  return new Uint8Array(await new Response(unzipped).arrayBuffer());
+}
+
+/**
+ * Duplo surroundings of a map (REQ-038), if it has them: the meta file
+ * and overview now, tiles later as the player approaches.
+ */
+async function loadSurroundings(mapName: string): Promise<SurroundingsWorld | null> {
+  try {
+    const response = await fetch(`maps/${mapName}/meta.json`);
+    if (!response.ok) return null;
+    const meta = (await response.json()) as SurroundingsMeta;
+    const overview = decodeOverview(await fetchGzip(`maps/${mapName}/overview.bin`));
+    return new SurroundingsWorld(meta, overview, (i, j) =>
+      fetchGzip(`maps/${mapName}/t${i}_${j}.bin`),
+    );
+  } catch {
+    // The toy-brick area works on its own.
+    return null;
+  }
 }
 
 function showHintError(message: string): void {
@@ -439,8 +521,14 @@ async function main(): Promise<void> {
     return;
   }
 
+  let surroundings: SurroundingsWorld | null = null;
   if (mapName === AREA_MAP) {
     document.getElementById('attribution')?.classList.remove('hidden');
+    surroundings = await loadSurroundings(mapName);
+    if (surroundings) {
+      const sur = surroundings;
+      world.outside = (x, z) => sur.topAt(x, z);
+    }
   }
 
   const pickerBar = document.getElementById('picker');
@@ -484,7 +572,7 @@ async function main(): Promise<void> {
         },
       })
     : touchInput;
-  const game = createGame(engine, canvas, world, showPicker, touch);
+  const game = createGame(engine, canvas, world, showPicker, touch, surroundings);
   gameRef = game;
   const locked = (): boolean => document.pointerLockElement === canvas;
 
@@ -528,6 +616,11 @@ async function main(): Promise<void> {
       near: settings.nearDistance,
       mid: settings.midDistance,
     };
+    game.renderer.surroundingsDistances = {
+      far: settings.farDistance,
+      view: settings.viewDistance,
+    };
+    game.setViewDistance(settings.viewDistance);
     engine.setHardwareScalingLevel(settings.hardwareScaling);
     if (announce && toast) {
       toast.textContent = QUALITY_LABELS[q];

@@ -53,6 +53,11 @@ export interface VoxelWorld {
    * chunk borders, which keeps the lazy layout independent of order.
    */
   tiler?: (world: VoxelWorld, cx: number, cz: number) => void;
+  /**
+   * Surroundings outside the voxel grid (REQ-038): first air layer of the
+   * Duplo cell at column (x, z), or null where nothing is loaded (solid).
+   */
+  outside?: (x: number, z: number) => number | null;
 }
 
 function emptyChunk(): Chunk {

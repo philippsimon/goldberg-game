@@ -259,18 +259,22 @@ export function pushQuad(
   geo.indices.push(base, base + 2, base + 1, base, base + 3, base + 2);
 }
 
-/** A low-poly stud cylinder standing on the top face at (x, top, z). */
-function pushStud(
+/**
+ * A low-poly stud cylinder standing on the top face at (x, top, z);
+ * `scale` 2 gives the stud of a Duplo-size cell (REQ-038).
+ */
+export function pushStud(
   geo: ChunkGeometry,
   id: number,
   x: number,
   top: number,
   z: number,
+  scale = 1,
 ): void {
-  const r = STUD_DIAMETER / 2;
-  const cx = x + 0.5;
-  const cz = z + 0.5;
-  const y1 = top + STUD_HEIGHT;
+  const r = (STUD_DIAMETER / 2) * scale;
+  const cx = x + 0.5 * scale;
+  const cz = z + 0.5 * scale;
+  const y1 = top + STUD_HEIGHT * scale;
   const ring: Array<[number, number]> = [];
   for (let i = 0; i <= STUD_SEGMENTS; i++) {
     const a = (i / STUD_SEGMENTS) * Math.PI * 2;

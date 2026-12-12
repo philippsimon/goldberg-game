@@ -81,11 +81,31 @@ export function updateColumnTops(
 }
 
 /** Coarse cell summary: highest and lowest column top, and materials. */
-interface Cell {
+export interface Cell {
   max: number;
   min: number;
   topId: number;
   sideId: number;
+}
+
+/**
+ * Anything coarse boxes can be built from: a map of `sizeX` x `sizeZ`
+ * studs centred on the origin that summarises square cells. Surroundings
+ * (REQ-038) combine the voxel world with Duplo tiles this way.
+ */
+export interface CoarseSource {
+  sizeX: number;
+  sizeZ: number;
+  cell(gx: number, gz: number, factor: number): Cell | null;
+}
+
+/** Coarse source of a voxel world's column tops. */
+export function columnSource(tops: ColumnTops): CoarseSource {
+  return {
+    sizeX: tops.sizeX,
+    sizeZ: tops.sizeZ,
+    cell: (gx, gz, factor) => coarseCell(tops, gx, gz, factor),
+  };
 }
 
 /** Summarise the columns of one coarse cell (grid corner gx, gz). */
@@ -143,7 +163,7 @@ export function coarseCell(
  * level boundary.
  */
 export function buildCoarseGeometry(
-  tops: ColumnTops,
+  from: ColumnTops | CoarseSource,
   ox: number,
   oz: number,
   size: number,
@@ -151,6 +171,7 @@ export function buildCoarseGeometry(
   skip: (gx: number, gz: number) => boolean = () => false,
 ): ChunkGeometry {
   const geo: ChunkGeometry = { positions: [], normals: [], uvs: [], indices: [] };
+  const tops = 'cell' in from ? from : columnSource(from);
   const hx = tops.sizeX / 2;
   const hz = tops.sizeZ / 2;
   const n = Math.ceil(size / factor);
@@ -158,7 +179,7 @@ export function buildCoarseGeometry(
   // Cells of the tile plus a one-cell border.
   for (let j = -1; j <= n; j++) {
     for (let i = -1; i <= n; i++) {
-      cells.push(coarseCell(tops, ox + i * factor, oz + j * factor, factor));
+      cells.push(tops.cell(ox + i * factor, oz + j * factor, factor));
     }
   }
   const cellAt = (i: number, j: number) => cells[(j + 1) * (n + 2) + (i + 1)] ?? null;

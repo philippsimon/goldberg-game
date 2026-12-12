@@ -15,6 +15,9 @@ export const FAR_TILE = 256;
 export const MID_FACTOR = 2;
 /** Studs per big box edge. */
 export const FAR_FACTOR = 8;
+/** Horizon level over the surroundings (REQ-038). */
+export const HORIZON_TILE = 1024;
+export const HORIZON_FACTOR = 32;
 
 /** Proposed distances (studs) of the near and middle levels. */
 export interface LevelDistances {

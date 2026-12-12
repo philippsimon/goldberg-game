@@ -13,13 +13,30 @@ export interface QualitySettings {
   /** Distance levels (REQ-037): full pieces, then Duplo-size boxes. */
   nearDistance: number;
   midDistance: number;
+  /** Surroundings (REQ-038): big boxes within, horizon boxes up to view. */
+  farDistance: number;
+  viewDistance: number;
 }
 
 export const QUALITY_SETTINGS: Record<Quality, QualitySettings> = {
-  high: { studs: true, hardwareScaling: 1, nearDistance: 64, midDistance: 320 },
+  high: {
+    studs: true,
+    hardwareScaling: 1,
+    nearDistance: 64,
+    midDistance: 320,
+    farDistance: 900,
+    viewDistance: 2600,
+  },
   // Proposed: no studs, about 64 % of the pixels (1 / 1.25²), and shorter
   // distance levels.
-  low: { studs: false, hardwareScaling: 1.25, nearDistance: 40, midDistance: 192 },
+  low: {
+    studs: false,
+    hardwareScaling: 1.25,
+    nearDistance: 40,
+    midDistance: 192,
+    farDistance: 512,
+    viewDistance: 1500,
+  },
 };
 
 export const QUALITY_LABELS: Record<Quality, string> = {

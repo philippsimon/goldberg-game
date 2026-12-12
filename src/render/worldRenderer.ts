@@ -22,23 +22,30 @@ import {
   buildChunkGeometry,
   buildStudGeometry,
   type ChunkGeometry,
+  pushStud,
 } from './chunkMesh.ts';
+import { DUPLO_STUDS } from '../map/surroundings.ts';
+import { PLATE_HEIGHT } from '../map/scale.ts';
+import type { SurroundingsWorld } from '../map/surroundingsWorld.ts';
 import {
   buildCoarseGeometry,
+  type CoarseSource,
   type ColumnTops,
+  columnSource,
   createColumnTops,
   updateColumnTops,
 } from './coarseMesh.ts';
 import {
   FAR_FACTOR,
   FAR_TILE,
+  HORIZON_FACTOR,
+  HORIZON_TILE,
   type LevelDistances,
   MID_FACTOR,
   MID_TILE,
   squaresWithin,
-  tileOfChunk,
-  tileOfTile,
 } from './levels.ts';
+import { combinedSource } from './surroundingsSource.ts';
 import { createAtlasMaterial } from './textures.ts';
 
 /** Upload geometry into a new mesh, or return null if empty. */
@@ -71,37 +78,109 @@ interface CoarseTile {
   skipped: Set<string>;
 }
 
+/** One coarse distance level: square tiles of boxes `factor` studs wide. */
+interface CoarseLevel {
+  name: string;
+  tile: number;
+  factor: number;
+  /** Studs within which its tiles are drawn (Infinity: everywhere). */
+  radius: () => number;
+  tiles: Map<string, CoarseTile>;
+  dirty: Set<string>;
+}
+
 /** Proposed per-frame build budgets that keep walking smooth. */
 const NEAR_BUILDS_PER_FRAME = 2;
 const STUD_BUILDS_PER_FRAME = 2;
 const COARSE_BUILDS_PER_FRAME = 1;
 
+/** Proposed distances of the surroundings levels (REQ-038), studs. */
+export interface SurroundingsDistances {
+  /** Big boxes (FAR_FACTOR) within this distance. */
+  far: number;
+  /** Horizon boxes (HORIZON_FACTOR) up to the view distance. */
+  view: number;
+}
+
 export class WorldRenderer {
   private readonly near = new Map<string, Mesh | null>();
   private readonly studs = new Map<string, Mesh | null>();
-  private readonly mid = new Map<string, CoarseTile>();
-  private readonly far = new Map<string, CoarseTile>();
-  private readonly dirtyMid = new Set<string>();
-  private readonly dirtyFar = new Set<string>();
+  /** Duplo studs on surroundings cells near the player, per mid tile. */
+  private readonly duploStuds = new Map<string, Mesh | null>();
+  private readonly surroundings: SurroundingsWorld | null;
+  private readonly levels: CoarseLevel[];
   private readonly tops: ColumnTops;
+  private readonly source: CoarseSource & {
+    ready?: (gx: number, gz: number, size: number, factor: number) => boolean;
+  };
+  /** Side of the whole map (with surroundings), studs. */
+  private readonly extent: number;
+  /** Offset of the voxel world in the map grid, studs. */
+  private readonly offset: number;
   private readonly material: StandardMaterial;
   /** Horizontal distance (studs) within which chunks show studs. */
   studDistance: number;
   /** False on the low quality level: no studs at all. */
   studsEnabled = true;
   distances: LevelDistances;
+  surroundingsDistances: SurroundingsDistances;
 
   constructor(
     private readonly scene: Scene,
     private readonly world: VoxelWorld,
-    options: { studDistance: number; distances: LevelDistances },
+    options: {
+      studDistance: number;
+      distances: LevelDistances;
+      surroundings?: SurroundingsWorld;
+      surroundingsDistances?: SurroundingsDistances;
+    },
   ) {
     this.studDistance = options.studDistance;
     this.distances = options.distances;
+    this.surroundingsDistances = options.surroundingsDistances ?? { far: 900, view: 2600 };
     this.material = createAtlasMaterial(scene);
     // The atlas material never changes: skip per-frame shader checks.
     this.material.freeze();
     this.tops = createColumnTops(world);
+    const sur = options.surroundings;
+    this.surroundings = sur ?? null;
+    this.source = sur ? combinedSource(this.tops, sur) : columnSource(this.tops);
+    this.extent = sur ? sur.size : world.sizeX;
+    this.offset = (this.extent - world.sizeX) / 2;
+    const level = (name: string, tile: number, factor: number, radius: () => number) => ({
+      name,
+      tile,
+      factor,
+      radius,
+      tiles: new Map<string, CoarseTile>(),
+      dirty: new Set<string>(),
+    });
+    const mid = () => Math.max(this.distances.mid, this.distances.near);
+    this.levels = sur
+      ? [
+          level('mid', MID_TILE, MID_FACTOR, mid),
+          level('far', FAR_TILE, FAR_FACTOR, () => this.surroundingsDistances.far),
+          level('horizon', HORIZON_TILE, HORIZON_FACTOR, () => this.surroundingsDistances.view),
+        ]
+      : [
+          level('mid', MID_TILE, MID_FACTOR, mid),
+          // Without surroundings the far level covers the whole map.
+          level('far', FAR_TILE, FAR_FACTOR, () => Infinity),
+        ];
+  }
+
+  /** Key of the near chunk holding map grid column gx, gz. */
+  private chunkKeyOf(gx: number, gz: number): string {
+    return `${Math.floor((gx - this.offset) / CHUNK_SIZE)},${Math.floor((gz - this.offset) / CHUNK_SIZE)}`;
+  }
+
+  /** Key of the level-k square holding a finer square (k - 1; -1 = chunk). */
+  private parentKey(k: number, key: string): string {
+    const [i, j] = key.split(',').map(Number) as [number, number];
+    const small = k === 0 ? CHUNK_SIZE : this.levels[k - 1]!.tile;
+    const shift = k === 0 ? this.offset : 0;
+    const size = this.levels[k]!.tile;
+    return `${Math.floor((i * small + shift) / size)},${Math.floor((j * small + shift) / size)}`;
   }
 
   /**
@@ -120,15 +199,10 @@ export class WorldRenderer {
       this.distances.near,
     );
     const nearSet = new Set(nearWanted.map((s) => s.key));
-    const midWanted = squaresWithin(
-      world.sizeX,
-      world.sizeZ,
-      MID_TILE,
-      x,
-      z,
-      Math.max(this.distances.mid, this.distances.near),
+    const wantedLists = this.levels.map((L) =>
+      squaresWithin(this.extent, this.extent, L.tile, x, z, L.radius()),
     );
-    const midSet = new Set(midWanted.map((s) => s.key));
+    const wanted = wantedLists.map((list) => new Set(list.map((s) => s.key)));
 
     // 1. Near chunks, nearest first.
     let builds = budget(NEAR_BUILDS_PER_FRAME);
@@ -141,104 +215,106 @@ export class WorldRenderer {
       );
     }
 
-    // 2. Mid tiles leave out the near chunks that are built.
-    builds = budget(COARSE_BUILDS_PER_FRAME);
-    for (const s of midWanted) {
-      const skipped = new Set<string>();
-      const per = MID_TILE / CHUNK_SIZE;
-      for (let j = s.j * per; j < (s.j + 1) * per; j++) {
-        for (let i = s.i * per; i < (s.i + 1) * per; i++) {
-          const key = `${i},${j}`;
-          if (nearSet.has(key) && this.near.has(key)) skipped.add(key);
+    // 2. Coarse levels leave out the finer squares that are built.
+    this.levels.forEach((L, k) => {
+      builds = budget(COARSE_BUILDS_PER_FRAME);
+      const finerSize = k === 0 ? CHUNK_SIZE : this.levels[k - 1]!.tile;
+      const per = L.tile / finerSize;
+      const finerBuilt = (key: string) =>
+        k === 0 ? nearSet.has(key) && this.near.has(key) : wanted[k - 1]!.has(key) && this.levels[k - 1]!.tiles.has(key);
+      for (const s of wantedLists[k]!) {
+        const skipped = new Set<string>();
+        // Finer squares of this tile (chunks: shifted into the voxel world).
+        const shift = k === 0 ? this.offset / CHUNK_SIZE : 0;
+        for (let j = s.j * per - shift; j < (s.j + 1) * per - shift; j++) {
+          for (let i = s.i * per - shift; i < (s.i + 1) * per - shift; i++) {
+            const key = `${i},${j}`;
+            if (finerBuilt(key)) skipped.add(key);
+          }
         }
-      }
-      const signature = [...skipped].sort().join(';');
-      const tile = this.mid.get(s.key);
-      if (tile && tile.signature === signature && !this.dirtyMid.has(s.key)) continue;
-      if (builds-- <= 0) break;
-      this.dirtyMid.delete(s.key);
-      this.replaceCoarse(this.mid, s.key, s.i, s.j, MID_TILE, MID_FACTOR, skipped, signature, (gx, gz) =>
-        `${Math.floor(gx / CHUNK_SIZE)},${Math.floor(gz / CHUNK_SIZE)}`,
-      );
-    }
-
-    // 3. Far tiles cover the whole map and leave out built mid tiles.
-    builds = budget(COARSE_BUILDS_PER_FRAME);
-    const farAll = squaresWithin(world.sizeX, world.sizeZ, FAR_TILE, x, z, Infinity);
-    for (const s of farAll) {
-      const skipped = new Set<string>();
-      const per = FAR_TILE / MID_TILE;
-      for (let j = s.j * per; j < (s.j + 1) * per; j++) {
-        for (let i = s.i * per; i < (s.i + 1) * per; i++) {
-          const key = `${i},${j}`;
-          if (midSet.has(key) && this.mid.has(key)) skipped.add(key);
+        const signature = [...skipped].sort().join(';');
+        const tile = L.tiles.get(s.key);
+        if (tile && tile.signature === signature && !L.dirty.has(s.key)) continue;
+        if (this.source.ready && !this.source.ready(s.i * L.tile, s.j * L.tile, L.tile, L.factor)) {
+          continue;
         }
+        if (builds-- <= 0) break;
+        L.dirty.delete(s.key);
+        const keyOf =
+          k === 0
+            ? (gx: number, gz: number) => this.chunkKeyOf(gx, gz)
+            : (gx: number, gz: number) =>
+                `${Math.floor(gx / finerSize)},${Math.floor(gz / finerSize)}`;
+        const geo = buildCoarseGeometry(this.source, s.i * L.tile, s.j * L.tile, L.tile, L.factor, (gx, gz) =>
+          skipped.has(keyOf(gx, gz)),
+        );
+        L.tiles.get(s.key)?.mesh?.dispose();
+        L.tiles.set(s.key, {
+          mesh: meshFrom(`${L.name}_${s.key}`, geo, this.material, this.scene),
+          signature,
+          skipped,
+        });
       }
-      const signature = [...skipped].sort().join(';');
-      const tile = this.far.get(s.key);
-      if (tile && tile.signature === signature && !this.dirtyFar.has(s.key)) continue;
-      if (builds-- <= 0) break;
-      this.dirtyFar.delete(s.key);
-      this.replaceCoarse(this.far, s.key, s.i, s.j, FAR_TILE, FAR_FACTOR, skipped, signature, (gx, gz) =>
-        `${Math.floor(gx / MID_TILE)},${Math.floor(gz / MID_TILE)}`,
-      );
-    }
+    });
 
-    // 4. Drop finer meshes once the coarser level covers their area.
+    // 3. Drop finer meshes once a coarser level covers their area.
+    const covered = (k: number, key: string): boolean => {
+      if (k + 1 >= this.levels.length) return true;
+      const parent = this.parentKey(k + 1, key);
+      const tile = this.levels[k + 1]!.tiles.get(parent);
+      if (tile && !tile.skipped.has(key)) return true;
+      return !wanted[k + 1]!.has(parent) && covered(k + 1, parent);
+    };
     for (const key of [...this.near.keys()]) {
-      if (nearSet.has(key)) continue;
-      const [cx, cz] = key.split(',').map(Number) as [number, number];
-      const midKey = tileOfChunk(cx, cz, MID_TILE);
-      const midTile = this.mid.get(midKey);
-      const coveredByMid = midTile !== undefined && !midTile.skipped.has(key);
-      const farTile = this.far.get(tileOfChunk(cx, cz, FAR_TILE));
-      const coveredByFar =
-        !midSet.has(midKey) && farTile !== undefined && !farTile.skipped.has(midKey);
-      if (!coveredByMid && !coveredByFar) continue;
+      if (nearSet.has(key) || !covered(-1, key)) continue;
       this.near.get(key)?.dispose();
       this.near.delete(key);
       this.studs.get(key)?.dispose();
       this.studs.delete(key);
     }
-    for (const key of [...this.mid.keys()]) {
-      if (midSet.has(key)) continue;
-      const [i, j] = key.split(',').map(Number) as [number, number];
-      const farTile = this.far.get(tileOfTile(i, j, MID_TILE, FAR_TILE));
-      if (!farTile || farTile.skipped.has(key)) continue;
-      // Keep it while near chunks inside still rely on it.
-      if (this.mid.get(key)!.skipped.size > 0) {
-        const anyNear = [...this.mid.get(key)!.skipped].some((k) => this.near.has(k));
-        if (anyNear) continue;
+    this.levels.forEach((L, k) => {
+      for (const [key, tile] of [...L.tiles]) {
+        if (wanted[k]!.has(key) || !covered(k, key)) continue;
+        // Keep it while finer meshes inside still rely on it.
+        const finer = k === 0 ? this.near : this.levels[k - 1]!.tiles;
+        if ([...tile.skipped].some((f) => finer.has(f))) continue;
+        tile.mesh?.dispose();
+        L.tiles.delete(key);
       }
-      this.mid.get(key)!.mesh?.dispose();
-      this.mid.delete(key);
-    }
+    });
 
     this.updateStuds(x, z, nearWanted.map((s) => s.key), unlimited);
+    this.updateDuploStuds(x, z, unlimited);
   }
 
-  private replaceCoarse(
-    tiles: Map<string, CoarseTile>,
-    key: string,
-    i: number,
-    j: number,
-    size: number,
-    factor: number,
-    skipped: Set<string>,
-    signature: string,
-    keyOf: (gx: number, gz: number) => string,
-  ): void {
-    const geo = buildCoarseGeometry(this.tops, i * size, j * size, size, factor, (gx, gz) =>
-      skipped.has(keyOf(gx, gz)),
-    );
-    tiles.get(key)?.mesh?.dispose();
-    const mesh = meshFrom(
-      `${factor === FAR_FACTOR ? 'far' : 'mid'}_${key}`,
-      geo,
-      this.material,
-      this.scene,
-    );
-    tiles.set(key, { mesh, signature, skipped });
+  /** Big studs on the Duplo cells of built mid tiles near the player. */
+  private updateDuploStuds(x: number, z: number, unlimited: boolean): void {
+    const sur = this.surroundings;
+    if (!sur) return;
+    const mid = this.levels[0]!;
+    const close = this.studsEnabled
+      ? squaresWithin(this.extent, this.extent, MID_TILE, x, z, this.studDistance)
+      : [];
+    const closeKeys = new Set(close.map((s) => s.key));
+    let builds = unlimited ? Infinity : STUD_BUILDS_PER_FRAME;
+    for (const s of close) {
+      if (this.duploStuds.has(s.key) || !mid.tiles.has(s.key)) continue;
+      if (builds-- <= 0) break;
+      const geo: ChunkGeometry = { positions: [], normals: [], uvs: [], indices: [] };
+      for (let gz = s.j * MID_TILE; gz < (s.j + 1) * MID_TILE; gz += DUPLO_STUDS) {
+        for (let gx = s.i * MID_TILE; gx < (s.i + 1) * MID_TILE; gx += DUPLO_STUDS) {
+          const cell = sur.cellAt(gx, gz);
+          if (!cell) continue;
+          pushStud(geo, cell.topId, gx - sur.halfStuds, cell.top * PLATE_HEIGHT, gz - sur.halfStuds, DUPLO_STUDS);
+        }
+      }
+      this.duploStuds.set(s.key, meshFrom(`duplo_${s.key}`, geo, this.material, this.scene));
+    }
+    for (const [key, mesh] of [...this.duploStuds]) {
+      if (closeKeys.has(key) && mid.tiles.has(key)) continue;
+      mesh?.dispose();
+      this.duploStuds.delete(key);
+    }
   }
 
   /** Show, hide, or lazily build stud meshes of near chunks. */
@@ -275,6 +351,7 @@ export class WorldRenderer {
     nearChunks: number;
     midTiles: number;
     farTiles: number;
+    horizonTiles: number;
   } {
     const tris = (m: Mesh | null | undefined) => (m ? m.getTotalIndices() / 3 : 0);
     let faceTriangles = 0;
@@ -288,16 +365,17 @@ export class WorldRenderer {
         studChunks++;
       }
     }
-    for (const t of this.mid.values()) coarseTriangles += tris(t.mesh);
-    for (const t of this.far.values()) coarseTriangles += tris(t.mesh);
+    for (const m of this.duploStuds.values()) studTriangles += tris(m);
+    for (const L of this.levels) for (const t of L.tiles.values()) coarseTriangles += tris(t.mesh);
     return {
       faceTriangles,
       studTriangles,
       studChunks,
       coarseTriangles,
       nearChunks: this.near.size,
-      midTiles: this.mid.size,
-      farTiles: this.far.size,
+      midTiles: this.levels[0]!.tiles.size,
+      farTiles: this.levels[1]!.tiles.size,
+      horizonTiles: this.levels[2]?.tiles.size ?? 0,
     };
   }
 
@@ -313,8 +391,11 @@ export class WorldRenderer {
           const key = `${c.cx},${c.cz}`;
           if (seen.has(key)) continue;
           seen.add(key);
-          this.dirtyMid.add(tileOfChunk(c.cx, c.cz, MID_TILE));
-          this.dirtyFar.add(tileOfChunk(c.cx, c.cz, FAR_TILE));
+          let k2 = `${c.cx},${c.cz}`;
+          this.levels.forEach((L, k) => {
+            k2 = this.parentKey(k, k2);
+            L.dirty.add(k2);
+          });
           if (!this.near.has(key)) continue;
           this.near.get(key)?.dispose();
           this.near.set(
