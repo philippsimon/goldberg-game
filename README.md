@@ -29,6 +29,11 @@ click places the piece shown in the picker bar
 Studs are drawn only near the player; slow devices switch to a low graphics
 level without studs automatically, and `G` (or `?quality=low` in the
 address) switches it by hand ([REQ-031](docs/requirements/REQ-031.md)).
+On phones and tablets a touch overlay appears instead
+([REQ-034](docs/requirements/REQ-034.md)): the stick at the bottom left
+walks, dragging anywhere else turns the view, the round buttons place,
+break and jump, and the buttons under the piece bar change material, size
+and rotation.
 `F3` (or `?debug=1`) shows a debug overlay with the frame rate
 ([REQ-032](docs/requirements/REQ-032.md)).
 
