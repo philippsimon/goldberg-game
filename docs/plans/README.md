@@ -4,6 +4,10 @@ The initial [product plan and 3D evaluation](product.md) is documented and await
 owner decisions and external verification. Specialist feature plans have not run.
 This guide defines their outputs, not an approved game design.
 
+The [multiplayer product requirements document](multiplayer-prd.md)
+(REQ-058, draft) uses the Plannotator PRD template the owner chose on
+2026-12-12 and lists the decisions needed before a server is chosen.
+
 ## Ownership and outputs
 
 | Agent | Owned output | Initial focus |
