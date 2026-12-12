@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { LIVES, newCode, ranking, validCode } from './protocol.ts';
+import { newCode, ranking, validCode } from './protocol.ts';
 import { type Outgoing, Rooms } from './room.ts';
 
 const joinedCode = (out: Outgoing[]): string => {
@@ -47,7 +47,7 @@ test('edits are kept for the round and sent to the others (REQ-060)', () => {
   assert.deepEqual(out, [{ to: 1, msg: { t: 'edit', id: 2, edit } }]);
 });
 
-test('hits take lives, soaked players come back, rounds end with a ranking (REQ-062, REQ-065)', () => {
+test('every hit counts, nobody drops out, rounds end with a ranking (REQ-062, REQ-065)', () => {
   let now = 0;
   const rooms = new Rooms(() => now);
   const code = joinedCode(rooms.handle(1, { t: 'create', maxPlayers: 3, minutes: 5, season: 'winter' }));
@@ -55,27 +55,25 @@ test('hits take lives, soaked players come back, rounds end with a ranking (REQ-
   // No hits before the round starts.
   assert.deepEqual(rooms.handle(1, { t: 'hit', target: 2 }), []);
   rooms.handle(1, { t: 'start' });
-  for (let i = 0; i < LIVES; i++) rooms.handle(1, { t: 'hit', target: 2 });
-  assert.deepEqual(rooms.handle(1, { t: 'hit', target: 2 }), [], 'no hits on a soaked player');
+  for (let i = 0; i < 5; i++) rooms.handle(1, { t: 'hit', target: 2 });
+  assert.equal(rooms.handle(2, { t: 'hit', target: 1 })[0]!.msg.t, 'hit', 'the hit player plays on');
   now = 5000;
-  const back = rooms.tick();
-  const players = back.find((o) => o.msg.t === 'players')!.msg;
-  assert.ok(players.t === 'players' && players.players.every((p) => p.lives === LIVES));
+  assert.deepEqual(rooms.tick(), []);
   now = 5 * 60_000;
   const ended = rooms.tick();
   const m = ended[0]!.msg;
   assert.ok(m.t === 'ended');
   assert.deepEqual(m.ranking.map((r) => [r.id, r.hits]), [
-    [1, LIVES],
-    [2, 0],
+    [1, 5],
+    [2, 1],
   ]);
   assert.equal(rooms.gameCount, 0, 'the round is forgotten');
 });
 
 test('the ranking puts most hits first', () => {
   const r = ranking([
-    { id: 1, slot: 0, lives: 3, hits: 1, host: true },
-    { id: 2, slot: 1, lives: 3, hits: 4, host: false },
+    { id: 1, slot: 0, hits: 1, host: true },
+    { id: 2, slot: 1, hits: 4, host: false },
   ]);
   assert.deepEqual(r.map((p) => p.id), [2, 1]);
 });

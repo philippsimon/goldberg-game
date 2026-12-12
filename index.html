@@ -322,6 +322,25 @@
       .menuBox select option {
         color: #000;
       }
+      .battle {
+        display: flex;
+        gap: 8px;
+      }
+      .menuBox .battle button {
+        flex: 1;
+        font-size: 15px;
+        opacity: 0.6;
+      }
+      .menuBox .battle button[aria-checked='true'] {
+        opacity: 1;
+        border-width: 3px;
+      }
+      .menuBox .battle button.snow[aria-checked='true'] {
+        background: rgba(255, 255, 255, 0.35);
+      }
+      .menuBox .battle button.water[aria-checked='true'] {
+        background: rgba(60, 140, 230, 0.7);
+      }
       .menuRow {
         display: flex;
         justify-content: space-between;
@@ -382,7 +401,7 @@
         border-radius: 50%;
         border: 2px solid #fff;
       }
-      /* Round time and lives (REQ-062, REQ-065). */
+      /* Round time and own hits (REQ-062, REQ-065). */
       #hud {
         position: absolute;
         top: calc(10px + env(safe-area-inset-top));
@@ -397,21 +416,7 @@
         font: 600 20px system-ui, sans-serif;
         pointer-events: none;
       }
-      #hud .lives {
-        display: flex;
-        gap: 5px;
-      }
-      #hud .life {
-        width: 16px;
-        height: 16px;
-        border-radius: 50% 50% 50% 0;
-        transform: rotate(-45deg);
-        background: #3d9df5;
-      }
-      #hud .life.lost {
-        background: rgba(255, 255, 255, 0.25);
-      }
-      /* A hit: blue flash; soaked: blue screen with a notice (REQ-062). */
+      /* A hit: a short flash (REQ-062). */
       #soak {
         position: absolute;
         inset: 0;
@@ -427,9 +432,16 @@
       #soak.flash {
         animation: soakFlash 0.7s ease-out forwards;
       }
-      #soak.soaked {
-        animation: none;
-        background: rgba(60, 140, 230, 0.45);
+      #soak.snow.flash {
+        animation-name: snowFlash;
+      }
+      @keyframes snowFlash {
+        from {
+          background: rgba(255, 255, 255, 0.7);
+        }
+        to {
+          background: rgba(255, 255, 255, 0);
+        }
       }
       @keyframes soakFlash {
         from {

@@ -1,7 +1,7 @@
 /**
  * A group game seen from one player (REQ-059 to REQ-062, REQ-065): other
  * players as teddies, edits and throws from and to the server, hits and
- * lives, the round timer and the ranking.
+ * the round timer and the ranking.
  */
 
 import type { Scene } from '@babylonjs/core/scene.js';
@@ -14,7 +14,6 @@ import { formatTime } from './client.ts';
 import {
   type Edit,
   type JoinError,
-  LIVES,
   type PlayerInfo,
   type Pose,
   type Season,
@@ -75,6 +74,7 @@ export class Session {
   private code = '';
   private maxPlayers = 0;
   private minutes = 0;
+  private battle: Season = 'summer';
   private players: PlayerInfo[] = [];
   private readonly remotes = new Map<number, Remote>();
   private endsAt: number | null = null;
@@ -93,22 +93,18 @@ export class Session {
   ) {
     const h = game.hooks;
     h.targets = () => this.targets();
-    h.canThrow = () => this.myLives() > 0;
+    h.canThrow = () => true;
     h.onThrow = (t) => client.send({ t: 'throw', throw: t });
     h.onHit = (target) => client.send({ t: 'hit', target });
     h.onEdit = (edit) => client.send({ t: 'edit', edit });
     h.frame = (dt) => this.frame(dt);
   }
 
-  private myLives(): number {
-    return this.players.find((p) => p.id === this.you)?.lives ?? LIVES;
-  }
-
   private targets(): Target[] {
     const out: Target[] = [];
     for (const [id, r] of this.remotes) {
       const p = this.players.find((q) => q.id === id);
-      if (p && p.lives > 0 && r.seen) out.push({ id, x: r.shown.x, y: r.shown.y, z: r.shown.z });
+      if (p && r.seen) out.push({ id, x: r.shown.x, y: r.shown.y, z: r.shown.z });
     }
     return out;
   }
@@ -135,6 +131,7 @@ export class Session {
         this.code = msg.code;
         this.maxPlayers = msg.maxPlayers;
         this.minutes = msg.minutes;
+        this.battle = msg.season;
         this.game.setSeason(msg.season);
         // Bricks built and broken earlier in the round (REQ-060).
         for (const e of msg.edits) this.game.applyEdit(e);
@@ -145,12 +142,9 @@ export class Session {
         return;
       case 'started':
         this.endsAt = performance.now() + msg.remaining;
-        for (const p of this.players) {
-          p.lives = LIVES;
-          p.hits = 0;
-        }
+        for (const p of this.players) p.hits = 0;
         this.menu.hide();
-        this.menu.showHud(formatTime(msg.remaining), LIVES);
+        this.menu.showHud(formatTime(msg.remaining), 0);
         return;
       case 'pos': {
         const r = this.remotes.get(msg.id);
@@ -169,14 +163,12 @@ export class Session {
         this.game.showThrow(msg.throw);
         return;
       case 'hit': {
-        const target = this.players.find((p) => p.id === msg.target);
         const by = this.players.find((p) => p.id === msg.by);
-        if (target) target.lives = msg.lives;
         if (by) by.hits = msg.hits;
         if (msg.target === this.you) {
           const pose = this.game.getPose();
           this.game.burstAt(pose.x, pose.y + 4, pose.z);
-          this.menu.showHit(msg.lives === 0);
+          this.menu.showHit(this.battle);
         } else if (msg.by !== this.you) {
           // The thrower already showed their own splash.
           const r = this.remotes.get(msg.target);
@@ -200,11 +192,9 @@ export class Session {
   }
 
   private setPlayers(players: PlayerInfo[]): void {
-    const wasSoaked = this.myLives() === 0;
     this.players = players.map((p) => ({ ...p }));
     const me = this.players.find((p) => p.id === this.you);
     if (me) this.game.setFur(TEDDY_COLORS[me.slot % TEDDY_COLORS.length]!);
-    if (wasSoaked && this.myLives() > 0) this.menu.clearSoaked();
     // Teddies for everyone else.
     for (const p of this.players) {
       if (p.id === this.you || this.remotes.has(p.id)) continue;
@@ -229,7 +219,7 @@ export class Session {
       }
     }
     if (this.endsAt === null && !this.ended) {
-      this.menu.showWaiting(this.code, this.players, this.you, this.maxPlayers, this.minutes, () =>
+      this.menu.showWaiting(this.code, this.players, this.you, this.maxPlayers, this.minutes, this.battle, () =>
         this.client.send({ t: 'start' }),
       );
     } else {
@@ -239,7 +229,8 @@ export class Session {
 
   private updateHud(): void {
     if (this.endsAt === null) return;
-    this.menu.showHud(formatTime(this.endsAt - performance.now()), this.myLives());
+    const hits = this.players.find((p) => p.id === this.you)?.hits ?? 0;
+    this.menu.showHud(formatTime(this.endsAt - performance.now()), hits);
   }
 
   private frame(dt: number): void {

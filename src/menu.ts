@@ -6,20 +6,25 @@
 
 import {
   COLOR_NAMES,
-  LIVES,
   MAX_MINUTES,
   MAX_PLAYERS,
   MIN_MINUTES,
   MIN_PLAYERS,
   type PlayerInfo,
   TEDDY_COLORS,
+  type Season,
   validCode,
 } from './net/protocol.ts';
 
 export interface MenuHandlers {
-  single: () => void;
-  create: (maxPlayers: number, minutes: number) => void;
+  single: (battle: Season) => void;
+  create: (maxPlayers: number, minutes: number, battle: Season) => void;
   join: (code: string) => void;
+}
+
+/** The two battles (REQ-063): snowballs or water bombs. */
+export function battleName(battle: Season): string {
+  return battle === 'winter' ? 'Schneeballschlacht / snowball battle' : 'Wasserbombenschlacht / water bomb battle';
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
@@ -67,7 +72,8 @@ export class Menu {
   private readonly hud: HTMLElement;
   private readonly soak: HTMLElement;
 
-  constructor() {
+  /** The chosen battle; winter preselects snowballs (REQ-063). */
+  constructor(private battle: Season) {
     this.root = document.getElementById('menu')!;
     this.hud = document.getElementById('hud')!;
     this.soak = document.getElementById('soak')!;
@@ -95,13 +101,28 @@ export class Menu {
   showStart(h: MenuHandlers, message = ''): void {
     const box = this.panel('Wie willst du spielen? / How do you want to play?');
     if (message) box.append(el('p', 'menuError', message));
-    box.append(button('Einzelspieler / single player', h.single, 'big'));
+    // Snowball or water bomb battle (REQ-063).
+    const choice = el('div', 'battle');
+    choice.setAttribute('role', 'radiogroup');
+    for (const b of ['winter', 'summer'] as const) {
+      const opt = button(battleName(b), () => {
+        this.battle = b;
+        for (const o of choice.children) o.setAttribute('aria-checked', String(o === opt));
+      });
+      opt.setAttribute('role', 'radio');
+      opt.setAttribute('aria-checked', String(b === this.battle));
+      opt.classList.add(b === 'winter' ? 'snow' : 'water');
+      choice.append(opt);
+    }
+    box.append(choice);
+    box.append(button('Einzelspieler / single player', () => h.single(this.battle), 'big'));
     box.append(button('Gruppenspiel erstellen / create group game', () => this.showCreate(h), 'big'));
     box.append(button('Mit Code beitreten / join with code', () => this.showJoin(h), 'big'));
   }
 
   private showCreate(h: MenuHandlers): void {
     const box = this.panel('Gruppenspiel erstellen / create group game');
+    box.append(el('p', undefined, battleName(this.battle)));
     const players = select(range(MIN_PLAYERS, MAX_PLAYERS), 4, (v) => `${v} Spieler / players`);
     const minutes = select(range(MIN_MINUTES, MAX_MINUTES), 5, (v) => `${v} Minuten / minutes`);
     const row = (label: string, input: HTMLElement) => {
@@ -110,7 +131,9 @@ export class Menu {
       return l;
     };
     box.append(row('Höchstens / at most', players), row('Rundenlänge / round length', minutes));
-    box.append(button('Erstellen / create', () => h.create(Number(players.value), Number(minutes.value)), 'big'));
+    box.append(
+      button('Erstellen / create', () => h.create(Number(players.value), Number(minutes.value), this.battle), 'big'),
+    );
     box.append(button('Zurück / back', () => this.showStart(h)));
   }
 
@@ -142,8 +165,17 @@ export class Menu {
   }
 
   /** The waiting room with the code and the players (REQ-059, REQ-061). */
-  showWaiting(code: string, players: readonly PlayerInfo[], you: number, maxPlayers: number, minutes: number, onStart: () => void): void {
+  showWaiting(
+    code: string,
+    players: readonly PlayerInfo[],
+    you: number,
+    maxPlayers: number,
+    minutes: number,
+    battle: Season,
+    onStart: () => void,
+  ): void {
     const box = this.panel('Warten auf Mitspieler / waiting for players');
+    box.append(el('p', 'battleName', battleName(battle)));
     box.append(el('p', undefined, 'Sag deinen Mitspielern diesen Code: / Tell the others this code:'));
     box.append(el('div', 'code', code.replace(/(\d{3})(\d{3})/, '$1 $2')));
     box.append(el('p', undefined, `${players.length} / ${maxPlayers} Spieler / players · ${minutes} Minuten / minutes`));
@@ -167,38 +199,28 @@ export class Menu {
     }
   }
 
-  /** Time left and lives during a round (REQ-062, REQ-065). */
-  showHud(remainingText: string, lives: number): void {
+  /** Time left and own hits during a round (REQ-062, REQ-065). */
+  showHud(remainingText: string, hits: number): void {
     this.hud.classList.remove('hidden');
-    this.hud.replaceChildren(el('span', 'time', remainingText));
-    const dots = el('span', 'lives');
-    dots.setAttribute('aria-label', `Leben / lives: ${lives}`);
-    for (let i = 0; i < LIVES; i++) dots.append(el('span', i < lives ? 'life' : 'life lost'));
-    this.hud.append(dots);
+    this.hud.replaceChildren(el('span', 'time', remainingText), el('span', 'hits', `${hits} Treffer / hits`));
   }
 
   hideHud(): void {
     this.hud.classList.add('hidden');
   }
 
-  /** A short blue flash, or the soaked notice while out (REQ-062). */
-  showHit(soaked: boolean): void {
-    this.soak.textContent = soaked ? 'Klatschnass! Gleich geht es weiter. / Soaked! Back in a moment.' : '';
+  /** A short flash when hit (REQ-062); play goes on. */
+  showHit(battle: Season): void {
+    this.soak.classList.toggle('snow', battle === 'winter');
     this.soak.classList.remove('hidden', 'flash');
     void this.soak.offsetWidth;
     this.soak.classList.add('flash');
-    if (soaked) this.soak.classList.add('soaked');
-  }
-
-  clearSoaked(): void {
-    this.soak.classList.remove('soaked');
-    this.soak.classList.add('hidden');
   }
 
   /** The ranking after a round: hits per player (REQ-065). */
   showRanking(ranking: ReadonlyArray<{ id: number; slot: number; hits: number }>, you: number, back: () => void): void {
     this.hideHud();
-    this.clearSoaked();
+    this.soak.classList.add('hidden');
     const box = this.panel('Runde vorbei! / Round over!');
     const list = el('ol', 'ranking');
     for (const r of ranking) {

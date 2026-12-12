@@ -118,7 +118,7 @@ interface Game {
 interface GameHooks {
   /** Teddies of other players that throws can hit. */
   targets: () => Target[];
-  /** Whether the player may throw now (not while soaked). */
+  /** Whether the player may throw now. */
   canThrow: () => boolean;
   onThrow: (t: Throw) => void;
   onHit: (target: number) => void;
@@ -874,11 +874,16 @@ function showHintError(message: string): void {
  * menu, so the next round starts with an unchanged world.
  */
 function startMenu(game: Game, season: Season): void {
-  const menu = new Menu();
+  // Snowball or water bomb battle (REQ-063); winter preselects snowballs.
+  const menu = new Menu(season);
   const back = (): void => window.location.reload();
   const handlers = {
-    single: () => menu.hide(),
-    create: (maxPlayers: number, minutes: number) => void connect({ t: 'create', maxPlayers, minutes, season }),
+    single: (battle: Season) => {
+      game.setSeason(battle);
+      menu.hide();
+    },
+    create: (maxPlayers: number, minutes: number, battle: Season) =>
+      void connect({ t: 'create', maxPlayers, minutes, season: battle }),
     join: (code: string) => void connect({ t: 'join', code }),
   };
   const connect = async (first: ClientMessage): Promise<void> => {

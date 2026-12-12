@@ -1,15 +1,13 @@
 /**
  * Group games on the test server (REQ-059, REQ-060, REQ-065): players,
- * the round's edits, lives, hits and the round timer, in memory only.
+ * the round's edits, hits and the round timer, in memory only.
  * Pure logic: the server passes messages in and gets messages out.
  */
 
 import {
   type ClientMessage,
   type Edit,
-  LIVES,
   MAX_MINUTES,
-  SOAKED_SECONDS,
   MAX_PLAYERS,
   MIN_MINUTES,
   MIN_PLAYERS,
@@ -36,8 +34,6 @@ interface Game {
   edits: Edit[];
   /** Round end time (ms) once started. */
   endsAt: number | null;
-  /** Soaked players and when they come back (ms). */
-  soaked: Map<number, number>;
 }
 
 /** Most edits kept per round, so a game cannot grow without bound. */
@@ -67,7 +63,7 @@ export class Rooms {
         const minutes = clamp(Math.round(msg.minutes), MIN_MINUTES, MAX_MINUTES);
         const season: Season = msg.season === 'winter' ? 'winter' : 'summer';
         const code = newCode((c) => this.games.has(c), this.random);
-        const g: Game = { code, maxPlayers, minutes, season, players: [], edits: [], endsAt: null, soaked: new Map() };
+        const g: Game = { code, maxPlayers, minutes, season, players: [], edits: [], endsAt: null };
         this.games.set(code, g);
         return this.add(g, client, true);
       }
@@ -87,10 +83,7 @@ export class Rooms {
         if (game.players.length < MIN_PLAYERS) return [{ to: client, msg: { t: 'error', reason: 'too-few' } }];
         const remaining = game.minutes * 60_000;
         game.endsAt = this.now() + remaining;
-        for (const p of game.players) {
-          p.lives = LIVES;
-          p.hits = 0;
-        }
+        for (const p of game.players) p.hits = 0;
         return this.all(game, { t: 'started', remaining });
       }
       case 'pos':
@@ -103,15 +96,14 @@ export class Rooms {
       case 'throw':
         return game ? this.others(game, client, { t: 'throw', id: client, throw: msg.throw }) : [];
       case 'hit': {
-        // Counted only in a running round, on another player with lives.
+        // Counted only in a running round; there are no lives, everyone
+        // plays until the time is up (REQ-062).
         if (!game || game.endsAt === null || msg.target === client) return [];
         const by = game.players.find((p) => p.id === client);
         const target = game.players.find((p) => p.id === msg.target);
-        if (!by || !target || target.lives <= 0) return [];
-        target.lives--;
+        if (!by || !target) return [];
         by.hits++;
-        if (target.lives === 0) game.soaked.set(target.id, this.now() + SOAKED_SECONDS * 1000);
-        return this.all(game, { t: 'hit', by: client, target: target.id, lives: target.lives, hits: by.hits });
+        return this.all(game, { t: 'hit', by: client, target: target.id, hits: by.hits });
       }
       case 'leave':
         return this.disconnect(client);
@@ -139,16 +131,6 @@ export class Rooms {
   tick(): Outgoing[] {
     const out: Outgoing[] = [];
     for (const game of [...this.games.values()]) {
-      // Soaked players come back with full lives (REQ-062).
-      let revived = false;
-      for (const [id, until] of game.soaked) {
-        if (this.now() < until) continue;
-        game.soaked.delete(id);
-        const p = game.players.find((q) => q.id === id);
-        if (p) p.lives = LIVES;
-        revived = true;
-      }
-      if (revived) out.push(...this.all(game, { t: 'players', players: game.players }));
       if (game.endsAt === null || this.now() < game.endsAt) continue;
       out.push(...this.all(game, { t: 'ended', ranking: ranking(game.players) }));
       // The round is over: its bricks and players are forgotten.
@@ -162,7 +144,7 @@ export class Rooms {
     const used = new Set(g.players.map((p) => p.slot));
     let slot = 0;
     while (used.has(slot)) slot++;
-    g.players.push({ id: client, slot, lives: LIVES, hits: 0, host });
+    g.players.push({ id: client, slot, hits: 0, host });
     this.gameOf.set(client, g);
     return [
       {

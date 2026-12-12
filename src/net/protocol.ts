@@ -12,10 +12,6 @@ export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 8;
 export const MIN_MINUTES = 5;
 export const MAX_MINUTES = 10;
-/** Lives per player (REQ-062, proposed). */
-export const LIVES = 3;
-/** Seconds a soaked player waits before coming back (proposed). */
-export const SOAKED_SECONDS = 4;
 
 export type { Season } from '../season.ts';
 
@@ -47,7 +43,6 @@ export interface PlayerInfo {
   id: number;
   /** Colour slot: name and fur colour. */
   slot: number;
-  lives: number;
   hits: number;
   host: boolean;
 }
@@ -106,7 +101,7 @@ export type ServerMessage =
   | { t: 'pos'; id: number; pose: Pose }
   | { t: 'edit'; id: number; edit: Edit }
   | { t: 'throw'; id: number; throw: Throw }
-  | { t: 'hit'; by: number; target: number; lives: number; hits: number }
+  | { t: 'hit'; by: number; target: number; hits: number }
   | { t: 'ended'; ranking: Array<{ id: number; slot: number; hits: number }> }
   | { t: 'left'; id: number };
 
