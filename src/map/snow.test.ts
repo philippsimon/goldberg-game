@@ -3,8 +3,8 @@ import { test } from 'node:test';
 
 import { seasonFor } from '../season.ts';
 import { AIR, BLOCK_IDS, blockShape } from './blocks.ts';
-import { createWorld, getBlock, setBlock } from './model.ts';
-import { scatterSnow } from './snow.ts';
+import { createWorld, ensureTiled, getBlock, setBlock } from './model.ts';
+import { scatterSnow, snowWhenTiled } from './snow.ts';
 
 test('snow plates lie on grass and flat roofs, not on streets (REQ-064)', () => {
   const world = createWorld(16, 16, 20, 1);
@@ -37,4 +37,27 @@ test('winter is December to February, overridable (REQ-063)', () => {
   assert.equal(seasonFor(new Date(2026, 11, 12)), 'winter');
   assert.equal(seasonFor(new Date(2026, 6, 1)), 'summer');
   assert.equal(seasonFor(new Date(2026, 6, 1), '?season=winter'), 'winter');
+});
+
+test('snow is laid when a chunk is laid out, not before (REQ-064)', () => {
+  const world = createWorld(16, 16, 20, 1);
+  for (let x = -8; x < 8; x++) for (let z = -8; z < 8; z++) setBlock(world, x, 0, z, BLOCK_IDS.grass);
+  // Without a lazy piece layout the caller scatters on arrival.
+  assert.equal(snowWhenTiled(world), false);
+  let tiled = 0;
+  world.tiler = () => tiled++;
+  world.chunks[0]!.tiled = false;
+  assert.equal(snowWhenTiled(world, 0.5), true);
+  const snowCount = () => {
+    let n = 0;
+    for (let x = -8; x < 8; x++) for (let z = -8; z < 8; z++) if (getBlock(world, x, 1, z) === BLOCK_IDS.snow) n++;
+    return n;
+  };
+  assert.equal(snowCount(), 0);
+  ensureTiled(world, 0, 0);
+  assert.equal(tiled, 1);
+  assert.ok(snowCount() > 20);
+  // Only once.
+  ensureTiled(world, 0, 0);
+  assert.equal(tiled, 1);
 });

@@ -13,6 +13,7 @@ import {
   chunkLayerRange,
   DUPLO_BIT,
   getBlock,
+  ensureTiled,
   getShape,
   type VoxelWorld,
 } from '../map/model.ts';
@@ -515,6 +516,9 @@ export function buildChunkGeometry(
   const n = options.platesPerBrick ?? PLATES_PER_BRICK;
   const studs = options.studs ?? false;
   const geo: ChunkGeometry = { positions: [], normals: [], uvs: [], indices: [] };
+  // Lay out the pieces (and what comes with them, such as snow) before
+  // the layer range is read.
+  ensureTiled(world, cx, cz);
   const x0 = cx * CHUNK_SIZE - world.sizeX / 2;
   const z0 = cz * CHUNK_SIZE - world.sizeZ / 2;
   const x1 = Math.min(x0 + CHUNK_SIZE, chunkEnd(world, 'x'));

@@ -22,7 +22,7 @@ import { CHUNK_SIZE, getBlock, hasColumn, inGrid, type VoxelWorld } from './map/
 import { raycastBlock, type RayHit, REACH as RAYCAST_REACH } from './map/raycast.ts';
 import { advancePhase, behindCamera, type CameraMode, MotionFilter, nextCameraMode, teddyPose } from './character.ts';
 import { createTeddy, placeTeddy } from './render/teddy.ts';
-import { scatterSnow } from './map/snow.ts';
+import { scatterSnow, snowWhenTiled } from './map/snow.ts';
 import { type Season, seasonFor } from './season.ts';
 import { createThrowFx } from './render/splash.ts';
 import { launch, type Projectile, stepProjectile, type Target, ThrowTimer, tileCell } from './throwing.ts';
@@ -1003,6 +1003,9 @@ async function main(): Promise<void> {
   // walking. Without Duplo data inside the toy-brick region nothing else
   // could show it from afar, so then every tile stays.
   let legoTiles: LegoTiles | null = null;
+  // Snow plates (REQ-064) go on with the piece layout when the world has
+  // one; otherwise on each chunk as it arrives.
+  let snowOnArrival = false;
   if (legoMeta) {
     const keepAll = !surroundings || surroundings.innerHalfStuds > 0;
     legoTiles = new LegoTiles(world, legoMeta, (i, j) => fetchGzip(`maps/${mapName}/lego/c${i}_${j}.bin`), keepAll);
@@ -1019,7 +1022,10 @@ async function main(): Promise<void> {
     // The renderer reads what is loaded when it starts; snow first
     // (REQ-064).
     const first = legoTiles.takeChanges().arrived;
-    if (winter) for (const [cx, cz] of first) scatterSnow(world, cx, cz);
+    if (winter && !snowWhenTiled(world)) {
+      snowOnArrival = true;
+      for (const [cx, cz] of first) scatterSnow(world, cx, cz);
+    }
     if (legoTiles.loadedTiles === 0) {
       showHintError('Karte konnte nicht geladen werden. / The map could not be loaded.');
       return;
@@ -1088,7 +1094,7 @@ async function main(): Promise<void> {
     surroundings,
     legoTiles,
     firstQuality,
-    winter && legoTiles !== null,
+    snowOnArrival,
     winter ? 'winter' : 'summer',
   );
   gameRef = game;

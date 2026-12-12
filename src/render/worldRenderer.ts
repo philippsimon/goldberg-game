@@ -104,6 +104,16 @@ interface CoarseLevel {
 const NEAR_BUILDS_PER_FRAME = 2;
 const STUD_BUILDS_PER_FRAME = 2;
 const COARSE_BUILDS_PER_FRAME = 1;
+/**
+ * Proposed time per frame for building meshes and column tops, ms: work
+ * past it waits for the next frame, so chunks arriving together while
+ * walking no longer stall one frame (slow devices take several times
+ * longer per piece of work). The first near chunk of a frame is always
+ * built, and the coarse levels get a turn at least every few frames.
+ */
+export const FRAME_BUILD_MS = 4;
+/** Frames the coarse levels may wait behind near chunks at most. */
+const COARSE_MAX_WAIT = 6;
 
 /** Proposed distances of the surroundings levels (REQ-038), studs. */
 export interface SurroundingsDistances {
@@ -124,6 +134,12 @@ export class WorldRenderer {
   private readonly source: CoarseSource & {
     ready?: (gx: number, gz: number, size: number, factor: number) => boolean;
   };
+  /** Arrived toy-brick chunks whose column tops are still to be added. */
+  private readonly pendingTops = new Map<string, [number, number]>();
+  /** Frames the coarse levels waited for time (see FRAME_BUILD_MS). */
+  private coarseWait = 0;
+  /** Clock for the frame budget (replaceable in tests). */
+  now: () => number = () => performance.now();
   /** Side of the whole map (with surroundings), studs. */
   private readonly extent: number;
   /** Offset of the voxel world in the map grid, studs. */
@@ -230,6 +246,8 @@ export class WorldRenderer {
   update(x: number, z: number, unlimited = false): void {
     const { world } = this;
     const budget = (n: number) => (unlimited ? Infinity : n);
+    const start = this.now();
+    const late = () => !unlimited && this.now() - start > FRAME_BUILD_MS;
     const nearWanted = this.chunksWithin(x, z, this.distances.near);
     const nearSet = new Set(nearWanted.map((s) => s.key));
     const wantedLists = this.levels.map((L) =>
@@ -244,13 +262,27 @@ export class WorldRenderer {
       // Duplo chunks exist once their tiles are loaded (REQ-040).
       if (!chunkAt(world, s.i, s.j)) continue;
       if (builds-- <= 0) break;
+      // The first one of a frame is always built.
+      if (builds < NEAR_BUILDS_PER_FRAME - 1 && late()) break;
       this.near.set(
         s.key,
         meshFrom(`chunk_${s.key}`, buildChunkGeometry(world, s.i, s.j), this.material, this.scene),
       );
     }
 
+    // Column tops of arrived chunks, a few per frame.
+    for (const [key, [cx, cz]] of this.pendingTops) {
+      if (late()) break;
+      this.pendingTops.delete(key);
+      addChunkTops(this.tops, this.world, cx, cz);
+      this.coarseDirty(cx, cz);
+    }
+
     // 2. Coarse levels leave out the finer squares that are built.
+    // Behind near chunks and tops, but never for long.
+    let coarseTurn = !late() || this.coarseWait >= COARSE_MAX_WAIT;
+    let coarseBuilt = false;
+    let coarseWanted = false;
     this.levels.forEach((L, k) => {
       builds = budget(COARSE_BUILDS_PER_FRAME);
       const finerSize = k === 0 ? CHUNK_SIZE : this.levels[k - 1]!.tile;
@@ -273,7 +305,11 @@ export class WorldRenderer {
         if (this.source.ready && !this.source.ready(s.i * L.tile, s.j * L.tile, L.tile, L.factor)) {
           continue;
         }
-        if (builds-- <= 0) break;
+        coarseWanted = true;
+        if (!coarseTurn || builds-- <= 0) break;
+        coarseBuilt = true;
+        // One guaranteed build per turn; the rest only within the time.
+        coarseTurn = !late();
         L.dirty.delete(s.key);
         const keyOf =
           k === 0
@@ -296,6 +332,8 @@ export class WorldRenderer {
         });
       }
     });
+
+    this.coarseWait = coarseWanted && !coarseBuilt ? this.coarseWait + 1 : 0;
 
     // 3. Drop finer meshes once a coarser level covers their area.
     const covered = (k: number, key: string): boolean => {
@@ -489,16 +527,15 @@ export class WorldRenderer {
     for (const [cx, cz] of left) {
       this.tops.drop(cx, cz);
       const key = `${cx},${cz}`;
+      this.pendingTops.delete(key);
       this.near.get(key)?.dispose();
       this.near.delete(key);
       this.studs.get(key)?.dispose();
       this.studs.delete(key);
       this.coarseDirty(cx, cz);
     }
-    for (const [cx, cz] of arrived) {
-      addChunkTops(this.tops, this.world, cx, cz);
-      this.coarseDirty(cx, cz);
-    }
+    // Added in update() within the frame's time.
+    for (const [cx, cz] of arrived) this.pendingTops.set(`${cx},${cz}`, [cx, cz]);
   }
 
   /** Rebuild what a change in the given x/z area (inclusive) touches. */

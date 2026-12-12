@@ -216,6 +216,14 @@ function locate(
   return { chunk, column: (gz - cz * CHUNK_SIZE) * CHUNK_SIZE + (gx - cx * CHUNK_SIZE) };
 }
 
+/** Lay out the pieces of grid chunk (cx, cz) now unless done already. */
+export function ensureTiled(world: VoxelWorld, cx: number, cz: number): void {
+  const chunk = chunkAt(world, cx, cz);
+  if (!chunk || chunk.tiled || !world.tiler) return;
+  chunk.tiled = true;
+  world.tiler(world, cx, cz);
+}
+
 /** Lay out the pieces of every chunk now (tests and tools). */
 export function tileAll(world: VoxelWorld): void {
   if (!world.tiler) return;

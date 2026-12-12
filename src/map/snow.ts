@@ -24,6 +24,23 @@ const SNOWY: ReadonlySet<number> = new Set<number>([
   BLOCK_IDS.concrete,
 ]);
 
+/**
+ * Lay the snow on each chunk when its pieces are laid out, the first time
+ * the chunk is drawn up close or changed, instead of when it arrives: the
+ * layout is the expensive part and many chunks arrive at once while
+ * walking. Returns false when the world has no lazy piece layout (then
+ * scatter on arrival).
+ */
+export function snowWhenTiled(world: VoxelWorld, share = SNOW_SHARE): boolean {
+  const tiler = world.tiler;
+  if (!tiler) return false;
+  world.tiler = (w, cx, cz) => {
+    tiler(w, cx, cz);
+    scatterSnow(w, cx, cz, share);
+  };
+  return true;
+}
+
 /** Lay snow plates on the toy-brick chunk (cx, cz); returns how many. */
 export function scatterSnow(world: VoxelWorld, cx: number, cz: number, share = SNOW_SHARE): number {
   const chunk = gridChunk(world, cx, cz);
