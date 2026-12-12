@@ -3,7 +3,7 @@
 - Status: Accepted (direction); details Proposed
 - Date: 2026-12-12
 - Owner: Project owner
-- Related requirements: REQ-012 (replaced), REQ-026, REQ-027, REQ-013,
+- Related requirements: REQ-012 (replaced), REQ-026, REQ-027, REQ-028, REQ-013,
   REQ-017, REQ-020, REQ-022, REQ-023, REQ-024
 - Related plan: [Product evaluation](../plans/product.md)
 - Approval evidence: Owner message on 2026-12-12: "a change in the
@@ -47,6 +47,15 @@ still authored in meters and the compiler converts to studs and bricks
 logo, or copied textures; an original figure design with minifigure
 proportions.
 
+### Update 2026-12-12: plates
+
+The owner asked for plates (a third of a brick high) for grass, streets, and
+the playground, over two gravel-grey or earth plates (REQ-028). This settles
+the voxel-unit question: the grid's layer is one plate (0.4 stud units);
+brick materials always fill three aligned plate layers and are removed as a
+whole, while plate materials fill one layer. Walls start on the ground at a
+brick-aligned height, so the alignment holds for the generated map.
+
 ## Consequences
 
 - Rendering, collision, ray casting, map compilation, and tests must handle
@@ -64,5 +73,6 @@ proportions.
 
 ## Open questions
 
-- Brick or plate voxel? Real-size campus? Keep Bedrock export planned?
+- Real-size campus? Keep Bedrock export planned? (Brick or plate: both,
+  answered by REQ-028.)
 - Who reviews the branding and figure-shape question before release?
