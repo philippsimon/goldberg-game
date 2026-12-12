@@ -10,7 +10,9 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData.js';
 import { Scene } from '@babylonjs/core/scene.js';
 
 import { decodeWorld } from './map/binary.ts';
-import { pieceAt, removePiece } from './map/pieces.ts';
+import { BLOCK_NAMES, type BlockName, blockShape } from './map/blocks.ts';
+import { type Piece, PIECE_SIZES, pieceAt, removePiece } from './map/pieces.ts';
+import { placePiece, planPlacement } from './map/placement.ts';
 import type { VoxelWorld } from './map/model.ts';
 import { raycastBlock, type RayHit } from './map/raycast.ts';
 import {
@@ -21,6 +23,7 @@ import {
 import {
   createPlayer,
   EYE_HEIGHT,
+  pieceOverlapsPlayer,
   type PlayerState,
   stepPlayer,
   WALK_SPEED,
@@ -30,7 +33,7 @@ import {
   buildChunkGeometry,
   chunkCount,
 } from './render/chunkMesh.ts';
-import { createAtlasMaterial } from './render/textures.ts';
+import { BLOCK_SWATCH, createAtlasMaterial } from './render/textures.ts';
 
 const MAX_PITCH = Math.PI / 2 - 0.01;
 
@@ -102,12 +105,113 @@ interface Game {
   getPlayer: () => PlayerState;
   getTarget: () => RayHit | null;
   breakTarget: () => boolean;
+  placeTarget: () => boolean;
+  picker: PiecePicker;
+}
+
+/** Materials the player can place: every map block (REQ-030). */
+const PLACEABLE: readonly BlockName[] = BLOCK_NAMES.filter((n) => n !== 'air');
+
+const MATERIAL_LABELS: Record<BlockName, string> = {
+  air: 'Luft / air',
+  grass: 'Gras / grass',
+  street: 'Straße / street',
+  paved: 'Pflaster / paving',
+  sport: 'Sportplatz / sports field',
+  wall: 'Wand / wall',
+  window: 'Fenster / window',
+  roof: 'Dach / roof',
+  dirt: 'Erde (Stein) / dirt',
+  gravel: 'Kies / gravel',
+  earth: 'Erdreich / earth',
+};
+
+/** Selected material, size, and rotation for placing (REQ-030). */
+class PiecePicker {
+  material = PLACEABLE.indexOf('wall');
+  size = PIECE_SIZES.length - 1;
+  rotated = false;
+
+  constructor(private readonly onChange: () => void) {}
+
+  get name(): BlockName {
+    return PLACEABLE[this.material]!;
+  }
+
+  get choice(): { id: number; w: number; d: number } {
+    const [a, b] = PIECE_SIZES[this.size]!;
+    return {
+      id: BLOCK_NAMES.indexOf(this.name),
+      w: this.rotated ? b : a,
+      d: this.rotated ? a : b,
+    };
+  }
+
+  cycleMaterial(step: number): void {
+    const n = PLACEABLE.length;
+    this.material = (((this.material + step) % n) + n) % n;
+    this.onChange();
+  }
+
+  setSize(index: number): void {
+    if (index < 0 || index >= PIECE_SIZES.length) return;
+    this.size = index;
+    this.onChange();
+  }
+
+  rotate(): void {
+    this.rotated = !this.rotated;
+    this.onChange();
+  }
+}
+
+/** An edge frame of a unit box, scaled and moved to outline pieces. */
+function createFrame(name: string, color: Color3, scene: Scene) {
+  const e = 0.502;
+  const c = (x: number, y: number, z: number): Vector3 =>
+    new Vector3(x * e, y * 0.5, z * e);
+  const frame = CreateLineSystem(
+    name,
+    {
+      lines: [
+        [c(-1, -1, -1), c(1, -1, -1), c(1, -1, 1), c(-1, -1, 1), c(-1, -1, -1)],
+        [c(-1, 1, -1), c(1, 1, -1), c(1, 1, 1), c(-1, 1, 1), c(-1, 1, -1)],
+        [c(-1, -1, -1), c(-1, 1, -1)],
+        [c(1, -1, -1), c(1, 1, -1)],
+        [c(1, -1, 1), c(1, 1, 1)],
+        [c(-1, -1, 1), c(-1, 1, 1)],
+      ],
+    },
+    scene,
+  );
+  frame.color = color;
+  frame.isPickable = false;
+  frame.setEnabled(false);
+  return frame;
+}
+
+/** Move a frame around a piece (grid cells, plate layers). */
+function frameAround(
+  frame: ReturnType<typeof createFrame>,
+  piece: Piece | null,
+): void {
+  if (piece) {
+    const height = piece.h * PLATE_HEIGHT;
+    frame.scaling.set(piece.w, height * 1.004, piece.d);
+    frame.position.set(
+      piece.x + piece.w / 2,
+      piece.y * PLATE_HEIGHT + height / 2,
+      piece.z + piece.d / 2,
+    );
+  }
+  frame.setEnabled(piece !== null);
 }
 
 function createGame(
   engine: Engine,
   canvas: HTMLCanvasElement,
   world: VoxelWorld,
+  onPickerChange: (picker: PiecePicker) => void,
 ): Game {
   const scene = new Scene(engine);
   const skyColor = new Color4(0.47, 0.74, 1, 1);
@@ -139,28 +243,11 @@ function createGame(
   camera.inputs.removeByType('FreeCameraKeyboardMoveInput');
   camera.attachControl(canvas, true);
 
-  // Edge outline of the targeted piece: a unit-high frame scaled on y to
-  // the piece (one plate or a whole brick), slightly larger than it.
-  const e = 0.502;
-  const c = (x: number, y: number, z: number): Vector3 =>
-    new Vector3(x * e, y * 0.5, z * e);
-  const outline = CreateLineSystem(
-    'targetOutline',
-    {
-      lines: [
-        [c(-1, -1, -1), c(1, -1, -1), c(1, -1, 1), c(-1, -1, 1), c(-1, -1, -1)],
-        [c(-1, 1, -1), c(1, 1, -1), c(1, 1, 1), c(-1, 1, 1), c(-1, 1, -1)],
-        [c(-1, -1, -1), c(-1, 1, -1)],
-        [c(1, -1, -1), c(1, 1, -1)],
-        [c(1, -1, 1), c(1, 1, 1)],
-        [c(-1, -1, 1), c(-1, 1, 1)],
-      ],
-    },
-    scene,
-  );
-  outline.color = new Color3(0.05, 0.05, 0.05);
-  outline.isPickable = false;
-  outline.setEnabled(false);
+  // Dark frame around the targeted piece; white frame where the selected
+  // piece would be placed (REQ-029, REQ-030).
+  const outline = createFrame('targetOutline', new Color3(0.05, 0.05, 0.05), scene);
+  const preview = createFrame('placePreview', new Color3(1, 1, 1), scene);
+  const picker: PiecePicker = new PiecePicker(() => onPickerChange(picker));
 
   // Track physical keys so the controls work on any keyboard layout.
   const pressed = new Set<string>();
@@ -172,6 +259,7 @@ function createGame(
   window.addEventListener('blur', () => pressed.clear());
 
   let target: RayHit | null = null;
+  let planned: Piece | null = null;
   const updateTarget = (): void => {
     const dir = camera.getDirection(Vector3.Forward());
     const p = camera.position;
@@ -179,17 +267,13 @@ function createGame(
     const piece =
       target &&
       pieceAt(world, target.x, target.y, target.z, PLATES_PER_BRICK);
-    if (piece) {
-      // Outline the whole piece (REQ-029).
-      const height = piece.h * PLATE_HEIGHT;
-      outline.scaling.set(piece.w, height * 1.004, piece.d);
-      outline.position.set(
-        piece.x + piece.w / 2,
-        piece.y * PLATE_HEIGHT + height / 2,
-        piece.z + piece.d / 2,
-      );
-    }
-    outline.setEnabled(Boolean(piece));
+    frameAround(outline, piece || null);
+    planned = target
+      ? planPlacement(world, target, picker.choice, PLATES_PER_BRICK, (p) =>
+          pieceOverlapsPlayer(player, p),
+        )
+      : null;
+    frameAround(preview, planned);
   };
 
   scene.onBeforeRenderObservable.add(() => {
@@ -244,6 +328,38 @@ function createGame(
     return true;
   };
 
+  const placeTarget = (): boolean => {
+    updateTarget();
+    if (!planned) return false;
+    placePiece(world, planned);
+    renderer.areaChanged(
+      planned.x,
+      planned.z,
+      planned.x + planned.w - 1,
+      planned.z + planned.d - 1,
+    );
+    updateTarget();
+    return true;
+  };
+
+  // Piece picker keys: 1-7 size, Q/E material, R rotate (REQ-030).
+  window.addEventListener('keydown', (e) => {
+    const digit = /^Digit([1-7])$/.exec(e.code);
+    if (digit) picker.setSize(Number(digit[1]) - 1);
+    else if (e.code === 'KeyQ') picker.cycleMaterial(-1);
+    else if (e.code === 'KeyE') picker.cycleMaterial(1);
+    else if (e.code === 'KeyR') picker.rotate();
+  });
+  canvas.addEventListener(
+    'wheel',
+    (e) => {
+      if (e.deltaY !== 0) picker.cycleMaterial(e.deltaY > 0 ? 1 : -1);
+      e.preventDefault();
+    },
+    { passive: false },
+  );
+  onPickerChange(picker);
+
   return {
     scene,
     camera,
@@ -251,6 +367,8 @@ function createGame(
     getPlayer: () => player,
     getTarget: () => target,
     breakTarget,
+    placeTarget,
+    picker,
   };
 }
 
@@ -287,12 +405,27 @@ async function main(): Promise<void> {
     return;
   }
 
-  const game = createGame(engine, canvas, world);
+  const pickerBar = document.getElementById('picker');
+  const showPicker = (picker: PiecePicker): void => {
+    if (!pickerBar) return;
+    const { w, d } = picker.choice;
+    const shape =
+      blockShape(picker.choice.id) === 'plate' ? 'Platte / plate' : 'Stein / brick';
+    pickerBar.replaceChildren();
+    const swatch = document.createElement('span');
+    swatch.className = 'swatch';
+    swatch.style.background = BLOCK_SWATCH[picker.name];
+    const label = document.createElement('span');
+    label.textContent = `${w}×${d} ${shape} – ${MATERIAL_LABELS[picker.name]}`;
+    pickerBar.append(swatch, label);
+  };
+  const game = createGame(engine, canvas, world, showPicker);
   const locked = (): boolean => document.pointerLockElement === canvas;
 
   canvas.addEventListener('pointerdown', (e) => {
     if (locked()) {
       if (e.button === 0) game.breakTarget();
+      else if (e.button === 2) game.placeTarget();
       return;
     }
     // Some browsers return a promise and reject when pointer lock is
@@ -302,6 +435,7 @@ async function main(): Promise<void> {
       result.catch(() => undefined);
     }
   });
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   document.addEventListener('pointerlockchange', () => {
     hint?.classList.toggle('hidden', locked());
     crosshair?.classList.toggle('hidden', !locked());
@@ -327,6 +461,14 @@ async function main(): Promise<void> {
     },
     getTarget: () => game.getTarget(),
     breakTarget: () => game.breakTarget(),
+    placeTarget: () => game.placeTarget(),
+    pick: (material: number, size: number, rotated = false) => {
+      game.picker.material = material;
+      game.picker.size = size;
+      game.picker.rotated = rotated;
+      game.picker.cycleMaterial(0);
+    },
+    getPicker: () => ({ name: game.picker.name, ...game.picker.choice }),
     getMeshes: () =>
       game.renderer.chunkMeshes.map((m) => ({
         name: m.name,

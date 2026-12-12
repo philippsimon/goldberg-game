@@ -48,6 +48,29 @@
           linear-gradient(#fff, #fff) center / 100% 2px no-repeat;
         mix-blend-mode: difference;
       }
+      #picker {
+        position: absolute;
+        bottom: 16px;
+        left: 50%;
+        transform: translateX(-50%);
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 14px;
+        border-radius: 6px;
+        background: rgba(0, 0, 0, 0.55);
+        color: #fff;
+        font-family: system-ui, sans-serif;
+        font-size: 14px;
+        pointer-events: none;
+        white-space: nowrap;
+      }
+      #picker .swatch {
+        width: 22px;
+        height: 22px;
+        border-radius: 4px;
+        border: 2px solid rgba(255, 255, 255, 0.8);
+      }
       .hidden {
         display: none;
       }
@@ -57,10 +80,13 @@
     <canvas id="renderCanvas"></canvas>
     <div id="hint">
       Klicken zum Spielen – Laufen: W A S D, Springen: Leertaste, Umsehen: Maus,
-      Block abbauen: Linksklick, Beenden: Esc<br />
-      Click to play – move: W A S D, jump: Space, look: mouse, break block:
-      left click, exit: Esc
+      Abbauen: Linksklick, Setzen: Rechtsklick, Größe: 1–7, Material: Q/E oder
+      Mausrad, Drehen: R, Beenden: Esc<br />
+      Click to play – move: W A S D, jump: Space, look: mouse, break: left
+      click, place: right click, size: 1–7, material: Q/E or wheel, rotate: R,
+      exit: Esc
     </div>
+    <div id="picker"></div>
     <div id="crosshair" class="hidden"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

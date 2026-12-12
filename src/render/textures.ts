@@ -82,6 +82,21 @@ const BLOCK_PIXELS: Partial<Record<BlockName, PixelFn>> = {
   earth: plastic([96, 66, 44], 0.1),
 };
 
+/** Representative CSS colors for the piece picker swatch (REQ-030). */
+export const BLOCK_SWATCH: Record<BlockName, string> = {
+  air: 'transparent',
+  grass: 'rgb(75 151 74)',
+  street: 'rgb(99 95 97)',
+  paved: 'rgb(160 165 169)',
+  sport: 'rgb(180 60 45)',
+  wall: 'rgb(228 220 196)',
+  window: 'rgb(70 120 170)',
+  roof: 'rgb(110 118 104)',
+  dirt: 'rgb(124 88 58)',
+  gravel: 'rgb(132 134 136)',
+  earth: 'rgb(96 66 44)',
+};
+
 /**
  * One texture atlas with a 16x16 tile per block id (left to right) and a
  * single material shared by every chunk mesh.
