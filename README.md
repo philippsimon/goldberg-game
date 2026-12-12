@@ -52,11 +52,14 @@ Phones start with the low graphics quality
 ([REQ-054](docs/requirements/REQ-054.md)).
 `F3` (or `?debug=1`) shows a debug overlay with the frame rate
 ([REQ-032](docs/requirements/REQ-032.md)).
-`T`, the middle mouse button or the blue touch button throws a water bomb,
-in winter a snowball ([REQ-062](docs/requirements/REQ-062.md),
-[REQ-063](docs/requirements/REQ-063.md)); in winter white snow plates lie
+`T`, the middle mouse button or the blue touch button throws a snowball or
+a water bomb, as chosen in the start menu
+([REQ-062](docs/requirements/REQ-062.md),
+[REQ-063](docs/requirements/REQ-063.md)); where it lands a snow or water
+tile stays ([REQ-066](docs/requirements/REQ-066.md)). In winter white snow plates lie
 on lawns, trees and flat roofs ([REQ-064](docs/requirements/REQ-064.md)).
-`?season=summer` or `?season=winter` picks the season by hand.
+`?season=summer` or `?season=winter` picks the season by hand (winter
+also preselects the snowball battle).
 
 ### Group games (test server)
 
@@ -73,8 +76,8 @@ npm run server   # ws://localhost:8787, games in memory only
 The creator picks 2 to 8 players and 5 to 10 minutes and shares the code;
 others type it in. The creator starts the round with Start. Everyone sees
 the others as teddies in their own colour and the bricks they build and
-break. A hit with a water bomb or snowball costs one of three lives; with
-none left a player is soaked for a few seconds. When the time is up a
+break. Every hit with a snowball or water bomb counts for the thrower;
+there are no lives, everyone plays until the time is up. Then a
 ranking shows each player's hits ([REQ-065](docs/requirements/REQ-065.md)).
 There is no chat. A tablet in the same network can join a test server on
 the developer's computer through the game's address there, or with
