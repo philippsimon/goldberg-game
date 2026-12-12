@@ -57,6 +57,7 @@ import {
   QUALITY_LABELS,
   QUALITY_SETTINGS,
   qualityFromQuery,
+  startQuality,
 } from './render/quality.ts';
 import { WorldRenderer } from './render/worldRenderer.ts';
 import { BLOCK_SWATCH } from './render/textures.ts';
@@ -330,7 +331,10 @@ function createGame(
   touch: { mx: number; mz: number; jump: boolean },
   surroundings: SurroundingsWorld | null,
   legoTiles: LegoTiles | null,
+  /** Quality of the first picture (REQ-054). */
+  firstQuality: Quality,
 ): Game {
+  const first = QUALITY_SETTINGS[firstQuality];
   const scene = new Scene(engine);
   // No pointer picking is used; skip its per-move scene traversal.
   scene.skipPointerMovePicking = true;
@@ -357,17 +361,17 @@ function createGame(
   light.groundColor = new Color3(0.45, 0.45, 0.5);
 
   const renderer = new WorldRenderer(scene, world, {
-    studDistance: QUALITY_SETTINGS.high.studDistance,
+    studDistance: first.studDistance,
     distances: {
-      near: QUALITY_SETTINGS.high.nearDistance,
-      mid: QUALITY_SETTINGS.high.midDistance,
+      near: first.nearDistance,
+      mid: first.midDistance,
     },
     ...(surroundings
       ? {
           surroundings,
           surroundingsDistances: {
-            far: QUALITY_SETTINGS.high.farDistance,
-            view: QUALITY_SETTINGS.high.viewDistance,
+            far: first.farDistance,
+            view: first.viewDistance,
           },
         }
       : {}),
@@ -400,7 +404,7 @@ function createGame(
   const camera = new UniversalCamera('player', new Vector3(0, eyeY, 0), scene);
   // Not closer: depth precision far away (z-fighting flicker, REQ-031).
   camera.minZ = 0.2;
-  setViewDistance(QUALITY_SETTINGS.high.viewDistance);
+  setViewDistance(first.viewDistance);
   camera.inertia = 0; // Snappy, Minecraft-like mouse look.
   camera.angularSensibility = 600;
   // Face the two buildings in the south-west on spawn.
@@ -683,6 +687,12 @@ async function main(): Promise<void> {
   // The real Goldberg area (REQ-036) by default; ?map=goldberg loads the
   // earlier hand-made map.
   const mapName = mapFromQuery(window.location.search);
+  // Phones start with low quality and fewer bricks (REQ-054).
+  const firstQuality = startQuality(
+    window.location.search,
+    window.matchMedia?.('(pointer: coarse)').matches ?? false,
+    Math.min(window.innerWidth, window.innerHeight),
+  );
   showLoading('Karte wird geladen … / Loading the map …', 0.15);
   let world: VoxelWorld;
   // The area map comes in toy-brick tiles (REQ-047), other maps whole.
@@ -729,7 +739,7 @@ async function main(): Promise<void> {
     await legoTiles.loadAround(
       0,
       0,
-      keepAll ? Infinity : legoRadius(QUALITY_SETTINGS.high.nearDistance),
+      keepAll ? Infinity : legoRadius(QUALITY_SETTINGS[firstQuality].nearDistance),
       (done, total) =>
         showLoading(
           `Steine werden geladen … ${done} / ${total} / Loading bricks …`,
@@ -795,7 +805,7 @@ async function main(): Promise<void> {
   // Building the first meshes takes a moment: show that first.
   showLoading('Welt wird aufgebaut … / Building the world …', 0.9);
   await nextPaint();
-  const game = createGame(engine, canvas, world, showPicker, touch, surroundings, legoTiles);
+  const game = createGame(engine, canvas, world, showPicker, touch, surroundings, legoTiles, firstQuality);
   gameRef = game;
   // Remove the loading screen once the first frame is on screen.
   void nextPaint().then(hideLoading);
@@ -831,7 +841,7 @@ async function main(): Promise<void> {
   const toast = document.getElementById('toast');
   let toastTimer = 0;
   const forced = qualityFromQuery(window.location.search);
-  let quality: Quality = forced ?? 'high';
+  let quality: Quality = firstQuality;
   let autoQuality = forced === null;
   // The fog moves out while the frame rate allows it (owner request).
   // Anti-aliasing where the frame rate allows it (owner request 2026-12-12).

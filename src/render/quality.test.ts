@@ -5,6 +5,7 @@ import {
   FrameRateMonitor,
   QUALITY_SETTINGS,
   qualityFromQuery,
+  startQuality,
   SharpnessTuner,
   sharpScaling,
   ViewDistanceTuner,
@@ -96,4 +97,11 @@ test('sharper rendering when fast enough, back for good when too slow', () => {
   assert.equal(sharpScaling(2), 0.5);
   assert.equal(sharpScaling(3), 0.5);
   assert.equal(sharpScaling(1), 1);
+});
+
+test('phones start with low quality unless ?quality= says otherwise (REQ-054)', () => {
+  assert.equal(startQuality('', true, 390), 'low');
+  assert.equal(startQuality('', true, 820), 'high', 'tablet');
+  assert.equal(startQuality('', false, 390), 'high', 'small desktop window');
+  assert.equal(startQuality('?quality=high', true, 390), 'high');
 });

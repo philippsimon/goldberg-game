@@ -58,6 +58,15 @@ export const QUALITY_LABELS: Record<Quality, string> = {
 };
 
 /** Quality forced by `?quality=low|high` in the address, if any. */
+/**
+ * Quality to start with (REQ-054): ?quality= if given, else low on phones
+ * (a coarse pointer and a short screen side under 600 CSS pixels,
+ * proposed), so they load fewer bricks before the first picture.
+ */
+export function startQuality(search: string, coarsePointer: boolean, shortSide: number): Quality {
+  return qualityFromQuery(search) ?? (coarsePointer && shortSide < 600 ? 'low' : 'high');
+}
+
 export function qualityFromQuery(search: string): Quality | null {
   const value = new URLSearchParams(search).get('quality');
   return value === 'low' || value === 'high' ? value : null;
