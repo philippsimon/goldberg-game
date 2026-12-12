@@ -1,0 +1,62 @@
+# Roof shapes from slope bricks
+
+- Status: Accepted (details proposed)
+- Date: 2026-12-12
+- Owner: Project owner
+- Related requirements: REQ-041, REQ-036, REQ-028, REQ-029, REQ-030
+- Related plan: [Product](../plans/product.md)
+- Approval evidence: Owner request in the project thread on 2026-12-12
+  ("pay also attention to the different building parts and types. like
+  the different roof types. and also use the special bricks for
+  \"schräge\" roofs"). The details below are proposals by the
+  implementing agent.
+- Supersedes / superseded by: Replaces the "pitched roofs are flattened"
+  simplification of [the real Goldberg area](product-real-goldberg-area.md).
+
+## Context
+
+Buildings were stamped as walls with a flat roof slab at the eaves. The
+LoD2 data has, for each building part, its roof surfaces as polygons, a
+roof type code (flat, shed, gable, hip, mixed, other) and a building use
+code. In the area, 298 parts have flat roofs, 192 gable, 106 shed, 3 hip,
+168 mixed and 30 other roofs. Toy bricks have slope bricks for roofs.
+
+## Options
+
+1. **Roof surfaces as a height field of slope bricks (chosen):** each
+   column takes the height of the roof polygon above it; the top brick is
+   a slope brick falling in the polygon's downhill direction (snapped to
+   x or z), with the run of one, two or three studs closest to the
+   polygon's pitch, and ridge bricks where two slopes meet. All roof
+   types come from one rule.
+2. One builder per roof type code: rejected, mixed and other roofs (a
+   quarter of all parts) would need guesses, and the ridge direction is
+   not in the code.
+3. Stepped plain bricks: rejected, the owner asked for slope bricks.
+
+## Decision and rationale
+
+Option 1. Slope bricks are new block ids (a roof material, a downhill
+direction and the cell's part of the slope) so that the compiled map
+tiles carry them without a new tile format, and the piece tiler joins
+equal slope cells along the eaves into slope pieces up to four studs
+long. The shapes are generic wedges, not copies of a specific product's
+elements.
+
+## Consequences
+
+- Hips and valleys are approximated by the slope of whichever surface
+  covers the column; there are no corner slope bricks.
+- Very steep roof parts (mansard) become plain bricks below a slope
+  brick.
+- Building use codes are grouped into a few colour groups; the grouping
+  is a proposal.
+- Slope bricks block movement like full bricks; the player climbs a roof
+  as stairs.
+
+## Open questions
+
+- Whether all buildings of the area should be added at once now that
+  roofs can be shown (the reviewed steps of at most two stay until the
+  owner decides).
+- Duplo slope bricks for the surroundings (proposed follow-up).

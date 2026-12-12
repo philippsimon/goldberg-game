@@ -18,6 +18,10 @@ Routine task steps do not need a record.
   Accepted, details proposed: 2×2 and 2×4 Duplo bricks on 4×4-stud cells,
   removable and placeable near the player, toy bricks of 2×2 or more on
   Duplo studs (REQ-040).
+- [Roof shapes from slope bricks](product-roof-shapes.md) - Accepted,
+  details proposed: roofs from the LoD2 roof surfaces as slope and ridge
+  bricks, building parts with their own heights, colours by building use
+  (REQ-041).
 - [Goldberg surroundings in Duplo bricks](product-duplo-surroundings.md) -
   Accepted: 8 km × 8 km, Duplo-size bricks outside the 300 m area, tiled
   heightfield loaded near the player (REQ-038).
