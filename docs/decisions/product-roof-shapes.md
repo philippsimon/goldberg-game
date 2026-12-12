@@ -70,3 +70,22 @@ a 22° pitch) are replaced by the real slope and ridge bricks of the
 slopes with a row of studs on top, 45° and 25° ridge bricks. Roofs are
 built as courses of these pieces. The invented Duplo slope is removed
 until a real Duplo roof piece is modelled.
+
+## Amendment 2026-12-12: one angle per building and an overhang
+
+Owner requests in the project thread on 2026-12-12: "for slope roofs the
+roof normally hangs one brick over the wall." and "decide for a roof for
+an angle for the building and try to stay as much with it so no weird
+looking roofs get created."
+
+- Each building gets one slope brick angle (45°, 25° or 18°), the one
+  closest to the area-weighted pitch of all its sloped LoD2 roof
+  surfaces. Every surface keeps its eaves and downhill direction and
+  rises at that angle, so the ridge height may differ from the LoD2
+  ridge. Rejected: the closest pitch per column or per surface, which
+  mixed angles on one roof.
+- The roof extends one stud past the walls on every side, laid only
+  where nothing else stands.
+- Where two faces meet over a single middle column, the course below
+  the ridge starts with its own stud row instead of sharing the other
+  face's, so no plain bricks appear next to the ridge.
