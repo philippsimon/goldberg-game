@@ -23,9 +23,12 @@ Open the printed local URL, click the scene, then walk with `W` `A` `S` `D`,
 jump with `Space`, look around with the mouse, and break the outlined block
 under the crosshair with a left click (`Esc` releases the pointer). Broken
 blocks are not saved; reloading restores the map. The lowest layer cannot be
-broken. The world is built from toy-brick voxels: each is a 1×1 brick
-(8 × 8 × 9.6 mm proportions) with a stud on top, at the scale of a figure
-4 bricks tall ([REQ-026](docs/requirements/REQ-026.md)). It contains brick
+broken. The world is built from toy-brick voxels at the scale of a figure
+4 bricks tall ([REQ-026](docs/requirements/REQ-026.md)): 1×1 bricks
+(8 × 8 × 9.6 mm proportions) and 1×1 plates a third as high
+([REQ-028](docs/requirements/REQ-028.md)), each with a stud on top. Grass,
+streets, and the yard are plates on two gravel-grey or earth plates; bricks
+break whole, plates one at a time. It contains brick
 approximations of the first two campus buildings
 ([REQ-020](docs/requirements/REQ-020.md)), satellite-style ground surfaces
 ([REQ-021](docs/requirements/REQ-021.md)), and 10 m (23 bricks) of ground
@@ -42,7 +45,8 @@ npm run map:check      # verify the compiled map is up to date
 ```
 
 Coordinates in the YAML are real-world meters; the compiler converts them to
-studs and bricks (1 stud ≈ 0.365 m, 1 brick ≈ 0.44 m). Buildings are declared
+studs and plate layers (1 stud ≈ 0.365 m, 1 brick ≈ 0.44 m = 3 plates). The
+`ground.underlay` table sets which plate lies under each surface type. Buildings are declared
 with a footprint and floor count (7 bricks per floor); the compiler generates
 walls, window ribbons, and roofs. `npm run dev` and `npm run build`
 compile the map automatically.
