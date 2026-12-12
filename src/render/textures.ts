@@ -96,6 +96,22 @@ const BLOCK_PIXELS: Partial<Record<BlockName, PixelFn>> = {
   // Trees (REQ-039): brown trunks, dark mossy forest floor.
   wood: plastic([112, 76, 48], 0.08),
   moss: plastic([62, 120, 58], 0.08),
+  // More ground types (REQ-039): light meadow, dark garden soil, flower
+  // beds with dots of colour, steel rails.
+  meadow: plastic([150, 190, 92], 0.08),
+  soil: plastic([88, 60, 40], 0.08),
+  flowers: (x, y, rand) => {
+    const base = plastic([92, 150, 70], 0.06)(x, y, rand);
+    if ((x * 7 + y * 13) % 11 > 2) return base;
+    const petals: Array<[number, number, number]> = [
+      [214, 64, 80],
+      [240, 200, 60],
+      [236, 236, 240],
+      [170, 90, 190],
+    ];
+    return petals[(x + y * 3) % 4]!;
+  },
+  rail: plastic([70, 72, 80], 0.04),
 };
 
 /** Representative CSS colors for the piece picker swatch (REQ-030). */
@@ -118,6 +134,10 @@ export const BLOCK_SWATCH: Record<BlockName, string> = {
   water: 'rgb(58 116 186)',
   wood: 'rgb(112 76 48)',
   moss: 'rgb(62 120 58)',
+  meadow: 'rgb(150 190 92)',
+  soil: 'rgb(88 60 40)',
+  flowers: 'rgb(214 64 80)',
+  rail: 'rgb(70 72 80)',
 };
 
 /**

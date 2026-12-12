@@ -9,7 +9,7 @@
 import type { FeatureKind } from './area.ts';
 
 /** Vegetation class of a grid cell (0: none). */
-export const VEG = { none: 0, forest: 1, park: 2, orchard: 3, scrub: 4 } as const;
+export const VEG = { none: 0, forest: 1, park: 2, orchard: 3, scrub: 4, garden: 6 } as const;
 
 /** Vegetation class each area kind gives to the cells it covers. */
 export const KIND_VEG: Partial<Record<FeatureKind, number>> = {
@@ -17,6 +17,7 @@ export const KIND_VEG: Partial<Record<FeatureKind, number>> = {
   park: VEG.park,
   orchard: VEG.orchard,
   scrub: VEG.scrub,
+  allotments: VEG.garden,
 };
 
 /** Class 5 marks needle-leaved forest (conifers). */
@@ -39,6 +40,8 @@ const PLANTING: Record<number, Planting> = {
   [VEG.park]: { spacing: 12, density: 0.35, jitter: true, plant: 'tree' },
   [VEG.orchard]: { spacing: 8, density: 0.9, jitter: false, plant: 'tree' },
   [VEG.scrub]: { spacing: 2.5, density: 0.6, jitter: true, plant: 'bush' },
+  // Allotment gardens: beds with a few bushes.
+  [VEG.garden]: { spacing: 6, density: 0.35, jitter: true, plant: 'bush' },
 };
 
 /** Metres between trees along a tree row. */

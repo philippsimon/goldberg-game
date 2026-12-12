@@ -226,11 +226,16 @@ export function indexSources(src: SurroundingsSource): TileIndex {
 }
 
 /** Surfaces trees and bushes grow on (REQ-039). */
-const PLANTABLE: ReadonlySet<number> = new Set<number>([BLOCK_IDS.grass, BLOCK_IDS.moss]);
+const PLANTABLE: ReadonlySet<number> = new Set<number>([
+  BLOCK_IDS.grass,
+  BLOCK_IDS.moss,
+  BLOCK_IDS.soil,
+]);
 /** Surfaces single trees and tree rows may not stand on. */
 const NO_TREE: ReadonlySet<number> = new Set<number>([
   BLOCK_IDS.street,
   BLOCK_IDS.water,
+  BLOCK_IDS.rail,
   BLOCK_IDS.roof,
   AIR,
 ]);
@@ -271,7 +276,8 @@ export function generateTile(
     if (f.line && f.width) {
       const pts = f.line.map(([x, z]) => [cellX(x), cellZ(z)] as [number, number]);
       // At least one cell wide, so small paths stay connected.
-      const r = Math.max(0.75, f.width / METERS_PER_STUD / DUPLO_STUDS / 2);
+      // Rails are one cell wide, so both rails of a track stay apart.
+      const r = Math.max(f.kind === 'rail' ? 0.45 : 0.75, f.width / METERS_PER_STUD / DUPLO_STUDS / 2);
       for (let k = 0; k + 1 < pts.length; k++) {
         strokeSegment(surface, n, pts[k]!, pts[k + 1]!, r, id, veg);
       }

@@ -28,6 +28,11 @@ export const BLOCK_IDS = {
   // Trees (REQ-039): trunks; forest floor.
   wood: 16,
   moss: 17,
+  // More ground types (REQ-039): meadow, garden soil, flower beds, rails.
+  meadow: 18,
+  soil: 19,
+  flowers: 20,
+  rail: 21,
 } as const;
 
 export type BlockName = keyof typeof BLOCK_IDS;
@@ -52,6 +57,10 @@ export const BLOCK_NAMES: readonly BlockName[] = [
   'water',
   'wood',
   'moss',
+  'meadow',
+  'soil',
+  'flowers',
+  'rail',
 ];
 
 /** Plate blocks that may lie under a ground surface plate (REQ-028). */
@@ -72,14 +81,15 @@ export function isSolid(id: number): boolean {
 }
 
 /**
- * Flat tiles without studs (REQ-039): streets, paving, sports surfaces
- * and water.
+ * Flat tiles without studs (REQ-039): streets, paving, sports surfaces,
+ * water and rails.
  */
 const STUDLESS: ReadonlySet<number> = new Set<number>([
   BLOCK_IDS.street,
   BLOCK_IDS.paved,
   BLOCK_IDS.sport,
   BLOCK_IDS.water,
+  BLOCK_IDS.rail,
 ]);
 
 export function hasStuds(id: number): boolean {
@@ -109,6 +119,10 @@ const PLATE_BLOCKS: ReadonlySet<number> = new Set<number>([
   BLOCK_IDS.field,
   BLOCK_IDS.water,
   BLOCK_IDS.moss,
+  BLOCK_IDS.meadow,
+  BLOCK_IDS.soil,
+  BLOCK_IDS.flowers,
+  BLOCK_IDS.rail,
 ]);
 
 export function blockShape(id: number): BlockShape {

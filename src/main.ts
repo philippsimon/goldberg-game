@@ -100,6 +100,10 @@ const MATERIAL_LABELS: Record<BlockName, string> = {
   water: 'Wasser / water',
   wood: 'Holz / wood',
   moss: 'Waldboden / forest floor',
+  meadow: 'Wiese / meadow',
+  soil: 'Gartenbeet / garden bed',
+  flowers: 'Blumenbeet / flower bed',
+  rail: 'Schiene / rail',
 };
 
 /** Selected material, size, and rotation for placing (REQ-030). */

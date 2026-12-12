@@ -113,17 +113,21 @@ export function parseOsmFeatures(
     if (opts.surroundings && (tags.landuse === 'farmland' || tags.landuse === 'vineyard')) {
       return 'field';
     }
+    // More ground types (REQ-039).
+    if (tags.landuse === 'meadow' || tags.natural === 'grassland') return 'meadow';
+    if (tags.landuse === 'allotments') return 'allotments';
+    if (tags.landuse === 'flowerbed') return 'flowerbed';
+    if (tags.landuse === 'construction') return 'construction';
     if (
-      ['grass', 'meadow', 'village_green', 'recreation_ground', 'allotments', 'flowerbed'].includes(
-        tags.landuse ?? '',
-      ) ||
-      tags.leisure === 'garden' ||
-      tags.natural === 'grassland'
+      ['grass', 'village_green', 'recreation_ground'].includes(tags.landuse ?? '') ||
+      tags.leisure === 'garden'
     ) {
       return 'grass';
     }
     return null;
   }
+
+  const RAIL_TYPES = new Set(['rail', 'light_rail', 'narrow_gauge']);
 
   /** Mark needle-leaved forests, tree rows and trees (REQ-039). */
   const withLeaf = (f: AreaFeature, tags: Record<string, string>): AreaFeature =>
@@ -156,6 +160,14 @@ export function parseOsmFeatures(
         width: width > 0 ? width : WATERWAY_WIDTH[t.waterway]!,
         line: pts,
       });
+      continue;
+    }
+    // Railway tracks (REQ-039): a gravel bed and two rails, standard gauge.
+    if (RAIL_TYPES.has(t.railway ?? '') && !t.tunnel && t.service !== 'spur') {
+      features.push({ kind: 'railbed', width: 3.2, line: pts });
+      for (const side of [-1, 1]) {
+        features.push({ kind: 'rail', width: 0.4, line: offsetLine(pts, (side * 1.5) / 2) });
+      }
       continue;
     }
     if (!t.highway || t.tunnel === 'yes' || t.area === 'yes') continue;
@@ -261,4 +273,32 @@ export function parseLod2Buildings(
     }
   }
   return buildings;
+}
+
+/**
+ * A polyline moved sideways by `d` metres (positive: to the left),
+ * mitring the joints; used for the two rails of a track (REQ-039).
+ */
+export function offsetLine(
+  pts: ReadonlyArray<readonly [number, number]>,
+  d: number,
+): Array<[number, number]> {
+  const normal = (a: readonly [number, number], b: readonly [number, number]): [number, number] => {
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    return [-(b[1] - a[1]) / len, (b[0] - a[0]) / len];
+  };
+  const round = (v: number) => Math.round(v * 100) / 100;
+  return pts.map((p, k) => {
+    const n0 = k > 0 ? normal(pts[k - 1]!, p) : null;
+    const n1 = k + 1 < pts.length ? normal(p, pts[k + 1]!) : null;
+    let nx = (n0?.[0] ?? 0) + (n1?.[0] ?? 0);
+    let nz = (n0?.[1] ?? 0) + (n1?.[1] ?? 0);
+    const len = Math.hypot(nx, nz) || 1;
+    nx /= len;
+    nz /= len;
+    // Mitre: keep the offset distance at the joint, capped at sharp bends.
+    const ref = n0 ?? n1!;
+    const scale = 1 / Math.max(0.5, nx * ref[0] + nz * ref[1]);
+    return [round(p[0] + nx * d * scale), round(p[1] + nz * d * scale)];
+  });
 }

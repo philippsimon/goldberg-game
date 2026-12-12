@@ -39,7 +39,14 @@ export type FeatureKind =
   | 'orchard'
   | 'scrub'
   | 'treerow'
-  | 'tree';
+  | 'tree'
+  // More ground types (REQ-039). Rails are lines over the rail bed.
+  | 'meadow'
+  | 'allotments'
+  | 'flowerbed'
+  | 'construction'
+  | 'railbed'
+  | 'rail';
 
 export interface AreaFeature {
   kind: FeatureKind;
@@ -75,8 +82,12 @@ export interface AreaBuilding {
  */
 export const KIND_ORDER: readonly FeatureKind[] = [
   'field',
+  'meadow',
   'forest',
   'grass',
+  'allotments',
+  'flowerbed',
+  'construction',
   'park',
   'orchard',
   'scrub',
@@ -88,6 +99,8 @@ export const KIND_ORDER: readonly FeatureKind[] = [
   'building',
   'path',
   'street',
+  'railbed',
+  'rail',
 ];
 
 export const KIND_BLOCK: Partial<Record<FeatureKind, BlockName>> = {
@@ -95,6 +108,12 @@ export const KIND_BLOCK: Partial<Record<FeatureKind, BlockName>> = {
   park: 'grass',
   orchard: 'grass',
   scrub: 'grass',
+  meadow: 'meadow',
+  allotments: 'soil',
+  flowerbed: 'flowers',
+  construction: 'gravel',
+  railbed: 'gravel',
+  rail: 'rail',
   field: 'field',
   water: 'water',
   grass: 'grass',
@@ -115,6 +134,7 @@ const UNDERLAY: Partial<Record<BlockName, BlockName>> = {
   paved: 'gravel',
   sport: 'gravel',
   playground: 'gravel',
+  rail: 'gravel',
 };
 
 const STYLES: Partial<Record<BlockName, PieceStyle>> = {
@@ -400,9 +420,17 @@ export function stampAreaBuilding(
 }
 
 /** Surfaces trees and bushes grow on (REQ-039). */
-const PLANTABLE: ReadonlySet<number> = new Set<number>([BLOCK_IDS.grass, BLOCK_IDS.moss]);
+const PLANTABLE: ReadonlySet<number> = new Set<number>([
+  BLOCK_IDS.grass,
+  BLOCK_IDS.moss,
+  BLOCK_IDS.soil,
+]);
 /** Surfaces single trees and tree rows may not stand on. */
-const NO_TREE: ReadonlySet<number> = new Set<number>([BLOCK_IDS.street, BLOCK_IDS.water]);
+const NO_TREE: ReadonlySet<number> = new Set<number>([
+  BLOCK_IDS.street,
+  BLOCK_IDS.water,
+  BLOCK_IDS.rail,
+]);
 
 /**
  * Trees and bushes of the toy-brick area (REQ-039): on a jittered grid in

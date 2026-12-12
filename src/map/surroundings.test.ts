@@ -167,3 +167,21 @@ test('tiles and the overview round-trip through their files', () => {
   for (let z = 0; z < 16; z++) for (let x = 0; x < 16; x++) max = Math.max(max, tile.top[z * TILE_CELLS + x]!);
   assert.equal(ovBack.max[o], max);
 });
+
+test('railway tracks keep both rails apart on their gravel bed (REQ-039)', () => {
+  const m = METERS_PER_STUD * DUPLO_STUDS;
+  const at = (cells: number) => cells * m - TILE_STUDS * METERS_PER_STUD;
+  const y = at(50.5);
+  const src = source({
+    features: [
+      { kind: 'railbed', width: 3.2, line: [[at(10), y], [at(90), y]] },
+      { kind: 'rail', width: 0.4, line: [[at(10), y - 0.75], [at(90), y - 0.75]] },
+      { kind: 'rail', width: 0.4, line: [[at(10), y + 0.75], [at(90), y + 0.75]] },
+    ],
+  });
+  const tile = generateTile(src, indexSources(src), 0, 0);
+  // Across the track: grass, gravel, rail, gravel, rail, gravel, grass.
+  const column = [47, 48, 49, 50, 51, 52, 53].map((z) => tile.topId[z * TILE_CELLS + 40]);
+  const { grass: g, gravel: b, rail: r } = BLOCK_IDS;
+  assert.deepEqual(column, [g, b, r, b, r, b, g]);
+});
