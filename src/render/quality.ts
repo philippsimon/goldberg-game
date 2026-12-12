@@ -16,6 +16,8 @@ export interface QualitySettings {
   /** Surroundings (REQ-038): big boxes within, horizon boxes up to view. */
   farDistance: number;
   viewDistance: number;
+  /** Furthest the view may grow to when the frame rate allows it. */
+  maxViewDistance: number;
 }
 
 export const QUALITY_SETTINGS: Record<Quality, QualitySettings> = {
@@ -28,6 +30,8 @@ export const QUALITY_SETTINGS: Record<Quality, QualitySettings> = {
     midDistance: 512,
     farDistance: 900,
     viewDistance: 2600,
+    // About 3.3 km; the surroundings reach about 3.9 km.
+    maxViewDistance: 9000,
   },
   // Proposed: no studs, about 64 % of the pixels (1 / 1.25²), and shorter
   // distance levels.
@@ -38,6 +42,7 @@ export const QUALITY_SETTINGS: Record<Quality, QualitySettings> = {
     midDistance: 320,
     farDistance: 512,
     viewDistance: 1500,
+    maxViewDistance: 4000,
   },
 };
 
@@ -110,5 +115,51 @@ export class FrameRateMonitor {
   private trip(): boolean {
     this.tripped = true;
     return true;
+  }
+}
+
+/**
+ * Widens or narrows the view (fog) distance to the device's frame rate
+ * (owner request 2026-12-12: further fog where the computer allows it,
+ * staying above 30-40 frames per second). Proposed thresholds: every
+ * `windowMs` the average decides: at or above `raiseFps` the view grows
+ * by `step`, below `lowerFps` it shrinks, between them it stays.
+ */
+export class ViewDistanceTuner {
+  private time = 0;
+  private frames = 0;
+
+  constructor(
+    public view: number,
+    private min: number,
+    private max: number,
+    private readonly options = { windowMs: 2000, raiseFps: 50, lowerFps: 38, step: 1.25 },
+  ) {}
+
+  /** Feed one frame's duration; returns the new view when it changes. */
+  frame(dtMs: number): number | null {
+    if (dtMs <= 0 || dtMs > 500) return null;
+    this.time += dtMs;
+    this.frames++;
+    if (this.time < this.options.windowMs) return null;
+    const fps = (this.frames * 1000) / this.time;
+    this.time = 0;
+    this.frames = 0;
+    const o = this.options;
+    let next = this.view;
+    if (fps >= o.raiseFps) next = Math.min(this.max, this.view * o.step);
+    else if (fps < o.lowerFps) next = Math.max(this.min, this.view / o.step);
+    if (next === this.view) return null;
+    this.view = next;
+    return next;
+  }
+
+  /** Start again from `view` within new bounds (quality change). */
+  reset(view: number, min: number, max: number): void {
+    this.view = view;
+    this.min = min;
+    this.max = max;
+    this.time = 0;
+    this.frames = 0;
   }
 }

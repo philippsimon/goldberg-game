@@ -46,6 +46,7 @@ import { TouchControls } from './touch.ts';
 import { debugFromQuery, formatDebugStats } from './render/debugOverlay.ts';
 import {
   FrameRateMonitor,
+  ViewDistanceTuner,
   type Quality,
   QUALITY_LABELS,
   QUALITY_SETTINGS,
@@ -342,8 +343,8 @@ function createGame(
     if (!surroundings) return;
     scene.fogStart = view * 0.4;
     scene.fogEnd = view;
+    camera.maxZ = Math.max(10000, view * 1.1);
   };
-  setViewDistance(QUALITY_SETTINGS.high.viewDistance);
 
   const light = new HemisphericLight('sun', new Vector3(0.3, 1, 0.2), scene);
   light.intensity = 1.0;
@@ -391,6 +392,7 @@ function createGame(
   const eyeY = floorY + EYE_HEIGHT;
   const camera = new UniversalCamera('player', new Vector3(0, eyeY, 0), scene);
   camera.minZ = 0.05;
+  setViewDistance(QUALITY_SETTINGS.high.viewDistance);
   camera.inertia = 0; // Snappy, Minecraft-like mouse look.
   camera.angularSensibility = 600;
   // Face the two buildings in the south-west on spawn.
@@ -745,6 +747,12 @@ async function main(): Promise<void> {
   const forced = qualityFromQuery(window.location.search);
   let quality: Quality = forced ?? 'high';
   let autoQuality = forced === null;
+  // The fog moves out while the frame rate allows it (owner request).
+  const tuner = new ViewDistanceTuner(
+    QUALITY_SETTINGS[quality].viewDistance,
+    QUALITY_SETTINGS[quality].viewDistance,
+    QUALITY_SETTINGS[quality].maxViewDistance,
+  );
   const applyQuality = (q: Quality, announce: boolean): void => {
     quality = q;
     const settings = QUALITY_SETTINGS[q];
@@ -758,6 +766,7 @@ async function main(): Promise<void> {
       view: settings.viewDistance,
     };
     game.setViewDistance(settings.viewDistance);
+    tuner.reset(settings.viewDistance, settings.viewDistance, settings.maxViewDistance);
     engine.setHardwareScalingLevel(settings.hardwareScaling);
     if (announce && toast) {
       toast.textContent = QUALITY_LABELS[q];
@@ -855,6 +864,13 @@ async function main(): Promise<void> {
     ) {
       applyQuality('low', true);
     }
+    if (!document.hidden) {
+      const view = tuner.frame(engine.getDeltaTime());
+      if (view !== null) {
+        game.renderer.surroundingsDistances = { ...game.renderer.surroundingsDistances, view };
+        game.setViewDistance(view);
+      }
+    }
   });
   window.addEventListener('resize', () => {
     engine.resize();
@@ -892,6 +908,7 @@ async function main(): Promise<void> {
         vertices: m.getTotalVertices(),
       })),
     /** Triangles drawn last frame and geometry in view (REQ-031). */
+    getViewDistance: () => game.scene.fogEnd,
     getRenderStats: () => ({
       drawnTriangles: game.scene.getActiveIndices() / 3,
       activeMeshes: game.scene.getActiveMeshes().length,

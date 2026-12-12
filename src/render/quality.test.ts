@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { FrameRateMonitor, QUALITY_SETTINGS, qualityFromQuery } from './quality.ts';
+import { FrameRateMonitor, QUALITY_SETTINGS, qualityFromQuery, ViewDistanceTuner } from './quality.ts';
 
 /** Feed `seconds` of frames at a steady rate; true if it tripped. */
 function run(m: FrameRateMonitor, fps: number, seconds: number): boolean {
@@ -53,4 +53,21 @@ test('pauses such as a hidden tab are not counted as slowness', () => {
   run(m, 60, 5);
   for (let i = 0; i < 20; i++) assert.equal(m.frame(1000), false);
   assert.equal(run(m, 60, 5), false);
+});
+
+test('the view distance grows while frames are fast and shrinks when slow', () => {
+  const tuner = new ViewDistanceTuner(1000, 1000, 2000);
+  const run = (fps: number, ms: number) => {
+    let last: number | null = null;
+    for (let t = 0; t < ms; t += 1000 / fps) last = tuner.frame(1000 / fps) ?? last;
+    return last;
+  };
+  run(60, 12000);
+  assert.equal(tuner.view, 2000, 'capped at the maximum');
+  run(45, 4000);
+  assert.equal(tuner.view, 2000, 'between the thresholds it stays');
+  run(25, 2100);
+  assert.equal(tuner.view, 1600);
+  run(20, 20000);
+  assert.equal(tuner.view, 1000, 'never below the minimum');
 });
