@@ -10,7 +10,8 @@ files are not covered by the repository's MIT license:
   Deutschland included with the download (exact variant to confirm).
   Attribution: © LGL, www.lgl-bw.de.
 - `buildings.json`: building parts (outline, ground, eaves and ridge
-  heights, roof type) from the LGL 3D building model LoD2, under the same
+  heights, roof type, roof surfaces of pitched roofs, building use) from
+  the LGL 3D building model LoD2, under the same
   Datenlizenz Deutschland. Attribution: © LGL, www.lgl-bw.de.
 - `features.json`: ground features extracted from OpenStreetMap,
   © OpenStreetMap contributors, available under the Open Database License

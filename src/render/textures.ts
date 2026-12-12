@@ -115,6 +115,7 @@ const BLOCK_PIXELS: Partial<Record<BlockName, PixelFn>> = {
   // Buildings (REQ-041): red-brown roof tiles, light plastered walls.
   tile: plastic([168, 72, 52], 0.06),
   plaster: plastic([240, 226, 170], 0.04),
+  concrete: plastic([158, 160, 158], 0.06),
 };
 
 /** Representative CSS colors for the piece picker swatch (REQ-030). */
@@ -143,6 +144,7 @@ export const BLOCK_SWATCH: Record<BlockName, string> = {
   rail: 'rgb(70 72 80)',
   tile: 'rgb(168 72 52)',
   plaster: 'rgb(240 226 170)',
+  concrete: 'rgb(158 160 158)',
 };
 
 /**

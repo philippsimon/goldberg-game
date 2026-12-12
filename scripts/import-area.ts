@@ -7,7 +7,8 @@
  *   © OpenStreetMap contributors) in metres relative to the centre;
  * - buildings.json (with --lod2): building parts from the LGL 3D building
  *   model LoD2 (Datenlizenz Deutschland, © LGL, www.lgl-bw.de): ground
- *   outline, ground and roof heights, roof type.
+ *   outline, ground and roof heights, roof type, roof surfaces of pitched
+ *   roofs and building use (REQ-041).
  *
  * The raw downloads stay outside the repository. Usage:
  *   npx tsx scripts/import-area.ts --osm <map.osm> --dgm <dir with .xyz>

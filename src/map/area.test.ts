@@ -10,11 +10,12 @@ import {
   rasterizeSurfaces,
 } from './area.ts';
 import { AREA_MAP, mapFromQuery } from './binary.ts';
-import { BLOCK_IDS } from './blocks.ts';
+import { BLOCK_IDS, materialOf } from './blocks.ts';
 import { latLonToUtm32 } from './geo.ts';
 import { getBlock, tileAll } from './model.ts';
 import { pieceAt } from './pieces.ts';
 import { METERS_PER_BRICK, METERS_PER_STUD, PLATES_PER_BRICK as P } from './scale.ts';
+import { isRidge, slopeOf } from './slopes.ts';
 
 test('UTM 32 puts the central meridian at 500 km and scales longitude', () => {
   const [e] = latLonToUtm32(48.7, 9);
@@ -214,4 +215,78 @@ test('single trees and bushes are stamped as bricks (REQ-039)', () => {
     for (let x = -25; x < -10; x++) if (getBlock(world, x, base, z) === BLOCK_IDS.leaves) bushes++;
   }
   assert.ok(bushes > 10, `${bushes} bush columns`);
+});
+
+test('a gable roof from LoD2 roof surfaces is built of slope and ridge bricks (REQ-041)', () => {
+  const half = 20;
+  const n = 2 * half + 1;
+  const heights = new Float32Array(n * n).fill(450);
+  const m = METERS_PER_STUD;
+  // A 12 x 9 stud house, eaves at 5 m, ridge along x at 9 m in the middle.
+  const W = 12 * m;
+  const D = 9 * m;
+  const ring: Array<[number, number]> = [
+    [0, 0],
+    [W, 0],
+    [W, D],
+    [0, D],
+  ];
+  const world = compileArea({
+    name: 't',
+    halfSize: half,
+    samples: n,
+    heights,
+    features: [],
+    buildings: [
+      {
+        id: 'H',
+        ground: 450,
+        eaves: 455,
+        ridge: 459,
+        roof: 3100,
+        use: '31001_1010',
+        rings: [ring],
+        roofs: [
+          [
+            [0, 0, 455],
+            [W, 0, 455],
+            [W, D / 2, 459],
+            [0, D / 2, 459],
+          ],
+          [
+            [0, D / 2, 459],
+            [W, D / 2, 459],
+            [W, D, 455],
+            [0, D, 455],
+          ],
+        ],
+      },
+    ],
+    depth: 2,
+    headroom: 12,
+  });
+  const top = (x: number, z: number) => {
+    for (let y = world.height - 1; y >= 0; y--) {
+      const id = getBlock(world, x, y, z);
+      if (id !== BLOCK_IDS.air) return { y, id };
+    }
+    return null;
+  };
+  // Across the house (along z): slopes falling to both eaves, a ridge brick
+  // in the middle column, highest at the ridge.
+  const slopes = [];
+  for (let z = 0; z < 9; z++) slopes.push(slopeOf(top(5, z)!.id));
+  assert.equal(slopes[0]!.dir, 3);
+  assert.equal(slopes[8]!.dir, 2);
+  assert.ok(isRidge(slopes[4]!.form), 'ridge brick');
+  assert.equal(materialOf(top(5, 4)!.id), BLOCK_IDS.tile);
+  const ridgeTop = (top(5, 4)!.y + 1) * (METERS_PER_BRICK / P);
+  const floor = Math.ceil(world.groundTop / P) * P * (METERS_PER_BRICK / P);
+  assert.ok(Math.abs(ridgeTop - floor - 9) < METERS_PER_BRICK, `ridge ${ridgeTop - floor}`);
+  assert.ok(top(5, 0)!.y < top(5, 2)!.y && top(5, 2)!.y < top(5, 4)!.y);
+  // Gable walls under the roof ends: plaster below the slope at x = 0.
+  assert.equal(getBlock(world, 0, top(0, 4)!.y - P, 4), BLOCK_IDS.plaster);
+  // Homes are plastered.
+  const wall = getBlock(world, 5, Math.ceil(world.groundTop / P) * P, 0);
+  assert.ok(wall === BLOCK_IDS.plaster || wall === BLOCK_IDS.window);
 });

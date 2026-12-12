@@ -5,7 +5,7 @@
  * gives big boxes. Pure so it can be unit-tested.
  */
 
-import { AIR, isSolid, materialOf } from '../map/blocks.ts';
+import { AIR, isSlope, isSolid, materialOf } from '../map/blocks.ts';
 import { chunkAt, CHUNK_SIZE, getBlock, type VoxelWorld } from '../map/model.ts';
 import { PLATE_HEIGHT } from '../map/scale.ts';
 import {
@@ -84,7 +84,10 @@ export function updateColumnTops(
       tops.top[i] = top;
       // Slope bricks (REQ-041) show as their material from afar.
       tops.topId[i] = top > 0 ? materialOf(getBlock(world, x, top - 1, z)) : AIR;
-      const side = materialOf(getBlock(world, x, Math.max(0, top - 1 - SIDE_DEPTH), z));
+      // Under a roof of slope bricks (REQ-041) the side is the wall below.
+      let sy = Math.max(0, top - 1 - SIDE_DEPTH);
+      while (sy > 0 && isSlope(getBlock(world, x, sy, z))) sy--;
+      const side = materialOf(getBlock(world, x, sy, z));
       tops.sideId[i] = isSolid(side) ? side : tops.topId[i]!;
     }
   }

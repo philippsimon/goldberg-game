@@ -72,6 +72,8 @@ interface Game {
   getPlayer: () => PlayerState;
   getTarget: () => RayHit | null;
   breakTarget: () => boolean;
+  /** Raise the camera above the player (debug overview shots). */
+  setEyeLift: (units: number) => void;
   /** Place the picked piece; `hit` overrides the aimed face (debug). */
   placeTarget: (hit?: RayHit) => boolean;
   picker: PiecePicker;
@@ -109,6 +111,7 @@ const MATERIAL_LABELS: Record<BlockName, string> = {
   rail: 'Schiene / rail',
   tile: 'Dachziegel / roof tile',
   plaster: 'Putz / plaster',
+  concrete: 'Beton / concrete',
 };
 
 /** One entry of the size picker. */
@@ -395,6 +398,8 @@ function createGame(
   window.addEventListener('blur', () => pressed.clear());
 
   let target: RayHit | null = null;
+  /** Extra camera height for overview screenshots (debug only). */
+  let eyeLift = 0;
   /** Camera offset that smooths step climbs (negative, decays to 0). */
   let stepLift = 0;
   /** Where the selected piece would go against the targeted face. */
@@ -464,7 +469,7 @@ function createGame(
     // popping: the lift starts below and decays within about 0.2 s.
     if (player.onGround && player.y - prevY > 0.2) stepLift -= player.y - prevY;
     stepLift *= Math.exp(-dt * 18);
-    camera.position.set(player.x, player.y + EYE_HEIGHT + stepLift, player.z);
+    camera.position.set(player.x, player.y + EYE_HEIGHT + stepLift + eyeLift, player.z);
     updateTarget();
     renderer.update(player.x, player.z);
   });
@@ -545,6 +550,9 @@ function createGame(
     getTarget: () => target,
     breakTarget,
     placeTarget,
+    setEyeLift: (units: number) => {
+      eyeLift = units;
+    },
     picker,
   };
 }
@@ -843,6 +851,7 @@ async function main(): Promise<void> {
     getTarget: () => game.getTarget(),
     breakTarget: () => game.breakTarget(),
     placeTarget: () => game.placeTarget(),
+    setEyeLift: (units: number) => game.setEyeLift(units),
     /** Place the picked piece on top of cell (x, y, z). */
     placeOn: (x: number, y: number, z: number) =>
       game.placeTarget({ x, y, z, normal: [0, 1, 0], distance: 0 }),

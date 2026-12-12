@@ -5,7 +5,7 @@
  * ground surfaces only; building footprints are paved for orientation.
  */
 
-import { BLOCK_IDS, BLOCK_NAMES, type BlockName } from './blocks.ts';
+import { BLOCK_IDS, BLOCK_NAMES, type BlockName, SLOPE_MATERIALS } from './blocks.ts';
 import { CHUNK_SIZE, createWorld, getBlock, setBlock, type VoxelWorld } from './model.ts';
 import { applyPieceRecipe, PIECE_STYLES, type PieceStyle } from './pieces.ts';
 import {
@@ -19,7 +19,9 @@ import {
   VEG,
   VEG_CONIFER_FOREST,
 } from './vegetation.ts';
+import { type RoofColumn, roofColumn, roofPlanes, type RoofTop, roofTop } from './roofs.ts';
 import { METERS_PER_BRICK, METERS_PER_STUD, PLATES_PER_BRICK } from './scale.ts';
+import { slopeId } from './slopes.ts';
 
 export type FeatureKind =
   | 'grass'
@@ -74,6 +76,13 @@ export interface AreaBuilding {
   ridge: number;
   roof: number;
   rings: Array<Array<[number, number]>>;
+  /**
+   * Roof surface polygons of a pitched roof (REQ-041): [east, north,
+   * height] in the same metres as the outline.
+   */
+  roofs?: Array<Array<[number, number, number]>>;
+  /** Building use, the ALKIS function code such as 31001_1010 (REQ-041). */
+  use?: string;
 }
 
 /**
@@ -355,13 +364,47 @@ export function sampleHeight(src: AreaSource, east: number, north: number): numb
 /** Storey height used to count floors from the wall height, metres. */
 const STOREY_M = 3.5;
 
+/** How a building looks by its use (REQ-041). */
+export interface BuildingStyle {
+  wall: number;
+  /** Plain roof bricks: flat roofs and flat parts of pitched roofs. */
+  flatRoof: number;
+  /** Material of slope and ridge bricks. */
+  slope: number;
+  windows: 'ribbon' | 'single' | 'none';
+}
+
+/**
+ * Colour groups by the ALKIS building use code (REQ-041, grouping
+ * proposed): homes are plastered with tiled roofs; garages, sheds and
+ * other ancillary structures are grey concrete without windows; schools
+ * and other public buildings keep the light walls with window ribbons and
+ * tiled roofs; business buildings have grey roofs.
+ */
+export function buildingStyle(use: string | undefined): BuildingStyle {
+  const { wall, roof, tile, plaster, concrete } = BLOCK_IDS;
+  if (!use) return { wall, flatRoof: roof, slope: tile, windows: 'ribbon' };
+  const [group, code] = use.split('_');
+  const n = Number(code);
+  if (group === '31001' && n >= 1000 && n < 2000) {
+    return { wall: plaster, flatRoof: roof, slope: tile, windows: 'single' };
+  }
+  if (group !== '31001' || (n >= 2460 && n < 2470) || (n >= 2700 && n < 2800)) {
+    return { wall: concrete, flatRoof: roof, slope: roof, windows: 'none' };
+  }
+  if (n >= 3000 && n < 4000) return { wall, flatRoof: roof, slope: tile, windows: 'ribbon' };
+  return { wall, flatRoof: roof, slope: roof, windows: 'ribbon' };
+}
+
 /**
  * Stamp one LoD2 building part (REQ-036): brick walls on the outline
- * with window ribbons per floor and solid corners, a hollow inside on a
- * paved floor, and a flat roof slab one brick thick at the eaves height.
- * The terrain inside the outline is levelled to the floor: gravel plates
- * fill dips, higher ground is cut away. Pitched roofs are flattened for
- * now.
+ * with windows per floor and solid corners, a hollow inside on a paved
+ * floor, and the roof: a flat roof slab one brick thick at the eaves
+ * height, or for a pitched roof (REQ-041) slope and ridge bricks
+ * following the LoD2 roof surfaces, with gable walls up to the roof.
+ * Colours follow the building's use. The terrain inside the outline is
+ * levelled to the floor: gravel plates fill dips, higher ground is cut
+ * away.
  */
 export function stampAreaBuilding(
   world: VoxelWorld,
@@ -382,9 +425,11 @@ export function stampAreaBuilding(
   const wallBricks = Math.max(2, Math.round((b.eaves - b.ground) / METERS_PER_BRICK) - 1);
   const floors = Math.max(1, Math.round((b.eaves - b.ground) / STOREY_M));
   const floorBricks = Math.max(3, Math.floor(wallBricks / floors));
-  const { wall, window: glass, roof, paved, gravel } = BLOCK_IDS;
+  const style = buildingStyle(b.use);
+  const { window: glass, paved, gravel } = BLOCK_IDS;
   const hasCol = (x: number, z: number) =>
     x >= 0 && z >= 0 && x < size && z < size && inside.has(z * size + x);
+  const roof = pitchedRoof(b, inside, size, base, toPlates);
   for (const c of inside) {
     const cx = c % size;
     const cz = Math.floor(c / size);
@@ -409,14 +454,75 @@ export function stampAreaBuilding(
       for (let p = 0; p < P; p++) setBlock(world, x, base + row * P + p, z, id);
     };
     if (perimeter) {
+      const single = (((x + z) % 3) + 3) % 3 === 1;
       for (let row = 0; row < wallBricks; row++) {
         const r = row % floorBricks;
         const ribbon = r >= 2 && r <= floorBricks - 3 && row < floors * floorBricks;
-        brick(row, ribbon && !corner ? glass : wall);
+        const glazed =
+          ribbon && !corner && (style.windows === 'ribbon' || (style.windows === 'single' && single));
+        brick(row, glazed ? glass : style.wall);
       }
     }
-    brick(wallBricks, roof);
+    const cell = roof?.get(c);
+    if (!cell) {
+      brick(wallBricks, style.flatRoof);
+      continue;
+    }
+    // Pitched roof: the top brick, and below it down to the lowest
+    // neighbour (or the wall top at the outline) so no gaps open; the
+    // outline below the roof is gable wall.
+    const from = perimeter ? wallBricks : Math.min(cell.fillFrom, cell.top.row);
+    for (let row = from; row < cell.top.row; row++) {
+      brick(row, perimeter ? style.wall : style.flatRoof);
+    }
+    const s = cell.top.slope;
+    const material = SLOPE_MATERIALS.indexOf(style.slope);
+    brick(cell.top.row, s ? slopeId(material, s.dir, s.form) : style.flatRoof);
   }
+}
+
+/**
+ * Top bricks of a pitched roof per column (REQ-041), or null for a flat
+ * roof. `fillFrom` is the lowest top row among the column's neighbours.
+ */
+function pitchedRoof(
+  b: AreaBuilding,
+  inside: Set<number>,
+  size: number,
+  base: number,
+  toPlates: (heightM: number) => number,
+): Map<number, { top: RoofTop; fillFrom: number }> | null {
+  if (b.roof === 1000 || !b.roofs?.length) return null;
+  const planes = roofPlanes(b.roofs);
+  if (planes.length === 0) return null;
+  const half = size / 2;
+  // Floor in metres on the same plate datum as the terrain.
+  const floorM = b.ground + ((base - toPlates(b.ground)) * METERS_PER_BRICK) / PLATES_PER_BRICK;
+  const cols = new Map<number, RoofColumn>();
+  for (const c of inside) {
+    const e = ((c % size) - half + 0.5) * METERS_PER_STUD;
+    const n = (Math.floor(c / size) - half + 0.5) * METERS_PER_STUD;
+    const col = roofColumn(planes, e, n, floorM, METERS_PER_STUD);
+    if (col) cols.set(c, col);
+  }
+  const tops = new Map<number, RoofTop>();
+  for (const [c, col] of cols) {
+    const step = col.dir < 2 ? 1 : size;
+    tops.set(
+      c,
+      roofTop(col, cols.get(c - step)?.rows ?? null, cols.get(c + step)?.rows ?? null),
+    );
+  }
+  const result = new Map<number, { top: RoofTop; fillFrom: number }>();
+  for (const [c, top] of tops) {
+    let fillFrom = top.row;
+    for (const d of [1, -1, size, -size]) {
+      const other = tops.get(c + d);
+      fillFrom = Math.min(fillFrom, other ? other.row : top.row);
+    }
+    result.set(c, { top, fillFrom });
+  }
+  return result;
 }
 
 /** Surfaces trees and bushes grow on (REQ-039). */

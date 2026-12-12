@@ -241,15 +241,19 @@ export function parseLod2Buildings(
     for (const m of gml.matchAll(
       /<bldg:Building gml:id="([^"]+)">([\s\S]*?)<\/bldg:Building>\s*<\/core:cityObjectMember>/g,
     )) {
+      // Building use (ALKIS code, REQ-041), from the part or the building.
+      const buildingUse = /<bldg:function>([^<]+)</.exec(m[2]!)?.[1];
       // The building itself, then each BuildingPart, carries its own data.
       m[2]!.split('<bldg:BuildingPart ').forEach((part, k) => {
         const grounds = [
           ...part.matchAll(/<bldg:GroundSurface[\s\S]*?<gml:posList[^>]*>([^<]+)</g),
         ].map((g) => g[1]!.trim().split(/\s+/).map(Number));
         if (grounds.length === 0) return;
-        const roofZ = [
+        // Each roof surface polygon (REQ-041): [east, north, height].
+        const roofPolys = [
           ...part.matchAll(/<bldg:RoofSurface[\s\S]*?<gml:posList[^>]*>([^<]+)</g),
-        ].flatMap((g) => g[1]!.trim().split(/\s+/).map(Number).filter((_, i) => i % 3 === 2));
+        ].map((g) => g[1]!.trim().split(/\s+/).map(Number));
+        const roofZ = roofPolys.flatMap((v) => v.filter((_, i) => i % 3 === 2));
         if (roofZ.length === 0) return;
         const rings = grounds.map((v) => {
           const ring: Array<[number, number]> = [];
@@ -261,14 +265,27 @@ export function parseLod2Buildings(
         const zs = grounds.flatMap((v) => v.filter((_, i) => i % 3 === 2));
         if (!near(rings.flat())) return;
         const roof = /<bldg:roofType[^>]*>(\d+)</.exec(part)?.[1] ?? '1000';
-        buildings.push({
+        const use = /<bldg:function>([^<]+)</.exec(part)?.[1] ?? buildingUse;
+        const b: AreaBuilding = {
           id: k === 0 ? m[1]! : `${m[1]!}#${k}`,
           ground: round(Math.min(...zs)),
           eaves: round(Math.min(...roofZ)),
           ridge: round(Math.max(...roofZ)),
           roof: Number(roof),
           rings,
-        });
+        };
+        if (use) b.use = use;
+        // Pitched roofs keep their surfaces; flat roofs need only heights.
+        if (b.roof !== 1000) {
+          b.roofs = roofPolys.map((v) => {
+            const poly: Array<[number, number, number]> = [];
+            for (let i = 0; i + 2 < v.length; i += 3) {
+              poly.push([round(v[i]! - E0), round(v[i + 1]! - N0), round(v[i + 2]!)]);
+            }
+            return poly;
+          });
+        }
+        buildings.push(b);
       });
     }
   }
