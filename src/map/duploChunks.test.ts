@@ -6,7 +6,6 @@ import { BLOCK_IDS } from './blocks.ts';
 import { columnBlock, duploChunk } from './duploChunks.ts';
 import { type Chunk, createWorld, getBlock, hasColumn, type VoxelWorld } from './model.ts';
 import { pieceAt, removePiece } from './pieces.ts';
-import { slopeForm, slopeId } from './slopes.ts';
 import { placePiece, planPlacement } from './placement.ts';
 
 const P = 3;
@@ -49,13 +48,6 @@ test('Duplo cell columns: earth, surface, walls and roofs (REQ-040)', () => {
   assert.equal(columnBlock(building!, 9), BLOCK_IDS.paved);
   assert.equal(columnBlock(building!, 10), BLOCK_IDS.wall);
   assert.equal(columnBlock(building!, 11), BLOCK_IDS.roof);
-  // A Duplo slope brick (REQ-041) tops the walls the same way.
-  const slope = slopeId(0, 2, slopeForm(1, 0));
-  const pitched = { ...building!, topId: slope };
-  assert.equal(columnBlock(pitched, 9), BLOCK_IDS.paved);
-  assert.equal(columnBlock(pitched, 10), BLOCK_IDS.wall);
-  assert.equal(columnBlock(pitched, 11), slope);
-  assert.equal(columnBlock(pitched, 12), BLOCK_IDS.air);
 });
 
 test('Duplo chunks are made of 2 x 2 and 2 x 4 Duplo bricks (REQ-040)', () => {

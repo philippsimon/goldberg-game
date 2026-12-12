@@ -9,17 +9,14 @@
 
 import {
   type AreaFeature,
-  buildingStyle,
   forEachInRings,
   KIND_BLOCK,
   KIND_ORDER,
   strokeSegment,
   vegOf,
 } from './area.ts';
-import { AIR, BLOCK_IDS, isSlope, SLOPE_MATERIALS } from './blocks.ts';
-import { planeAt, roofPlanes } from './roofs.ts';
-import { METERS_PER_BRICK, METERS_PER_STUD, PLATES_PER_BRICK } from './scale.ts';
-import { ridgeForm, type SlopeDir, slopeForm, slopeId } from './slopes.ts';
+import { AIR, BLOCK_IDS } from './blocks.ts';
+import { METERS_PER_STUD, PLATES_PER_BRICK } from './scale.ts';
 import {
   duploTreeShape,
   hash01,
@@ -55,67 +52,6 @@ export function duploPartner(cx: number, cz: number, layer: number): [number, nu
 }
 export const OVERVIEW_STUDS = OVERVIEW_CELLS * DUPLO_STUDS;
 
-/** Rise of a Duplo slope brick per metre of run: one layer per cell. */
-const DUPLO_PITCH = (2 * METERS_PER_BRICK) / (DUPLO_STUDS * METERS_PER_STUD);
-
-/**
- * Pitched roof of a building part in Duplo cells (REQ-041): each cell
- * takes the height of the roof surface over its centre; the top brick is
- * a Duplo slope brick falling in that surface's direction, a ridge brick
- * where both neighbours along the slope are lower, or a plain roof brick
- * where the surface is nearly flat.
- */
-function duploRoof(
-  b: SurroundingsBuilding,
-  cells: number[],
-  n: number,
-  i: number,
-  j: number,
-  src: SurroundingsSource,
-): Map<number, { top: number; id: number }> | null {
-  const planes = roofPlanes(b.p!);
-  if (planes.length === 0) return null;
-  const mat = Math.max(0, SLOPE_MATERIALS.indexOf(buildingStyle(b.u).slope));
-  const centre = (c: number): [number, number] => [
-    (i * TILE_STUDS + ((c % n) + 0.5) * DUPLO_STUDS - src.halfStuds) * METERS_PER_STUD,
-    (j * TILE_STUDS + (Math.floor(c / n) + 0.5) * DUPLO_STUDS - src.halfStuds) * METERS_PER_STUD,
-  ];
-  const cols = new Map<number, { h: number; dir: SlopeDir; flat: boolean }>();
-  for (const c of cells) {
-    const [e, nn] = centre(c);
-    const p = planeAt(planes, e, nn);
-    if (!p) continue;
-    const dir: SlopeDir =
-      Math.abs(p.ge) >= Math.abs(p.gn) ? (p.ge < 0 ? 0 : 1) : p.gn < 0 ? 2 : 3;
-    // Below a third of a Duplo slope's pitch the surface counts as flat.
-    const flat = Math.hypot(p.ge, p.gn) < DUPLO_PITCH / 3;
-    cols.set(c, { h: p.h0 + p.ge * e + p.gn * nn, dir, flat });
-  }
-  const out = new Map<number, { top: number; id: number }>();
-  for (const [c, col] of cols) {
-    const plates = src.toPlates(col.h);
-    if (col.flat) {
-      out.set(c, { top: toDuplo(plates), id: BLOCK_IDS.roof });
-      continue;
-    }
-    const along = col.dir < 2 ? 1 : n;
-    const cx = c % n;
-    const edge = col.dir < 2 && (cx === 0 || cx === n - 1);
-    // A peak: both neighbours along the slope (in this tile) are lower.
-    const lower = (d: number) => {
-      const o = cols.get(c + d);
-      return o !== undefined && o.h < col.h - DUPLO_PITCH * DUPLO_STUDS * METERS_PER_STUD * 0.25;
-    };
-    if (!edge && lower(-along) && lower(along)) {
-      out.set(c, { top: toDuplo(plates), id: slopeId(mat, col.dir, ridgeForm(1)) });
-    } else {
-      // The surface crosses the slope brick at half its height.
-      out.set(c, { top: toDuplo(plates + DUPLO_PLATES / 2), id: slopeId(mat, col.dir, slopeForm(1, 0)) });
-    }
-  }
-  return out;
-}
-
 /** A building part reduced to what the Duplo area needs, metres. */
 export interface SurroundingsBuilding {
   /** Ground height above sea level. */
@@ -124,10 +60,6 @@ export interface SurroundingsBuilding {
   h: number;
   /** Ground outline rings [east, north] around the centre. */
   r: Array<Array<[number, number]>>;
-  /** Roof surfaces of a pitched roof [east, north, height] (REQ-041). */
-  p?: Array<Array<[number, number, number]>>;
-  /** Building use code, which picks the roof colour (REQ-041). */
-  u?: string;
 }
 
 /** Terrain heights on a square grid around the centre. */
@@ -387,24 +319,16 @@ export function generateTile(
       tile.topId[c] = surface[c]!;
     }
   }
-  // Buildings: solid blocks with a flat roof, or a pitched roof of Duplo
-  // slope and ridge bricks following the roof surfaces (REQ-041).
+  // Buildings: solid blocks with a roof on top.
   for (const b of index.buildings.get(key) ?? []) {
-    const flat = toDuplo(src.toPlates(b.g + b.h));
-    const cells: number[] = [];
+    const roof = toDuplo(src.toPlates(b.g + b.h));
     forEachInRings(n, b.r.map((r) => r.map(([x, z]) => [cellX(x), cellZ(z)])), (c) => {
-      if (tile.topId[c] !== AIR) cells.push(c);
-    });
-    const roofs = b.p ? duploRoof(b, cells, n, i, j, src) : null;
-    for (const c of cells) {
-      const r = roofs?.get(c);
-      const top = Math.max(r?.top ?? flat, tile.ground[c]! + DUPLO_PLATES);
-      const id = r?.id ?? BLOCK_IDS.roof;
-      const building = tile.topId[c] === BLOCK_IDS.roof || isSlope(tile.topId[c]!);
-      if (building && tile.top[c]! >= top) continue;
+      if (tile.topId[c] === AIR) return;
+      const top = Math.max(roof, tile.ground[c]! + DUPLO_PLATES);
+      if (tile.topId[c] === BLOCK_IDS.roof && tile.top[c]! >= top) return;
       tile.top[c] = top;
-      tile.topId[c] = id;
-    }
+      tile.topId[c] = BLOCK_IDS.roof;
+    });
   }
   // Plants (REQ-039): on a jittered grid in vegetation areas, along tree
   // rows and at mapped single trees. One plant per cell.
