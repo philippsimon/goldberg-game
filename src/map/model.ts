@@ -141,6 +141,12 @@ export function inGrid(world: VoxelWorld, x: number, z: number): boolean {
   return gx >= 0 && gx < world.sizeX && gz >= 0 && gz < world.sizeZ;
 }
 
+/** The toy-brick chunk at grid chunk coordinates, never a Duplo one. */
+export function gridChunk(world: VoxelWorld, cx: number, cz: number): Chunk | undefined {
+  if (cx < 0 || cz < 0 || cx >= world.chunksX || cz >= world.chunksZ) return undefined;
+  return world.chunks[cz * world.chunksX + cx];
+}
+
 /** The chunk at chunk coordinates, or undefined outside the map. */
 export function chunkAt(world: VoxelWorld, cx: number, cz: number): Chunk | undefined {
   if (cx < 0 || cz < 0 || cx >= world.chunksX || cz >= world.chunksZ) {

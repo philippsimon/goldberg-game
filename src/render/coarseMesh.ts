@@ -6,7 +6,7 @@
  */
 
 import { AIR, BLOCK_IDS, isSlope, isSolid, materialOf } from '../map/blocks.ts';
-import { chunkAt, CHUNK_SIZE, getBlock, type VoxelWorld } from '../map/model.ts';
+import { CHUNK_SIZE, getBlock, gridChunk, type VoxelWorld } from '../map/model.ts';
 import { PLATE_HEIGHT } from '../map/scale.ts';
 import {
   ATLAS_TILES,
@@ -23,14 +23,66 @@ import {
  * Per column (grid x, z from the minimum corner): the first air layer
  * above the highest solid cell, the block on top, and the block a little
  * below the top that coarse box sides show (wall under a roof, earth
- * under grass).
+ * under grass). Stored per 16 x 16 chunk and only for chunks that hold
+ * toy-brick data, so a large streamed map (REQ-047) costs memory only
+ * where it is loaded.
  */
-export interface ColumnTops {
-  sizeX: number;
-  sizeZ: number;
-  top: Uint16Array;
-  topId: Uint8Array;
-  sideId: Uint8Array;
+export class ColumnTops {
+  private readonly chunks: Array<
+    { top: Uint16Array; topId: Uint8Array; sideId: Uint8Array } | undefined
+  >;
+  readonly chunksX: number;
+
+  constructor(
+    readonly sizeX: number,
+    readonly sizeZ: number,
+  ) {
+    this.chunksX = Math.ceil(sizeX / CHUNK_SIZE);
+    this.chunks = new Array(this.chunksX * Math.ceil(sizeZ / CHUNK_SIZE));
+  }
+
+  private entry(gx: number, gz: number) {
+    if (gx < 0 || gz < 0 || gx >= this.sizeX || gz >= this.sizeZ) return undefined;
+    return this.chunks[Math.floor(gz / CHUNK_SIZE) * this.chunksX + Math.floor(gx / CHUNK_SIZE)];
+  }
+
+  private static column(gx: number, gz: number): number {
+    return (gz % CHUNK_SIZE) * CHUNK_SIZE + (gx % CHUNK_SIZE);
+  }
+
+  /** Whether the column's chunk has tops (toy bricks, loaded). */
+  has(gx: number, gz: number): boolean {
+    return this.entry(gx, gz) !== undefined;
+  }
+
+  top(gx: number, gz: number): number {
+    return this.entry(gx, gz)?.top[ColumnTops.column(gx, gz)] ?? 0;
+  }
+
+  topId(gx: number, gz: number): number {
+    return this.entry(gx, gz)?.topId[ColumnTops.column(gx, gz)] ?? AIR;
+  }
+
+  sideId(gx: number, gz: number): number {
+    return this.entry(gx, gz)?.sideId[ColumnTops.column(gx, gz)] ?? AIR;
+  }
+
+  /** Storage for one chunk's columns, created on first use. */
+  ensure(cx: number, cz: number) {
+    const k = cz * this.chunksX + cx;
+    let e = this.chunks[k];
+    if (!e) {
+      const n = CHUNK_SIZE * CHUNK_SIZE;
+      e = { top: new Uint16Array(n), topId: new Uint8Array(n), sideId: new Uint8Array(n) };
+      this.chunks[k] = e;
+    }
+    return e;
+  }
+
+  /** Forget one chunk's columns (its data was dropped). */
+  drop(cx: number, cz: number): void {
+    this.chunks[cz * this.chunksX + cx] = undefined;
+  }
 }
 
 /** Layers below a slope brick's top that are air under an overhang. */
@@ -42,16 +94,22 @@ const TERRAIN_STEP = 9;
 /** Skirt below the lowest neighbour at the map edge, in layers. */
 const EDGE_SKIRT = 6;
 
+/** Column tops of every toy-brick chunk the world holds now. */
 export function createColumnTops(world: VoxelWorld): ColumnTops {
-  const tops: ColumnTops = {
-    sizeX: world.sizeX,
-    sizeZ: world.sizeZ,
-    top: new Uint16Array(world.sizeX * world.sizeZ),
-    topId: new Uint8Array(world.sizeX * world.sizeZ),
-    sideId: new Uint8Array(world.sizeX * world.sizeZ),
-  };
-  updateColumnTops(tops, world, 0, 0, world.sizeX - 1, world.sizeZ - 1);
+  const tops = new ColumnTops(world.sizeX, world.sizeZ);
+  for (let cz = 0; cz < world.chunksZ; cz++) {
+    for (let cx = 0; cx < world.chunksX; cx++) addChunkTops(tops, world, cx, cz);
+  }
   return tops;
+}
+
+/** Compute the tops of one grid chunk, if the world holds its toy bricks. */
+export function addChunkTops(tops: ColumnTops, world: VoxelWorld, cx: number, cz: number): void {
+  if (!gridChunk(world, cx, cz)) return;
+  tops.ensure(cx, cz);
+  const x0 = cx * CHUNK_SIZE;
+  const z0 = cz * CHUNK_SIZE;
+  updateColumnTops(tops, world, x0, z0, x0 + CHUNK_SIZE - 1, z0 + CHUNK_SIZE - 1);
 }
 
 /** Recompute the columns in an inclusive grid rectangle. */
@@ -67,11 +125,11 @@ export function updateColumnTops(
   const hz = world.sizeZ / 2;
   for (let gz = Math.max(0, gz0); gz <= Math.min(world.sizeZ - 1, gz1); gz++) {
     for (let gx = Math.max(0, gx0); gx <= Math.min(world.sizeX - 1, gx1); gx++) {
-      const chunk = chunkAt(
-        world,
-        Math.floor(gx / CHUNK_SIZE),
-        Math.floor(gz / CHUNK_SIZE),
-      )!;
+      const cx = Math.floor(gx / CHUNK_SIZE);
+      const cz = Math.floor(gz / CHUNK_SIZE);
+      const chunk = gridChunk(world, cx, cz);
+      if (!chunk || !tops.has(gx, gz)) continue;
+      const entry = tops.ensure(cx, cz);
       const x = gx - hx;
       const z = gz - hz;
       let top = 0;
@@ -90,18 +148,19 @@ export function updateColumnTops(
         }
         if (y < chunk.base) break; // Below the window everything is fill.
       }
-      const i = gz * world.sizeX + gx;
-      tops.top[i] = top;
+      const i = (gz - cz * CHUNK_SIZE) * CHUNK_SIZE + (gx - cx * CHUNK_SIZE);
+      entry.top[i] = top;
       // Slope bricks (REQ-041) show as their material from afar.
-      tops.topId[i] = top > 0 ? materialOf(getBlock(world, x, top - 1, z)) : AIR;
+      const topId = top > 0 ? materialOf(getBlock(world, x, top - 1, z)) : AIR;
+      entry.topId[i] = topId;
       // Under a roof of slope bricks (REQ-041) the side is the wall below.
       let sy = Math.max(0, top - 1 - SIDE_DEPTH);
       // Roof bricks of the top's material count as roof too (REQ-042).
-      const roofTop = tops.topId[i] === BLOCK_IDS.tile || tops.topId[i] === BLOCK_IDS.roof;
-      const roofOf = (id: number) => isSlope(id) || (roofTop && materialOf(id) === tops.topId[i]);
+      const roofTop = topId === BLOCK_IDS.tile || topId === BLOCK_IDS.roof;
+      const roofOf = (id: number) => isSlope(id) || (roofTop && materialOf(id) === topId);
       while (sy > 0 && roofOf(getBlock(world, x, sy, z))) sy--;
       const side = materialOf(getBlock(world, x, sy, z));
-      tops.sideId[i] = isSolid(side) ? side : tops.topId[i]!;
+      entry.sideId[i] = isSolid(side) ? side : topId;
     }
   }
 }
@@ -189,36 +248,38 @@ export function coarseCell(
 ): Cell | null {
   if (gx < 0 || gz < 0 || gx >= tops.sizeX || gz >= tops.sizeZ) return null;
   let max = -1;
-  let maxAt = 0;
+  let maxX = gx;
+  let maxZ = gz;
   let min = Infinity;
   let sideId = AIR;
   const x1 = Math.min(tops.sizeX, gx + factor);
   const z1 = Math.min(tops.sizeZ, gz + factor);
   for (let z = gz; z < z1; z++) {
     for (let x = gx; x < x1; x++) {
-      const i = z * tops.sizeX + x;
-      const t = tops.top[i]!;
+      const t = tops.top(x, z);
       if (t > max) {
         max = t;
-        maxAt = i;
-        sideId = tops.sideId[i]!;
+        maxX = x;
+        maxZ = z;
+        sideId = tops.sideId(x, z);
       }
       min = Math.min(min, t);
     }
   }
+  const topIdAtMax = tops.topId(maxX, maxZ);
   // Top material: the most common block among columns within a brick of
   // the highest one, so roofs win on buildings and the main surface wins
   // on open ground.
   const counts = new Map<number, number>();
   for (let z = gz; z < z1; z++) {
     for (let x = gx; x < x1; x++) {
-      const i = z * tops.sizeX + x;
-      if (tops.top[i]! < max - 3) continue;
-      const id = tops.topId[i]!;
+      if (tops.top(x, z) < max - 3) continue;
+      const id = tops.topId(x, z);
       counts.set(id, (counts.get(id) ?? 0) + 1);
       // Sides: a wall under the roof beats the roof itself, which a column
       // over a hollow inside reports (REQ-041).
-      if (sideId === tops.topId[maxAt] && tops.sideId[i] !== id) sideId = tops.sideId[i]!;
+      const side = tops.sideId(x, z);
+      if (sideId === topIdAtMax && side !== id) sideId = side;
     }
   }
   let topId = AIR;

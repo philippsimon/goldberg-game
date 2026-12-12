@@ -43,15 +43,14 @@ const upFaces = (g: ChunkGeometry) => {
 test('column tops record height, top block and side block', () => {
   const world = sample();
   const tops = createColumnTops(world);
-  const at = (x: number, z: number) => (z + 16) * 32 + (x + 16);
-  assert.equal(tops.top[at(-5, -5)], 3);
-  assert.equal(tops.topId[at(-5, -5)], BLOCK_IDS.grass);
-  assert.equal(tops.top[at(1, 1)], 12);
-  assert.equal(tops.topId[at(1, 1)], BLOCK_IDS.roof);
-  assert.equal(tops.sideId[at(1, 1)], BLOCK_IDS.wall);
+  assert.equal(tops.top(11, 11), 3);
+  assert.equal(tops.topId(11, 11), BLOCK_IDS.grass);
+  assert.equal(tops.top(17, 17), 12);
+  assert.equal(tops.topId(17, 17), BLOCK_IDS.roof);
+  assert.equal(tops.sideId(17, 17), BLOCK_IDS.wall);
   setBlock(world, -5, 2, -5, BLOCK_IDS.air);
   updateColumnTops(tops, world, 11, 11, 11, 11);
-  assert.equal(tops.top[at(-5, -5)], 2);
+  assert.equal(tops.top(11, 11), 2);
 });
 
 test('a coarse cell takes the highest column and the main top block', () => {
@@ -97,8 +96,8 @@ test('a roof overhang over air does not raise the column (REQ-041)', () => {
   // A slope brick one stud outside the tower, floating at the roof.
   for (let y = 9; y < 12; y++) setBlock(world, 4, y, 0, slopeId(0, 0, 1));
   const tops = createColumnTops(world);
-  assert.equal(tops.top[16 * 32 + 20], 3);
-  assert.equal(tops.topId[16 * 32 + 20], BLOCK_IDS.grass);
+  assert.equal(tops.top(20, 16), 3);
+  assert.equal(tops.topId(20, 16), BLOCK_IDS.grass);
 });
 
 test('coarse sides of a hollow house show its walls, not its roof (REQ-041)', () => {
@@ -113,7 +112,7 @@ test('coarse sides of a hollow house show its walls, not its roof (REQ-041)', ()
   setBlock(world, 1, 12, 1, BLOCK_IDS.tile); // the inner column is highest
   const tops = createColumnTops(world);
   // A cell holding the house's corner and its inner column (1, 1).
-  assert.equal(tops.sideId[17 * 32 + 17], BLOCK_IDS.tile);
+  assert.equal(tops.sideId(17, 17), BLOCK_IDS.tile);
   assert.equal(coarseCell(tops, 16, 16, 2)!.sideId, BLOCK_IDS.plaster);
 });
 
