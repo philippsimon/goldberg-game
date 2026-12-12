@@ -29,6 +29,8 @@ click places the piece shown in the picker bar
 Studs are drawn only near the player; slow devices switch to a low graphics
 level without studs automatically, and `G` (or `?quality=low` in the
 address) switches it by hand ([REQ-031](docs/requirements/REQ-031.md)).
+`F3` (or `?debug=1`) shows a debug overlay with the frame rate
+([REQ-032](docs/requirements/REQ-032.md)).
 Changes are not saved; reloading restores
 the map. The lowest brick cannot be broken. The world is built from toy-brick voxels at the scale of a figure
 4 bricks tall ([REQ-026](docs/requirements/REQ-026.md)): 1×1 bricks
