@@ -6,7 +6,7 @@
 
 import { isSolid } from './blocks.ts';
 import { getBlock, type VoxelWorld } from './model.ts';
-import { BRICK_HEIGHT, METERS_PER_STUD } from './scale.ts';
+import { METERS_PER_STUD, PLATE_HEIGHT } from './scale.ts';
 
 /** How far the player can reach: 5 m at figure scale, in studs. */
 export const REACH = 5 / METERS_PER_STUD;
@@ -26,8 +26,8 @@ export function raycastBlock(
   origin: readonly [number, number, number],
   direction: readonly [number, number, number],
   maxDistance: number = REACH,
-  /** World units per voxel layer (REQ-026); 1 for cubic voxels. */
-  voxelHeight: number = BRICK_HEIGHT,
+  /** World units per grid layer (a plate, REQ-028); 1 for cubic voxels. */
+  voxelHeight: number = PLATE_HEIGHT,
 ): RayHit | null {
   const len = Math.hypot(direction[0], direction[1], direction[2]);
   if (len === 0) return null;

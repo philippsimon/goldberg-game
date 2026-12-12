@@ -10,10 +10,14 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData.js';
 import { Scene } from '@babylonjs/core/scene.js';
 
 import { decodeWorld } from './map/binary.ts';
-import { AIR } from './map/blocks.ts';
+import { AIR, pieceLayers } from './map/blocks.ts';
 import { getBlock, setBlock, type VoxelWorld } from './map/model.ts';
 import { raycastBlock, type RayHit } from './map/raycast.ts';
-import { BRICK_HEIGHT, metersToStuds } from './map/scale.ts';
+import {
+  metersToStuds,
+  PLATE_HEIGHT,
+  PLATES_PER_BRICK,
+} from './map/scale.ts';
 import {
   createPlayer,
   EYE_HEIGHT,
@@ -30,7 +34,7 @@ import { createAtlasMaterial } from './render/textures.ts';
 
 const MAX_PITCH = Math.PI / 2 - 0.01;
 
-/** The lowest layer cannot be broken so nobody falls out of the world. */
+/** The lowest piece cannot be broken so nobody falls out of the world. */
 const UNBREAKABLE_Y = 0;
 
 /**
@@ -110,7 +114,7 @@ function createGame(
 
   const renderer = new WorldRenderer(scene, world);
 
-  const floorY = world.groundTop * BRICK_HEIGHT;
+  const floorY = world.groundTop * PLATE_HEIGHT;
   let player = createPlayer(0, floorY, 0);
   const eyeY = floorY + EYE_HEIGHT;
   const camera = new UniversalCamera('player', new Vector3(0, eyeY, 0), scene);
@@ -124,10 +128,11 @@ function createGame(
   camera.inputs.removeByType('FreeCameraKeyboardMoveInput');
   camera.attachControl(canvas, true);
 
-  // Edge outline of the targeted brick, slightly larger than the brick.
+  // Edge outline of the targeted piece: a unit-high frame scaled on y to
+  // the piece (one plate or a whole brick), slightly larger than it.
   const e = 0.502;
   const c = (x: number, y: number, z: number): Vector3 =>
-    new Vector3(x * e, y * e * BRICK_HEIGHT, z * e);
+    new Vector3(x * e, y * 0.5, z * e);
   const outline = CreateLineSystem(
     'targetOutline',
     {
@@ -161,9 +166,13 @@ function createGame(
     const p = camera.position;
     target = raycastBlock(world, [p.x, p.y, p.z], [dir.x, dir.y, dir.z]);
     if (target) {
+      const id = getBlock(world, target.x, target.y, target.z);
+      const [from, to] = pieceLayers(id, target.y, PLATES_PER_BRICK);
+      const height = (to - from + 1) * PLATE_HEIGHT;
+      outline.scaling.y = height * 1.004;
       outline.position.set(
         target.x + 0.5,
-        (target.y + 0.5) * BRICK_HEIGHT,
+        from * PLATE_HEIGHT + height / 2,
         target.z + 0.5,
       );
     }
@@ -207,9 +216,15 @@ function createGame(
 
   const breakTarget = (): boolean => {
     updateTarget();
-    if (!target || target.y <= UNBREAKABLE_Y) return false;
-    if (getBlock(world, target.x, target.y, target.z) === AIR) return false;
-    setBlock(world, target.x, target.y, target.z, AIR);
+    if (!target) return false;
+    const id = getBlock(world, target.x, target.y, target.z);
+    if (id === AIR) return false;
+    // Bricks come out whole, plates one at a time (REQ-028).
+    const [from, to] = pieceLayers(id, target.y, PLATES_PER_BRICK);
+    if (from <= UNBREAKABLE_Y) return false;
+    for (let y = from; y <= to; y++) {
+      setBlock(world, target.x, y, target.z, AIR);
+    }
     renderer.blockChanged(target.x, target.z);
     updateTarget();
     return true;

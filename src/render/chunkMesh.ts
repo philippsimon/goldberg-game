@@ -5,9 +5,14 @@
  * rebuilt cheaply when a block changes.
  */
 
-import { BLOCK_NAMES, isSolid } from '../map/blocks.ts';
+import { BLOCK_NAMES, isSolid, pieceLayers } from '../map/blocks.ts';
 import { getBlock, type VoxelWorld } from '../map/model.ts';
-import { BRICK_HEIGHT, STUD_DIAMETER, STUD_HEIGHT } from '../map/scale.ts';
+import {
+  PLATE_HEIGHT,
+  PLATES_PER_BRICK,
+  STUD_DIAMETER,
+  STUD_HEIGHT,
+} from '../map/scale.ts';
 
 export const CHUNK_SIZE = 16;
 
@@ -15,8 +20,10 @@ export const CHUNK_SIZE = 16;
 export const ATLAS_TILES = BLOCK_NAMES.length;
 
 export interface MeshOptions {
-  /** World units per voxel layer (REQ-026); 1 for cubic voxels. */
+  /** World units per grid layer (a plate, REQ-028); 1 for cubic voxels. */
   voxelHeight?: number;
+  /** Layers per brick; brick sides span them with one texture tile. */
+  platesPerBrick?: number;
   /** Add a stud on every exposed top face (REQ-026). */
   studs?: boolean;
 }
@@ -252,7 +259,8 @@ export function buildChunkGeometry(
   cz: number,
   options: MeshOptions = {},
 ): ChunkGeometry {
-  const h = options.voxelHeight ?? BRICK_HEIGHT;
+  const h = options.voxelHeight ?? PLATE_HEIGHT;
+  const n = options.platesPerBrick ?? PLATES_PER_BRICK;
   const studs = options.studs ?? true;
   const geo: ChunkGeometry = { positions: [], normals: [], uvs: [], indices: [] };
   const x0 = cx * CHUNK_SIZE - world.sizeX / 2;
@@ -267,13 +275,21 @@ export function buildChunkGeometry(
         for (const face of FACES) {
           const [nx, ny, nz] = face.normal;
           if (hidesFace(world, x + nx, y + ny, z + nz)) continue;
+          // A brick's side spans its layers with one tile, so seams show
+          // only between whole bricks (REQ-028).
+          const [from, to] = pieceLayers(id, y, n);
+          const span = to - from + 1;
+          const offset = y - from;
           pushQuad(
             geo,
             face.corners.map(
               ([ox, oy, oz]) => [x + ox, (y + oy) * h, z + oz] as const,
             ),
             [face.normal, face.normal, face.normal, face.normal],
-            CORNER_UV.map(([u, v]) => [tileU(id, u), tileV(v)] as const),
+            CORNER_UV.map(([u, v]) => {
+              const sideV = ny === 0 ? (offset + v) / span : v;
+              return [tileU(id, u), tileV(sideV)] as const;
+            }),
           );
           if (studs && ny === 1) pushStud(geo, id, x, (y + 1) * h, z);
         }

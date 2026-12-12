@@ -45,3 +45,26 @@ export const GROUND_BLOCKS: readonly BlockName[] = [
 export function isSolid(id: number): boolean {
   return id !== AIR;
 }
+
+/**
+ * Shape of each block (REQ-028): a brick fills PLATES_PER_BRICK aligned
+ * grid layers and is placed and removed as a whole; a plate fills one.
+ */
+export type BlockShape = 'brick' | 'plate';
+
+const PLATE_BLOCKS: ReadonlySet<number> = new Set<number>([]);
+
+export function blockShape(id: number): BlockShape {
+  return PLATE_BLOCKS.has(id) ? 'plate' : 'brick';
+}
+
+/** Layers [from, to] occupied by the piece containing layer y. */
+export function pieceLayers(
+  id: number,
+  y: number,
+  platesPerBrick: number,
+): [number, number] {
+  if (blockShape(id) === 'plate') return [y, y];
+  const from = y - (((y % platesPerBrick) + platesPerBrick) % platesPerBrick);
+  return [from, from + platesPerBrick - 1];
+}

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { parse } from 'yaml';
 
 import { decodeWorld, encodeWorld } from './binary.ts';
-import { BLOCK_IDS } from './blocks.ts';
+import { BLOCK_IDS, pieceLayers } from './blocks.ts';
 import {
   compileMap,
   FLOOR_HEIGHT,
@@ -14,7 +14,7 @@ import {
   WINDOW_ROWS,
 } from './compile.ts';
 import { getBlock } from './model.ts';
-import { metersToStuds } from './scale.ts';
+import { metersToStuds, PLATES_PER_BRICK as P } from './scale.ts';
 
 const def = parse(
   readFileSync(new URL('../../maps/goldberg.yaml', import.meta.url), 'utf8'),
@@ -27,18 +27,23 @@ const west = grid.buildings[0]!;
 const s = metersToStuds;
 
 test('the campus keeps its real size at toy-figure scale', () => {
-  // 64 m wide -> 176 studs; 24 m high -> 55 bricks; 3 m street -> 8 studs.
+  // 64 m wide -> 176 studs; 24 m high -> 55 bricks (165 plate layers);
+  // 3 m street -> 8 studs.
   assert.equal(world.sizeX, 176);
   assert.equal(world.sizeZ, 176);
-  assert.equal(world.height, 55);
+  assert.equal(world.height, 55 * P);
   assert.equal(grid.ground.streetRing, 8);
 });
 
 test('ground voxels go 10 m (23 bricks) deep with dirt below the surface', () => {
   assert.equal(def.ground.depth, 10);
-  assert.equal(world.groundTop, 23);
+  assert.equal(world.groundTop, 23 * P);
   assert.equal(getBlock(world, 0, surfaceY, 0), BLOCK_IDS.paved);
-  for (let y = 0; y < surfaceY; y++) {
+  // The top brick (three plate layers) is the surface; dirt below.
+  for (let y = world.groundTop - P; y < world.groundTop; y++) {
+    assert.equal(getBlock(world, 0, y, 0), BLOCK_IDS.paved, `surface y=${y}`);
+  }
+  for (let y = 0; y < world.groundTop - P; y++) {
     assert.equal(getBlock(world, 0, y, 0), BLOCK_IDS.dirt, `depth y=${y}`);
   }
   assert.equal(getBlock(world, 0, world.groundTop, 0), BLOCK_IDS.air);
@@ -62,15 +67,20 @@ test('buildings: two 7-brick floors with window ribbons and roof', () => {
       const expected = WINDOW_ROWS.includes(row)
         ? BLOCK_IDS.window
         : BLOCK_IDS.wall;
-      const y = base + floor * FLOOR_HEIGHT + row;
-      assert.equal(getBlock(world, midX, y, f.minZ), expected, `y=${y}`);
+      // Each brick row fills three plate layers.
+      for (let p = 0; p < P; p++) {
+        const y = base + (floor * FLOOR_HEIGHT + row) * P + p;
+        assert.equal(getBlock(world, midX, y, f.minZ), expected, `y=${y}`);
+      }
     }
   }
   // Corners stay wall; roof covers the footprint; above the roof is air.
-  assert.equal(getBlock(world, f.minX, base + 2, f.minZ), BLOCK_IDS.wall);
-  const roofY = base + west.floors * FLOOR_HEIGHT;
-  assert.equal(getBlock(world, midX, roofY, f.minZ + 2), BLOCK_IDS.roof);
-  assert.equal(getBlock(world, midX, roofY + 1, f.minZ + 2), BLOCK_IDS.air);
+  assert.equal(getBlock(world, f.minX, base + 2 * P, f.minZ), BLOCK_IDS.wall);
+  const roofY = base + west.floors * FLOOR_HEIGHT * P;
+  for (let p = 0; p < P; p++) {
+    assert.equal(getBlock(world, midX, roofY + p, f.minZ + 2), BLOCK_IDS.roof);
+  }
+  assert.equal(getBlock(world, midX, roofY + P, f.minZ + 2), BLOCK_IDS.air);
   // Building interior is hollow.
   assert.equal(getBlock(world, midX, base, f.minZ + 3), BLOCK_IDS.air);
 });
@@ -94,4 +104,10 @@ test('invalid definitions are rejected', () => {
   const offMap: MapDefinition = structuredClone(def);
   offMap.buildings[0]!.footprint.maxX = 40;
   assert.throws(() => validateDefinition(offMap), /leaves the map/);
+});
+
+test('a brick spans three aligned plate layers', () => {
+  assert.deepEqual(pieceLayers(BLOCK_IDS.wall, 5, P), [3, 5]);
+  assert.deepEqual(pieceLayers(BLOCK_IDS.wall, 6, P), [6, 8]);
+  assert.deepEqual(pieceLayers(BLOCK_IDS.dirt, 0, P), [0, 2]);
 });

@@ -3,14 +3,14 @@
  * that falls under gravity, jumps, and collides with solid voxels on all
  * three axes. Pure and deterministic so it can be unit-tested.
  *
- * Positions are in world units (studs); voxels are 1 stud wide and deep
- * and BRICK_HEIGHT high (REQ-026). The body has toy-figure dimensions
+ * Positions are in world units (studs); grid voxels are 1 stud wide and
+ * deep and one plate (PLATE_HEIGHT) high (REQ-026/REQ-028). The body has toy-figure dimensions
  * (REQ-027).
  */
 
 import { isSolid } from './map/blocks.ts';
 import { getBlock, type VoxelWorld } from './map/model.ts';
-import { BRICK_HEIGHT, METERS_PER_STUD } from './map/scale.ts';
+import { BRICK_HEIGHT, METERS_PER_STUD, PLATE_HEIGHT } from './map/scale.ts';
 
 /** Half the player's width: 1.5 studs wide, fits a 2-stud gap. */
 export const PLAYER_RADIUS = 0.75;
@@ -26,10 +26,13 @@ export const GRAVITY = 28 / METERS_PER_STUD;
 export const JUMP_HEIGHT = 1.4 * BRICK_HEIGHT;
 /** Initial upward speed reaching JUMP_HEIGHT. */
 export const JUMP_SPEED = Math.sqrt(2 * GRAVITY * JUMP_HEIGHT);
-/** Maximum falling speed; keeps each substep below one brick. */
+/** Maximum falling speed in studs per second. */
 export const TERMINAL_SPEED = 60;
-/** Longest physics substep; keeps every axis move below one voxel. */
-const MAX_STEP = 1 / 60;
+/**
+ * Longest physics substep; keeps every axis move below one plate layer
+ * (60 / 240 = 0.25 < 0.4).
+ */
+const MAX_STEP = 1 / 240;
 /** Gap kept between the player and a touched face. */
 const EPSILON = 1e-4;
 
@@ -105,7 +108,7 @@ function cellRange(min: number, max: number): [number, number] {
 
 function overlapsSolid(world: VoxelWorld, b: Box): boolean {
   const [x0, x1] = cellRange(b.minX, b.maxX);
-  const [y0, y1] = cellRange(b.minY / BRICK_HEIGHT, b.maxY / BRICK_HEIGHT);
+  const [y0, y1] = cellRange(b.minY / PLATE_HEIGHT, b.maxY / PLATE_HEIGHT);
   const [z0, z1] = cellRange(b.minZ, b.maxZ);
   for (let y = y0; y <= y1; y++) {
     for (let z = z0; z <= z1; z++) {
@@ -134,7 +137,7 @@ function moveAxis(
   s[axis] = start + delta;
   if (!overlapsSolid(world, playerBox(s.x, s.y, s.z))) return false;
   if (axis === 'y') {
-    const h = BRICK_HEIGHT;
+    const h = PLATE_HEIGHT;
     s.y =
       delta > 0
         ? Math.ceil((start + PLAYER_HEIGHT) / h) * h - PLAYER_HEIGHT - EPSILON

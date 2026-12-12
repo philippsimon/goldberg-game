@@ -3,7 +3,11 @@ import { test } from 'node:test';
 
 import { BLOCK_IDS } from './map/blocks.ts';
 import { createWorld, setBlock, type VoxelWorld } from './map/model.ts';
-import { BRICK_HEIGHT as H } from './map/scale.ts';
+import {
+  BRICK_HEIGHT as H,
+  PLATE_HEIGHT,
+  PLATES_PER_BRICK as P,
+} from './map/scale.ts';
 import {
   createPlayer,
   EYE_HEIGHT,
@@ -15,14 +19,14 @@ import {
   WALK_SPEED,
 } from './player.ts';
 
-/** Ground layers; the walking surface is at GROUND * H. */
-const GROUND = 4;
-const FLOOR = GROUND * H;
+/** Ground plate layers (4 bricks); the walking surface is at 4.8. */
+const GROUND = 4 * P;
+const FLOOR = GROUND * PLATE_HEIGHT;
 const near = (a: number, b: number): boolean => Math.abs(a - b) < 1e-6;
 
 /** 24x24 studs, 14 bricks high, solid up to layer GROUND - 1. */
 function flatWorld(): VoxelWorld {
-  const world = createWorld(24, 24, 14, GROUND);
+  const world = createWorld(24, 24, 14 * P, GROUND);
   for (let x = -12; x < 12; x++) {
     for (let z = -12; z < 12; z++) {
       for (let y = 0; y < GROUND; y++) setBlock(world, x, y, z, BLOCK_IDS.dirt);
@@ -31,10 +35,10 @@ function flatWorld(): VoxelWorld {
   return world;
 }
 
-/** Fill a wall of `layers` bricks on the surface across all z at x. */
+/** Fill a wall of `layers` whole bricks on the surface across all z at x. */
 function wallAt(world: VoxelWorld, x: number, layers: number): void {
   for (let z = -12; z < 12; z++) {
-    for (let y = GROUND; y < GROUND + layers; y++) {
+    for (let y = GROUND; y < GROUND + layers * P; y++) {
       setBlock(world, x, y, z, BLOCK_IDS.wall);
     }
   }
@@ -90,7 +94,9 @@ test('a player falls into a dug 2x2 hole and lands one brick lower', () => {
     [0, 1],
     [1, 1],
   ] as const) {
-    setBlock(world, x, GROUND - 1, z, BLOCK_IDS.air);
+    for (let y = GROUND - P; y < GROUND; y++) {
+      setBlock(world, x, y, z, BLOCK_IDS.air);
+    }
   }
   const s = run(world, start, idle, 1);
   assert.ok(near(s.y, FLOOR - H), `y=${s.y}`);
@@ -136,14 +142,18 @@ test('a ceiling stops an upward jump', () => {
   const world = flatWorld();
   // Ceiling layer directly above the head (body spans 4 layers).
   for (const x of [0, 1]) {
-    for (const z of [0, 1]) setBlock(world, x, GROUND + 4, z, BLOCK_IDS.roof);
+    for (const z of [0, 1]) {
+      for (let y = GROUND + 4 * P; y < GROUND + 5 * P; y++) {
+        setBlock(world, x, y, z, BLOCK_IDS.roof);
+      }
+    }
   }
   const top = jumpPeak(world, spawn(world));
   assert.ok(top < FLOOR + 0.01, `peak ${top}`);
 });
 
 test('the map edge is impassable and the bottom holds', () => {
-  const world = createWorld(16, 16, 12, 0);
+  const world = createWorld(16, 16, 12 * P, 0);
   const s = run(world, createPlayer(0, 3, 0), { vx: 40, vz: -40, jump: false }, 2);
   assert.ok(s.x <= 8 - PLAYER_RADIUS, `x=${s.x}`);
   assert.ok(s.z >= -8 + PLAYER_RADIUS, `z=${s.z}`);

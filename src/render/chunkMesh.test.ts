@@ -12,7 +12,7 @@ import {
 } from './chunkMesh.ts';
 
 const faces = (g: { indices: number[] }): number => g.indices.length / 6;
-const cubic: MeshOptions = { voxelHeight: 1, studs: false };
+const cubic: MeshOptions = { voxelHeight: 1, platesPerBrick: 1, studs: false };
 const buildChunkGeometry = (
   w: Parameters<typeof build>[0],
   cx: number,
@@ -59,7 +59,7 @@ test('a change on a chunk border rebuilds both chunks', () => {
 test('brick voxels are 1.2 units high and exposed tops get one stud', () => {
   const world = createWorld(32, 32, 8, 0);
   setBlock(world, 2, 3, 2, BLOCK_IDS.wall);
-  const geo = build(world, 1, 1);
+  const geo = build(world, 1, 1, { voxelHeight: 1.2, platesPerBrick: 1 });
   const ys = geo.positions.filter((_, i) => i % 3 === 1);
   const studTop = 4 * 1.2 + 0.2125;
   assert.ok(Math.abs(Math.min(...ys) - 3 * 1.2) < 1e-9);
@@ -69,5 +69,25 @@ test('brick voxels are 1.2 units high and exposed tops get one stud', () => {
   assert.equal(geo.indices.length / 3, 6 * 2 + studTris);
   // A block on top hides the stud below.
   setBlock(world, 2, 4, 2, BLOCK_IDS.wall);
-  assert.equal(build(world, 1, 1).indices.length / 3, 10 * 2 + studTris);
+  assert.equal(
+    build(world, 1, 1, { voxelHeight: 1.2, platesPerBrick: 1 }).indices.length /
+      3,
+    10 * 2 + studTris,
+  );
+});
+
+test('a brick of three plate layers textures its sides as one piece', () => {
+  const world = createWorld(32, 32, 9, 0);
+  for (let y = 3; y < 6; y++) setBlock(world, 2, y, 2, BLOCK_IDS.wall);
+  const geo = build(world, 1, 1, { studs: false });
+  // 4 sides x 3 layers + top + bottom.
+  assert.equal(faces(geo), 14);
+  const ys = geo.positions.filter((_, i) => i % 3 === 1);
+  assert.ok(Math.abs(Math.min(...ys) - 1.2) < 1e-9);
+  assert.ok(Math.abs(Math.max(...ys) - 2.4) < 1e-9);
+  // Side v coordinates cover thirds of the tile, not the whole tile 3x.
+  const vs = new Set(
+    geo.uvs.filter((_, i) => i % 2 === 1).map((v) => v.toFixed(3)),
+  );
+  assert.equal(vs.size, 4);
 });

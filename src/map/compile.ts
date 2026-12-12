@@ -10,7 +10,7 @@
 
 import { BLOCK_IDS, type BlockName, GROUND_BLOCKS } from './blocks.ts';
 import { createWorld, setBlock, type VoxelWorld } from './model.ts';
-import { metersToBricks, metersToStuds } from './scale.ts';
+import { metersToBricks, metersToStuds, PLATES_PER_BRICK } from './scale.ts';
 
 export interface Rect {
   minX: number;
@@ -26,7 +26,7 @@ export interface GroundArea extends Rect {
 export interface BuildingDefinition {
   name: string;
   footprint: Rect;
-  /** Number of floors; each floor is FLOOR_HEIGHT blocks (about 3 m). */
+  /** Number of floors; each floor is FLOOR_HEIGHT bricks (about 3 m). */
   floors: number;
 }
 
@@ -72,18 +72,21 @@ function rectToGrid<R extends Rect>(r: R): R {
   };
 }
 
-/** Convert a meter-based definition to studs and brick layers. */
+/**
+ * Convert a meter-based definition to the grid: studs on x/z and plate
+ * layers on y (whole bricks, so walls stay brick-aligned).
+ */
 export function toGrid(def: MapDefinition): MapDefinition {
   return {
     ...def,
     size: {
       x: evenStuds(def.size.x),
       z: evenStuds(def.size.z),
-      height: metersToBricks(def.size.height),
+      height: metersToBricks(def.size.height) * PLATES_PER_BRICK,
     },
     ground: {
       ...def.ground,
-      depth: metersToBricks(def.ground.depth),
+      depth: metersToBricks(def.ground.depth) * PLATES_PER_BRICK,
       streetRing: metersToStuds(def.ground.streetRing),
       areas: def.ground.areas.map(rectToGrid),
     },
@@ -112,7 +115,9 @@ export function validateDefinition(meters: MapDefinition): void {
   if (size.x <= 0 || size.z <= 0 || size.x % 2 !== 0 || size.z % 2 !== 0) {
     throw new Error('map size must be positive and even');
   }
-  if (ground.depth < 1) throw new Error('ground.depth must be at least 1');
+  if (ground.depth < PLATES_PER_BRICK) {
+    throw new Error('ground.depth must be at least one brick');
+  }
   if (ground.depth >= size.height) {
     throw new Error('ground.depth must be below the map height');
   }
@@ -128,7 +133,7 @@ export function validateDefinition(meters: MapDefinition): void {
   for (const b of def.buildings) {
     validateRect(b.footprint, `building ${b.name}`, def);
     if (b.floors < 1) throw new Error(`building ${b.name}: needs floors`);
-    const top = ground.depth + b.floors * FLOOR_HEIGHT + 1;
+    const top = ground.depth + (b.floors * FLOOR_HEIGHT + 1) * PLATES_PER_BRICK;
     if (top > size.height) {
       throw new Error(`building ${b.name}: exceeds map height ${size.height}`);
     }
@@ -165,7 +170,13 @@ export function stampBuilding(
 ): void {
   const { footprint: f, floors } = building;
   const base = world.groundTop;
-  const wallTop = floors * FLOOR_HEIGHT;
+  const wallBricks = floors * FLOOR_HEIGHT;
+  /** Fill one whole brick (three plate layers) at brick row `row`. */
+  const brick = (x: number, row: number, z: number, id: number): void => {
+    for (let p = 0; p < PLATES_PER_BRICK; p++) {
+      setBlock(world, x, base + row * PLATES_PER_BRICK + p, z, id);
+    }
+  };
   for (let x = f.minX; x <= f.maxX; x++) {
     for (let z = f.minZ; z <= f.maxZ; z++) {
       const perimeter =
@@ -173,18 +184,12 @@ export function stampBuilding(
       const corner =
         (x === f.minX || x === f.maxX) && (z === f.minZ || z === f.maxZ);
       if (perimeter) {
-        for (let dy = 0; dy < wallTop; dy++) {
-          const window = WINDOW_ROWS.includes(dy % FLOOR_HEIGHT) && !corner;
-          setBlock(
-            world,
-            x,
-            base + dy,
-            z,
-            window ? BLOCK_IDS.window : BLOCK_IDS.wall,
-          );
+        for (let row = 0; row < wallBricks; row++) {
+          const window = WINDOW_ROWS.includes(row % FLOOR_HEIGHT) && !corner;
+          brick(x, row, z, window ? BLOCK_IDS.window : BLOCK_IDS.wall);
         }
       }
-      setBlock(world, x, base + wallTop, z, BLOCK_IDS.roof);
+      brick(x, wallBricks, z, BLOCK_IDS.roof);
     }
   }
 }
@@ -201,8 +206,10 @@ export function compileMap(meters: MapDefinition): VoxelWorld {
   for (let x = -half; x < half; x++) {
     for (let z = -halfZ; z < halfZ; z++) {
       const surface = BLOCK_IDS[surfaceBlockAt(def, x, z)];
+      // The top brick (three plate layers) is the surface; dirt below.
+      const surfaceFrom = ground.depth - PLATES_PER_BRICK;
       for (let y = 0; y < ground.depth; y++) {
-        setBlock(world, x, y, z, y === ground.depth - 1 ? surface : subsurface);
+        setBlock(world, x, y, z, y >= surfaceFrom ? surface : subsurface);
       }
     }
   }
