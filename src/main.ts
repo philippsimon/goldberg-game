@@ -20,7 +20,7 @@ import { type Piece, PIECE_SIZES, pieceAt, removePiece } from './map/pieces.ts';
 import { placePiece, planPlacement } from './map/placement.ts';
 import { CHUNK_SIZE, getBlock, hasColumn, inGrid, type VoxelWorld } from './map/model.ts';
 import { raycastBlock, type RayHit, REACH as RAYCAST_REACH } from './map/raycast.ts';
-import { advancePhase, behindCamera, type CameraMode, nextCameraMode, teddyPose } from './character.ts';
+import { advancePhase, behindCamera, type CameraMode, MotionFilter, nextCameraMode, teddyPose } from './character.ts';
 import { createTeddy, placeTeddy } from './render/teddy.ts';
 import { decodeOverview, type SurroundingsMeta, TILE_STUDS } from './map/surroundings.ts';
 import { DuploChunks } from './map/duploChunks.ts';
@@ -445,6 +445,7 @@ function createGame(
   teddy.setVisible(false);
   let cameraMode: CameraMode = 'first';
   let walkPhase = 0;
+  const motionFilter = new MotionFilter();
   let clock = 0;
   /** How far the camera is behind the eyes (0 in first person). */
   let cameraBack = 0;
@@ -558,11 +559,14 @@ function createGame(
       camera.position.set(...behind.position);
       cameraBack = behind.distance;
       // Animate the teddy by its walking speed (REQ-056).
-      const motion = {
-        speed: dt > 0 ? Math.hypot(player.x - prevX, player.z - prevZ) / dt : 0,
-        onGround: player.onGround,
-        vy: player.vy,
-      };
+      const motion = motionFilter.update(
+        {
+          speed: dt > 0 ? Math.hypot(player.x - prevX, player.z - prevZ) / dt : 0,
+          onGround: player.onGround,
+          vy: player.vy,
+        },
+        dt,
+      );
       walkPhase = advancePhase(walkPhase, motion, dt);
       clock += dt;
       placeTeddy(teddy, player.x, player.y + stepLift, player.z, camera.rotation.y);

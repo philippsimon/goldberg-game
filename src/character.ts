@@ -35,8 +35,31 @@ export interface TeddyPose {
   bob: number;
 }
 
-/** Walk cycle phase advance per stud walked (one step every ~1.6 studs). */
-const STRIDE = Math.PI / 1.6;
+/** Seconds in the air before the jump pose shows (steps flicker shorter). */
+const AIR_DELAY = 0.18;
+
+/**
+ * Steadies the motion the animation sees (REQ-056 fix): walking up a
+ * step leaves the ground for a frame or two, and per-frame speed jitters,
+ * which made the arms flap up and down. The jump pose waits for a short
+ * time in the air, and the speed is smoothed.
+ */
+export class MotionFilter {
+  private air = 0;
+  private speed = 0;
+
+  update(raw: MotionState, dt: number): MotionState {
+    this.air = raw.onGround ? 0 : this.air + dt;
+    const k = 1 - Math.exp(-dt * 10);
+    this.speed += (raw.speed - this.speed) * k;
+    return { speed: this.speed, onGround: this.air < AIR_DELAY, vy: raw.vy };
+  }
+}
+
+/** Walk cycle phase advance per stud walked: a full cycle per ~2.2 m. */
+const STRIDE = (Math.PI * 2) / 6;
+/** At most 2.2 full arm and leg cycles per second, even when running. */
+const MAX_PHASE_SPEED = Math.PI * 2 * 2.2;
 /** Largest leg swing at running speed. */
 const MAX_SWING = 0.9;
 
@@ -45,7 +68,7 @@ const MAX_SWING = 0.9;
  * still lets it settle so the legs come together.
  */
 export function advancePhase(phase: number, state: MotionState, dt: number): number {
-  return (phase + state.speed * dt * STRIDE) % (Math.PI * 2);
+  return (phase + Math.min(state.speed * STRIDE, MAX_PHASE_SPEED) * dt) % (Math.PI * 2);
 }
 
 /**
