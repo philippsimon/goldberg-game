@@ -311,12 +311,19 @@ export class LegoTiles {
     }
   }
 
-  /** Load every tile within `radius` and wait for them. */
-  async loadAround(x: number, z: number, radius: number): Promise<void> {
-    const jobs = this.tilesWithin(x, z, radius)
-      .filter(([i, j]) => !this.loaded.has(`${i}_${j}`))
-      .map(([i, j]) => this.load(i, j));
-    await Promise.all(jobs);
+  /** Load every tile within `radius` and wait for them; reports progress. */
+  async loadAround(
+    x: number,
+    z: number,
+    radius: number,
+    progress?: (done: number, total: number) => void,
+  ): Promise<void> {
+    const wanted = this.tilesWithin(x, z, radius).filter(([i, j]) => !this.loaded.has(`${i}_${j}`));
+    let done = 0;
+    progress?.(0, wanted.length);
+    await Promise.all(
+      wanted.map(([i, j]) => this.load(i, j).then(() => progress?.(++done, wanted.length))),
+    );
   }
 
   /**

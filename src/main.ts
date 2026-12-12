@@ -13,6 +13,7 @@ import { Scene } from '@babylonjs/core/scene.js';
 
 import { AREA_MAP, decodeWorld, mapFromQuery } from './map/binary.ts';
 import { type LegoMeta, LegoTiles, TILE_SPAN, worldFromMeta } from './map/legoTiles.ts';
+import { hideLoading, nextPaint, showLoading, showLoadingError, stepFraction } from './loading.ts';
 import { BLOCK_IDS, BLOCK_NAMES, type BlockName, blockShape, isSolid, SLOPE_MATERIALS } from './map/blocks.ts';
 import { SLOPE_PIECES, type SlopeDir, type SlopeKind } from './map/slopes.ts';
 import { type Piece, PIECE_SIZES, pieceAt, removePiece } from './map/pieces.ts';
@@ -657,6 +658,8 @@ const LEGO_SLACK = 64;
 function showHintError(message: string): void {
   const hint = document.getElementById('hint');
   if (hint) hint.textContent = message;
+  // The loading screen still covers the page (REQ-050).
+  showLoadingError(message);
 }
 
 async function main(): Promise<void> {
@@ -678,6 +681,7 @@ async function main(): Promise<void> {
   // The real Goldberg area (REQ-036) by default; ?map=goldberg loads the
   // earlier hand-made map.
   const mapName = mapFromQuery(window.location.search);
+  showLoading('Karte wird geladen … / Loading the map …', 0.15);
   let world: VoxelWorld;
   // The area map comes in toy-brick tiles (REQ-047), other maps whole.
   let legoMeta: LegoMeta | null = null;
@@ -701,6 +705,7 @@ async function main(): Promise<void> {
   let surroundings: SurroundingsWorld | null = null;
   if (mapName === AREA_MAP) {
     document.getElementById('attribution')?.classList.remove('hidden');
+    showLoading('Umgebung wird geladen … / Loading the surroundings …', 0.25);
     surroundings = await loadSurroundings(mapName);
     if (surroundings) {
       const sur = surroundings;
@@ -719,7 +724,16 @@ async function main(): Promise<void> {
   if (legoMeta) {
     const keepAll = !surroundings || surroundings.innerHalfStuds > 0;
     legoTiles = new LegoTiles(world, legoMeta, (i, j) => fetchGzip(`maps/${mapName}/lego/c${i}_${j}.bin`), keepAll);
-    await legoTiles.loadAround(0, 0, keepAll ? Infinity : legoRadius(QUALITY_SETTINGS.high.nearDistance));
+    await legoTiles.loadAround(
+      0,
+      0,
+      keepAll ? Infinity : legoRadius(QUALITY_SETTINGS.high.nearDistance),
+      (done, total) =>
+        showLoading(
+          `Steine werden geladen … ${done} / ${total} / Loading bricks …`,
+          stepFraction(0.35, 0.8, done, total),
+        ),
+    );
     // The renderer reads what is loaded when it starts.
     legoTiles.takeChanges();
     if (legoTiles.loadedTiles === 0) {
@@ -776,8 +790,13 @@ async function main(): Promise<void> {
         },
       })
     : touchInput;
+  // Building the first meshes takes a moment: show that first.
+  showLoading('Welt wird aufgebaut … / Building the world …', 0.9);
+  await nextPaint();
   const game = createGame(engine, canvas, world, showPicker, touch, surroundings, legoTiles);
   gameRef = game;
+  // Remove the loading screen once the first frame is on screen.
+  void nextPaint().then(hideLoading);
   const locked = (): boolean => document.pointerLockElement === canvas;
 
   canvas.addEventListener('pointerdown', (e) => {

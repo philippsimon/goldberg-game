@@ -240,6 +240,76 @@
       .hidden {
         display: none;
       }
+      /* Loading screen (REQ-050): shown by the page itself, before the game code arrives. */
+      #loading {
+        position: fixed;
+        inset: 0;
+        z-index: 10;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 18px;
+        background: linear-gradient(#78bdff, #cfe8ff 75%, #7cc46a 75%, #5aa84a);
+        color: #fff;
+        font-family: system-ui, sans-serif;
+        text-align: center;
+        text-shadow: 0 2px 4px rgba(0, 0, 0, 0.35);
+      }
+      #loading h1 {
+        margin: 0;
+        font-size: 44px;
+        letter-spacing: 1px;
+      }
+      #loadingBricks {
+        display: flex;
+        gap: 6px;
+      }
+      #loadingBricks span {
+        width: 34px;
+        height: 22px;
+        border-radius: 3px;
+        background: #d33;
+        box-shadow: inset 0 -4px rgba(0, 0, 0, 0.2);
+        animation: brick-hop 1.2s ease-in-out infinite;
+      }
+      #loadingBricks span:nth-child(2) {
+        background: #f3c300;
+        animation-delay: 0.2s;
+      }
+      #loadingBricks span:nth-child(3) {
+        background: #2a7de1;
+        animation-delay: 0.4s;
+      }
+      #loadingBricks span:nth-child(4) {
+        background: #3aa64a;
+        animation-delay: 0.6s;
+      }
+      @keyframes brick-hop {
+        0%, 60%, 100% { transform: translateY(0); }
+        30% { transform: translateY(-14px); }
+      }
+      #loadingBar {
+        width: min(320px, 70vw);
+        height: 12px;
+        border-radius: 6px;
+        background: rgba(0, 0, 0, 0.25);
+        overflow: hidden;
+      }
+      #loadingFill {
+        width: 5%;
+        height: 100%;
+        background: #fff;
+        transition: width 0.3s;
+      }
+      #loadingStep {
+        font-size: 16px;
+        max-width: 80vw;
+        padding: 6px 12px;
+        border-radius: 6px;
+        background: rgba(0, 0, 0, 0.35);
+        text-shadow: none;
+      }
     </style>
   </head>
   <body>
@@ -282,6 +352,12 @@
     >
       ⛶
     </button>
+    <div id="loading" role="status" aria-live="polite">
+      <h1>Goldberg</h1>
+      <div id="loadingBricks" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+      <div id="loadingBar"><div id="loadingFill"></div></div>
+      <div id="loadingStep">Spiel wird geladen … / Loading the game …</div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
