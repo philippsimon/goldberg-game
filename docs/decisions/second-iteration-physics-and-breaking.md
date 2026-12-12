@@ -3,7 +3,7 @@
 - Status: Accepted
 - Date: 2026-12-12
 - Owner: Project owner
-- Related requirements: REQ-023, REQ-024, REQ-025
+- Related requirements: REQ-023, REQ-024, REQ-025, REQ-030
 - Related plan: [Product evaluation](../plans/product.md)
 - Approval evidence: On 2026-12-12 the owner was offered five next steps with
   the recommendation "gravity and jumping, then breaking blocks" and replied
@@ -56,8 +56,16 @@ exposed faces. No new dependencies. Block changes stay in memory only.
   dug hole.
 - No tablet or performance claims are made from this iteration.
 
+## Update 2026-12-12: placing pieces
+
+After block placement was proposed as the next step, the owner asked to
+"continue with the development" (2026-12-12). Placement is implemented as
+[REQ-030](../requirements/REQ-030.md) with the same in-memory-only rule: a
+piece picker for material, size, and rotation instead of an inventory with
+counts, which stays unapproved.
+
 ## Open questions
 
-- Should broken blocks be placeable again, and should there be an
-  inventory?
+- Should placing use a limited inventory (counts gathered by breaking)
+  instead of the free piece picker of REQ-030?
 - Should changes be saved (depends on Q-008)?
