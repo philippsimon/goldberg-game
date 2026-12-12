@@ -7,7 +7,7 @@
  * again when needed.
  */
 
-import { AIR, BLOCK_IDS } from './blocks.ts';
+import { AIR, BLOCK_IDS, isSlope } from './blocks.ts';
 import {
   type Chunk,
   CHUNK_SIZE,
@@ -17,6 +17,7 @@ import {
   type VoxelWorld,
 } from './model.ts';
 import { packShape } from './pieces.ts';
+import { slopeOf } from './slopes.ts';
 import { DUPLO_PLATES, DUPLO_STUDS, duploPartner, duploTreeLevels } from './surroundings.ts';
 import type { SurroundingsWorld } from './surroundingsWorld.ts';
 
@@ -43,10 +44,10 @@ export function columnBlock(col: Column, layer: number): number {
   const { ground, top, topId } = col;
   if (topId === AIR) return AIR;
   if (y < ground - DUPLO_PLATES) return BLOCK_IDS.earth;
-  if (y < ground) return topId === BLOCK_IDS.roof ? BLOCK_IDS.paved : topId;
-  if (topId === BLOCK_IDS.roof && y < top) {
-    return y < top - DUPLO_PLATES ? BLOCK_IDS.wall : BLOCK_IDS.roof;
-  }
+  const building = topId === BLOCK_IDS.roof || isSlope(topId);
+  if (y < ground) return building ? BLOCK_IDS.paved : topId;
+  // Buildings: walls under a flat roof or a Duplo slope brick (REQ-041).
+  if (building && y < top) return y < top - DUPLO_PLATES ? BLOCK_IDS.wall : topId;
   const floor = Math.max(ground, top);
   if (y >= floor && y < col.solid) return col.solidId;
   for (const [from, to] of col.crown) if (y >= from && y < to) return BLOCK_IDS.leaves;
@@ -190,8 +191,16 @@ export function duploChunk(cols: readonly Column[], x0: number, z0: number, mx: 
         const [px, pz] = duploPartner(mx + i, mz + j, L);
         const pi = px - mx;
         const pj = pz - mz;
+        // Duplo slope bricks (REQ-041) only join along their eaves.
+        const slope = slopeOf(id);
+        const across = !slope || (slope.dir < 2 ? pj !== j : pi !== i);
         const joined =
-          pi >= 0 && pj >= 0 && pi < CELLS && pj < CELLS && columnBlock(cols[pj * CELLS + pi]!, L) === id;
+          across &&
+          pi >= 0 &&
+          pj >= 0 &&
+          pi < CELLS &&
+          pj < CELLS &&
+          columnBlock(cols[pj * CELLS + pi]!, L) === id;
         const oi = joined ? Math.min(i, pi) : i;
         const oj = joined ? Math.min(j, pj) : j;
         const w = joined && pi !== i ? 2 * DUPLO_STUDS : DUPLO_STUDS;

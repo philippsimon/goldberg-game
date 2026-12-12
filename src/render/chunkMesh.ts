@@ -16,7 +16,7 @@ import {
   getShape,
   type VoxelWorld,
 } from '../map/model.ts';
-import { SLOPE_STEP, slopeOf, slopeProfile } from '../map/slopes.ts';
+import { SLOPE_STEP, slopeHeightAt, slopeOf, slopeProfile } from '../map/slopes.ts';
 import {
   PLATE_HEIGHT,
   PLATES_PER_BRICK,
@@ -390,11 +390,22 @@ export function pushSlope(
   z: number,
   layers: number,
   h: number,
+  duplo = false,
 ): void {
   const c = slopeOf(id)!;
-  const p = slopeProfile(c.form);
   const [sx, sz] = SLOPE_STEP[c.dir]!;
   const along = sx !== 0 ? 0 : 2;
+  let p = slopeProfile(c.form);
+  if (duplo) {
+    // A Duplo slope brick (REQ-041) falls over its whole Duplo cell: this
+    // stud column draws its part of the slope.
+    const a = along === 0 ? x : z;
+    const k = ((a % DUPLO_CELL) + DUPLO_CELL) % DUPLO_CELL;
+    const from = sx + sz > 0 ? k : DUPLO_CELL - 1 - k;
+    const t0 = from / DUPLO_CELL;
+    const t1 = (from + 1) / DUPLO_CELL;
+    p = { hi: slopeHeightAt(c.form, t0), lo: slopeHeightAt(c.form, t1), ridge: false };
+  }
   const across: [number, number, number] = along === 0 ? [0, 0, 1] : [1, 0, 0];
   const flip = sx + sz < 0;
   // (u along the slope downhill, v across, f fraction of the height).
@@ -409,6 +420,8 @@ export function pushSlope(
   const back: [number, number, number] = [-sx, 0, -sz];
   /** Whether the neighbor in direction d hides layers [0, f) of a face. */
   const hidden = (d: readonly [number, number, number], f: number): boolean => {
+    // Inside one Duplo slope brick the stud columns join seamlessly.
+    if (duplo && d[1] === 0 && samePiece(world, [x, y, z], [x + d[0], y, z + d[2]], 3)) return true;
     const top = Math.max(1, Math.ceil(f * layers - 1e-6));
     for (let l = 0; l < top; l++) {
       if (!hidesFace(world, x + d[0], y + d[1] + l, z + d[2], d, id)) return false;
@@ -515,6 +528,8 @@ function studAt(geo: ChunkGeometry, id: number, shape: number, x: number, top: n
 
 /** Toy-brick studs per Duplo stud. */
 const DUPLO_PITCH = 2;
+/** Studs per Duplo cell, the length a Duplo slope brick falls over. */
+const DUPLO_CELL = 4;
 
 export function buildChunkGeometry(
   world: VoxelWorld,
@@ -540,7 +555,7 @@ export function buildChunkGeometry(
         if (isSlope(id)) {
           // Slope bricks are drawn whole from their lowest layer (REQ-041).
           const [from, to] = cellLayers(id, shape, y, n);
-          if (y === from) pushSlope(geo, world, id, x, y, z, to - from + 1, h);
+          if (y === from) pushSlope(geo, world, id, x, y, z, to - from + 1, h, (shape & DUPLO_BIT) !== 0);
           continue;
         }
         for (let fi = 0; fi < FACES.length; fi++) {
