@@ -75,3 +75,4 @@ See [the authoring guide](requirements-guide.md) and [open questions](open-quest
 | [REQ-063](requirements/REQ-063.md) | Snowballs in winter | Confirmed | In winter the throwables are snowballs instead of water bombs, with a snow puff on a hit. | gameplay, season |
 | [REQ-064](requirements/REQ-064.md) | Snow plates on grass, bushes, trees and flat roofs | Confirmed | White 1x1 plates lie at random on grass, bushes, tree crowns and flat roofs. | rendering, season |
 | [REQ-065](requirements/REQ-065.md) | Rounds of 5 to 10 minutes with a hit ranking | Confirmed | A multiplayer round lasts 5 to 10 minutes, set when the game is created; then a ranking shows how many hits each player scored. | gameplay, multiplayer |
+| [REQ-066](requirements/REQ-066.md) | Snow and water tiles where a throw lands | Confirmed | Where a snowball or water bomb bursts on bricks, a 1x1 snow or water tile stays on the surface, the same for every player. | gameplay, season |
