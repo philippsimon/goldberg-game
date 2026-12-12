@@ -596,6 +596,9 @@ export function stampAreaBuilding(
     x >= 0 && z >= 0 && x < size && z < size && inside.has(z * size + x);
   const roof = b.look?.flat ? null : pitchedRoof(b, inside, size, base, toPlates, run);
   const material = SLOPE_MATERIALS.indexOf(style.slope);
+  // A roof-only structure (ALKIS 51009_1610, Überdachung; REQ-052): only
+  // the top brick row, held by posts at its corners.
+  const canopy = isCanopy(b);
   for (const c of inside) {
     const cx = c % size;
     const cz = Math.floor(c / size);
@@ -619,6 +622,14 @@ export function stampAreaBuilding(
     const brick = (row: number, id: number) => {
       for (let p = 0; p < P; p++) setBlock(world, x, base + row * P + p, z, id);
     };
+    if (canopy) {
+      const cell = roof?.cells.get(c);
+      const row = cell ? cell.top.row : wallBricks;
+      if (corner) for (let r = 0; r < row; r++) brick(r, style.wall);
+      const s = cell?.top.slope;
+      brick(row, s ? slopeId(material, s.dir, s.form) : style.flatRoof);
+      continue;
+    }
     if (perimeter) {
       const single = (((x + z) % 3) + 3) % 3 === 1;
       for (let row = 0; row < wallBricks; row++) {
@@ -692,6 +703,11 @@ export function stampAreaBuilding(
     z1 = Math.max(z1, Math.floor(c / size));
   }
   fixSlopeCells(world, x0 - half - 1, z0 - half - 1, x1 - half + 1, z1 - half + 1, base, world.height, P);
+}
+
+/** Roof-only structures (REQ-052): ALKIS use 51009_1610, Überdachung. */
+export function isCanopy(b: Pick<AreaBuilding, 'use'>): boolean {
+  return b.use === '51009_1610';
 }
 
 /**

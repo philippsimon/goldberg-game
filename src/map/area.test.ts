@@ -486,3 +486,54 @@ test('more school details: accent row under the windows, raised beds (REQ-051)',
   assert.equal(column(6, 4, BLOCK_IDS.flowers), P);
   assert.equal(column(12, 4, BLOCK_IDS.wood), 0);
 });
+
+test('a roof-only structure keeps only its top brick row on corner posts (REQ-052)', () => {
+  const half = 20;
+  const n = 2 * half + 1;
+  const heights = new Float32Array(n * n).fill(450);
+  const m = METERS_PER_STUD;
+  const world = compileArea({
+    name: 't',
+    halfSize: half,
+    samples: n,
+    heights,
+    features: [],
+    buildings: [
+      {
+        id: 'C',
+        use: '51009_1610',
+        ground: 450,
+        eaves: 453,
+        ridge: 453,
+        roof: 1000,
+        rings: [
+          [
+            [0, 0],
+            [10 * m, 0],
+            [10 * m, 6 * m],
+            [0, 6 * m],
+          ],
+        ],
+      },
+    ],
+    depth: 2,
+    headroom: 12,
+  });
+  const solid = (x: number, z: number) => {
+    const ids: number[] = [];
+    for (let y = 0; y < world.height; y++) {
+      const id = getBlock(world, x, y, z);
+      if (id !== BLOCK_IDS.air) ids.push(y);
+    }
+    return ids;
+  };
+  // Middle of an edge and the inside: ground, air, then one roof brick.
+  const edge = solid(5, 0);
+  const middle = solid(5, 3);
+  const roofTop = Math.max(...middle);
+  assert.deepEqual(edge.slice(-P), middle.slice(-P));
+  assert.equal(getBlock(world, 5, roofTop - P, 3), BLOCK_IDS.air);
+  assert.equal(getBlock(world, 5, roofTop - P, 0), BLOCK_IDS.air, 'no wall on the outline');
+  // A corner post reaches the roof.
+  assert.notEqual(getBlock(world, 0, roofTop - P, 0), BLOCK_IDS.air);
+});
