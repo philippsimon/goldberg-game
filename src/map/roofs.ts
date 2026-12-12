@@ -16,6 +16,18 @@ export interface RoofPlane {
   h0: number;
   ge: number;
   gn: number;
+  /**
+   * Highest point of the real surface (metres): a surface made steeper
+   * for the building's one slope (withPitch) is cut flat there, so roofs
+   * never rise above their real ridge (REQ-041).
+   */
+  cap?: number;
+}
+
+/** Height of a roof surface over a point, cut at its cap. */
+export function planeHeight(p: RoofPlane, e: number, n: number): number {
+  const h = p.h0 + p.ge * e + p.gn * n;
+  return p.cap === undefined ? h : Math.min(h, p.cap);
 }
 
 /** Below this pitch (bricks per stud) a surface counts as flat. */
@@ -122,9 +134,12 @@ export function withPitch(planes: RoofPlane[], run: number): RoofPlane[] {
   return planes.map((p) => {
     const g = Math.hypot(p.ge, p.gn);
     if (g / BRICK_HEIGHT < FLAT_PITCH) return p;
-    const eaves = Math.min(...p.poly.map(([e, n]) => p.h0 + p.ge * e + p.gn * n));
+    const heights = p.poly.map(([e, n]) => p.h0 + p.ge * e + p.gn * n);
+    const eaves = Math.min(...heights);
     const k = target / g;
-    return { poly: p.poly, h0: eaves + (p.h0 - eaves) * k, ge: p.ge * k, gn: p.gn * k };
+    const steeper = { poly: p.poly, h0: eaves + (p.h0 - eaves) * k, ge: p.ge * k, gn: p.gn * k };
+    // A steeper surface stops at the real ridge height (flat on top).
+    return k > 1 ? { ...steeper, cap: Math.max(...heights) } : steeper;
   });
 }
 
@@ -135,7 +150,7 @@ export function planeAt(planes: RoofPlane[], e: number, n: number): RoofPlane | 
   let bestH = -Infinity;
   for (const p of planes) {
     const d = distance(p.poly, e, n);
-    const h = p.h0 + p.ge * e + p.gn * n;
+    const h = planeHeight(p, e, n);
     // Inside several (seen from above, overlaps at edges): the highest.
     if (d < bestD - 1e-6 || (d < bestD + 1e-6 && h > bestH)) {
       best = p;
@@ -169,8 +184,10 @@ export function roofColumn(
   const p = planeAt(planes, e, n);
   if (!p) return null;
   const metersPerBrick = metersPerStud * BRICK_HEIGHT;
-  const h = p.h0 + p.ge * e + p.gn * n;
-  const pitch = Math.hypot(p.ge, p.gn) / BRICK_HEIGHT;
+  const h = planeHeight(p, e, n);
+  // Cut flat at the real ridge height: a flat roof brick there.
+  const capped = p.cap !== undefined && p.h0 + p.ge * e + p.gn * n >= p.cap;
+  const pitch = capped ? 0 : Math.hypot(p.ge, p.gn) / BRICK_HEIGHT;
   // Downhill is against the gradient; grid x is east and z is north.
   const dir: SlopeDir =
     Math.abs(p.ge) >= Math.abs(p.gn) ? (p.ge < 0 ? 0 : 1) : p.gn < 0 ? 2 : 3;

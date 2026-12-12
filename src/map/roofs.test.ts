@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { buildingRun, type RoofColumn, roofColumn, roofCourses, roofPlanes, withPitch } from './roofs.ts';
+import { buildingRun, planeHeight, type RoofColumn, roofColumn, roofCourses, roofPlanes, withPitch } from './roofs.ts';
 import { RIDGE25_FORM, TOP_FORM } from './slopes.ts';
 
 const M = 0.3646;
@@ -93,4 +93,24 @@ test('a building keeps one roof angle; surfaces keep their eaves (REQ-041)', () 
     const low = Math.min(...p.poly.map(([e, n]) => p.h0 + p.ge * e + p.gn * n));
     assert.ok(Math.abs(low) < 1e-9);
   }
+});
+
+test('a roof made steeper stops at its real ridge height (REQ-041)', () => {
+  // A wide, low roof face: 20 m deep, rising 4 m (about 11°).
+  const [plane] = roofPlanes([
+    [
+      [0, 0, 10],
+      [30, 0, 10],
+      [30, 20, 14],
+      [0, 20, 14],
+    ],
+  ]);
+  const steep = withPitch([plane!], 1)[0]!;
+  // At the eaves unchanged, never above the real 14 m.
+  assert.ok(Math.abs(planeHeight(steep, 15, 0) - 10) < 1e-9);
+  assert.ok(Math.abs(planeHeight(steep, 15, 20) - 14) < 1e-9);
+  assert.ok(Math.abs(planeHeight(steep, 15, 10) - 14) < 1e-9);
+  // Where it is cut, the column is a flat roof brick.
+  const col = roofColumn([steep], 15, 15, 0, 0.36)!;
+  assert.equal(col.run, 0);
 });
