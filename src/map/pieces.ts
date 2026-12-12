@@ -352,8 +352,10 @@ export function tilePieces(
 ): void {
   for (let cz = 0; cz < world.chunksZ; cz++) {
     for (let cx = 0; cx < world.chunksX; cx++) {
+      const chunk = world.chunks[cz * world.chunksX + cx];
+      if (!chunk) continue;
       tileChunk(world, cx, cz, styleOf, platesPerBrick, seed);
-      world.chunks[cz * world.chunksX + cx]!.tiled = true;
+      chunk.tiled = true;
     }
   }
 }
@@ -366,7 +368,7 @@ export function applyPieceRecipe(world: VoxelWorld, platesPerBrick: number): voi
   const recipe = world.pieceRecipe;
   if (!recipe) return;
   const styleOf = recipeStyle(recipe.styles);
-  for (const chunk of world.chunks) chunk.tiled = false;
+  for (const chunk of world.chunks) if (chunk) chunk.tiled = false;
   world.tiler = (w, cx, cz) =>
     tileChunk(w, cx, cz, styleOf, platesPerBrick, recipe.seed);
 }

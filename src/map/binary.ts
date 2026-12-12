@@ -38,6 +38,7 @@ export function encodeWorld(world: VoxelWorld): Uint8Array {
   let value = -1;
   let length = 0;
   for (const chunk of world.chunks) {
+    if (!chunk) continue;
     for (const id of chunk.data) {
       if (id === value && length < MAX_RUN) {
         length++;
@@ -61,9 +62,9 @@ export function encodeWorld(world: VoxelWorld): Uint8Array {
   bytes.set(styles, BASE_HEADER);
   let offset = windows;
   for (const chunk of world.chunks) {
-    view.setUint16(offset, chunk.base, true);
-    view.setUint16(offset + 2, chunk.layers, true);
-    view.setUint8(offset + 4, chunk.fill);
+    view.setUint16(offset, chunk?.base ?? 0, true);
+    view.setUint16(offset + 2, chunk?.layers ?? 0, true);
+    view.setUint8(offset + 4, chunk?.fill ?? 0);
     offset += WINDOW_BYTES;
   }
   for (let i = 0; i < runs.length; i += 2) {

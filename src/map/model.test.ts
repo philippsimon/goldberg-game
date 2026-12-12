@@ -6,6 +6,9 @@ import {
   chunkAt,
   chunkLayerRange,
   createWorld,
+  hasColumn,
+  inGrid,
+  newChunk,
   getBlock,
   getShape,
   reserveLayers,
@@ -22,6 +25,7 @@ const GRASS = BLOCK_IDS.grass;
 function windowed() {
   const world = createWorld(32, 32, 64, 24);
   for (const chunk of world.chunks) {
+    if (!chunk) continue;
     chunk.fill = DIRT;
     chunk.base = 24;
     reserveLayers(chunk, 20, 24);
@@ -86,4 +90,26 @@ test('the lazy tiler runs once per chunk on first piece access', () => {
   assert.deepEqual(calls, ['1,1', '0,0']);
   tileAll(world);
   assert.equal(calls.length, 4);
+});
+
+test('toy-brick region: chunks outside it come from the Duplo side (REQ-047)', () => {
+  // 2 x 2 chunks; only chunk (0, 0) is toy bricks.
+  const lego = new Uint8Array([1, 0, 0, 0]);
+  const world = createWorld(32, 32, 16, 4, lego);
+  assert.ok(world.chunks[0]);
+  assert.equal(world.chunks[1], undefined);
+  const duplo = newChunk();
+  world.outer = { half: 64, chunk: (cx, cz) => (cx === 1 && cz === 0 ? duplo : undefined) };
+  assert.equal(chunkAt(world, 0, 0), world.chunks[0]);
+  assert.equal(chunkAt(world, 1, 0), duplo);
+  assert.equal(chunkAt(world, 0, 1), undefined);
+  assert.equal(inGrid(world, -10, -10), true);
+  assert.equal(inGrid(world, 5, -10), false);
+  assert.equal(hasColumn(world, -10, -10), true);
+  assert.equal(hasColumn(world, 5, -10), true);
+  assert.equal(hasColumn(world, -10, 5), false);
+  // A toy-brick chunk that is not loaded has no column yet.
+  world.chunks[0] = undefined;
+  assert.equal(hasColumn(world, -10, -10), false);
+  assert.equal(inGrid(world, -10, -10), true);
 });

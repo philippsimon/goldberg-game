@@ -208,11 +208,13 @@ function tryStepUp(
   const startY = s.y;
   const start = s[axis];
   const base = Math.round(startY / h);
-  // Duplo steps where the body reaches out of the voxel grid.
+  // Duplo steps where the body reaches out of the toy-brick grid.
   const reach = PLAYER_RADIUS + 1;
   const duplo =
     world.outside !== undefined &&
-    (Math.abs(s.x) + reach >= world.sizeX / 2 || Math.abs(s.z) + reach >= world.sizeZ / 2);
+    [[-1, -1], [1, -1], [-1, 1], [1, 1]].some(
+      ([dx, dz]) => !inGrid(world, Math.floor(s.x + dx! * reach), Math.floor(s.z + dz! * reach)),
+    );
   const maxStep = duplo ? DUPLO_STEP_PLATES : STEP_PLATES;
   for (let k = 1; k <= maxStep; k++) {
     const y = (base + k) * h;

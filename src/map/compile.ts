@@ -251,6 +251,7 @@ export function compileMap(meters: MapDefinition): VoxelWorld {
   const surfaceFrom = ground.depth - PLATES_PER_BRICK;
   const stored = Math.max(0, ground.depth - STORED_GROUND_BRICKS * PLATES_PER_BRICK);
   for (const chunk of world.chunks) {
+    if (!chunk) continue;
     // An empty window with dirt below ground.depth, then store the top.
     chunk.fill = subsurface;
     chunk.base = ground.depth;

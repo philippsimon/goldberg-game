@@ -67,6 +67,27 @@ export class ColumnTops {
     return this.entry(gx, gz)?.sideId[ColumnTops.column(gx, gz)] ?? AIR;
   }
 
+  /** Whether every column of the w x d rectangle at (gx, gz) has tops. */
+  covers(gx: number, gz: number, w: number, d: number): boolean {
+    if (gx < 0 || gz < 0 || gx + w > this.sizeX || gz + d > this.sizeZ) return false;
+    for (let cz = Math.floor(gz / CHUNK_SIZE); cz * CHUNK_SIZE < gz + d; cz++) {
+      for (let cx = Math.floor(gx / CHUNK_SIZE); cx * CHUNK_SIZE < gx + w; cx++) {
+        if (!this.chunks[cz * this.chunksX + cx]) return false;
+      }
+    }
+    return true;
+  }
+
+  /** Whether any column of the w x d rectangle at (gx, gz) has tops. */
+  touches(gx: number, gz: number, w: number, d: number): boolean {
+    for (let cz = Math.max(0, Math.floor(gz / CHUNK_SIZE)); cz * CHUNK_SIZE < Math.min(this.sizeZ, gz + d); cz++) {
+      for (let cx = Math.max(0, Math.floor(gx / CHUNK_SIZE)); cx * CHUNK_SIZE < Math.min(this.sizeX, gx + w); cx++) {
+        if (this.chunks[cz * this.chunksX + cx]) return true;
+      }
+    }
+    return false;
+  }
+
   /** Storage for one chunk's columns, created on first use. */
   ensure(cx: number, cz: number) {
     const k = cz * this.chunksX + cx;
@@ -256,6 +277,8 @@ export function coarseCell(
   const z1 = Math.min(tops.sizeZ, gz + factor);
   for (let z = gz; z < z1; z++) {
     for (let x = gx; x < x1; x++) {
+      // Columns not held (REQ-047: outside the region or not loaded).
+      if (!tops.has(x, z)) continue;
       const t = tops.top(x, z);
       if (t > max) {
         max = t;
@@ -266,6 +289,7 @@ export function coarseCell(
       min = Math.min(min, t);
     }
   }
+  if (max < 0) return null;
   const topIdAtMax = tops.topId(maxX, maxZ);
   // Top material: the most common block among columns within a brick of
   // the highest one, so roofs win on buildings and the main surface wins
@@ -273,7 +297,7 @@ export function coarseCell(
   const counts = new Map<number, number>();
   for (let z = gz; z < z1; z++) {
     for (let x = gx; x < x1; x++) {
-      if (tops.top(x, z) < max - 3) continue;
+      if (!tops.has(x, z) || tops.top(x, z) < max - 3) continue;
       const id = tops.topId(x, z);
       counts.set(id, (counts.get(id) ?? 0) + 1);
       // Sides: a wall under the roof beats the roof itself, which a column

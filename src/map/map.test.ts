@@ -117,6 +117,7 @@ test('binary encoding round-trips exactly', () => {
   tileAll(world);
   assert.equal(back.chunks.length, world.chunks.length);
   world.chunks.forEach((c, i) => {
+    if (!c) return;
     const b = back.chunks[i]!;
     assert.deepEqual([b.base, b.layers, b.fill], [c.base, c.layers, c.fill]);
     assert.equal(Buffer.compare(b.data, c.data), 0);
@@ -238,7 +239,7 @@ test('piece layout is deterministic and validated', () => {
   tileAll(again);
   tileAll(world);
   again.chunks.forEach((c, i) => {
-    assert.deepEqual(c.shape, world.chunks[i]!.shape);
+    assert.deepEqual(c!.shape, world.chunks[i]!.shape);
   });
   const bad: MapDefinition = structuredClone(def);
   (bad.pieces as Record<string, string>).street = 'huge';

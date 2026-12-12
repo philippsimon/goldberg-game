@@ -42,8 +42,17 @@ export interface VoxelWorld {
   sizeZ: number;
   height: number;
   groundTop: number;
-  /** Chunks in x-major rows: index cz * chunksX + cx. */
-  chunks: Chunk[];
+  /**
+   * Chunks in x-major rows: index cz * chunksX + cx. Undefined where the
+   * world holds no toy bricks: outside the toy-brick region or not loaded
+   * (REQ-047).
+   */
+  chunks: Array<Chunk | undefined>;
+  /**
+   * Toy-brick region (REQ-047): 1 per grid chunk inside it. Without it
+   * every grid chunk is toy bricks. Chunks outside come from `outer`.
+   */
+  lego?: Uint8Array;
   chunksX: number;
   chunksZ: number;
   /**
@@ -105,12 +114,25 @@ export function createWorld(
   sizeZ: number,
   height: number,
   groundTop: number,
+  /** Toy-brick region per chunk (REQ-047); chunks are made only there. */
+  lego?: Uint8Array,
 ): VoxelWorld {
   const chunksX = Math.ceil(sizeX / CHUNK_SIZE);
   const chunksZ = Math.ceil(sizeZ / CHUNK_SIZE);
-  const chunks: Chunk[] = [];
-  for (let i = 0; i < chunksX * chunksZ; i++) chunks.push(emptyChunk());
-  return { sizeX, sizeZ, height, groundTop, chunks, chunksX, chunksZ };
+  const chunks: Array<Chunk | undefined> = new Array(chunksX * chunksZ);
+  for (let i = 0; i < chunksX * chunksZ; i++) if (!lego || lego[i]) chunks[i] = emptyChunk();
+  return { sizeX, sizeZ, height, groundTop, chunks, chunksX, chunksZ, ...(lego ? { lego } : {}) };
+}
+
+/** A fresh chunk with nothing stored (all air). */
+export function newChunk(): Chunk {
+  return emptyChunk();
+}
+
+/** Whether grid chunk (cx, cz) belongs to the toy-brick region (REQ-047). */
+export function isLegoChunk(world: VoxelWorld, cx: number, cz: number): boolean {
+  if (cx < 0 || cz < 0 || cx >= world.chunksX || cz >= world.chunksZ) return false;
+  return !world.lego || world.lego[cz * world.chunksX + cx] === 1;
 }
 
 export function inBounds(
@@ -134,24 +156,27 @@ export function worldHalf(world: VoxelWorld): number {
   return world.outer ? world.outer.half : world.sizeX / 2;
 }
 
-/** Whether column (x, z) lies in the grid (not the surroundings). */
+/**
+ * Whether column (x, z) lies in the toy-brick grid (not the Duplo
+ * surroundings): inside the grid and its toy-brick region (REQ-047).
+ */
 export function inGrid(world: VoxelWorld, x: number, z: number): boolean {
   const gx = x + world.sizeX / 2;
   const gz = z + world.sizeZ / 2;
-  return gx >= 0 && gx < world.sizeX && gz >= 0 && gz < world.sizeZ;
+  if (!(gx >= 0 && gx < world.sizeX && gz >= 0 && gz < world.sizeZ)) return false;
+  return !world.lego || isLegoChunk(world, Math.floor(gx / CHUNK_SIZE), Math.floor(gz / CHUNK_SIZE));
 }
 
 /** The toy-brick chunk at grid chunk coordinates, never a Duplo one. */
 export function gridChunk(world: VoxelWorld, cx: number, cz: number): Chunk | undefined {
-  if (cx < 0 || cz < 0 || cx >= world.chunksX || cz >= world.chunksZ) return undefined;
+  if (!isLegoChunk(world, cx, cz)) return undefined;
   return world.chunks[cz * world.chunksX + cx];
 }
 
 /** The chunk at chunk coordinates, or undefined outside the map. */
 export function chunkAt(world: VoxelWorld, cx: number, cz: number): Chunk | undefined {
-  if (cx < 0 || cz < 0 || cx >= world.chunksX || cz >= world.chunksZ) {
-    return world.outer?.chunk(cx, cz);
-  }
+  // Outside the grid or its toy-brick region (REQ-047): Duplo chunks.
+  if (!isLegoChunk(world, cx, cz)) return world.outer?.chunk(cx, cz);
   return world.chunks[cz * world.chunksX + cx];
 }
 
@@ -161,10 +186,12 @@ export function chunkAt(world: VoxelWorld, cx: number, cz: number): Chunk | unde
  * partial chunk have none.
  */
 export function hasColumn(world: VoxelWorld, x: number, z: number): boolean {
-  if (inGrid(world, x, z)) return true;
   const cx = Math.floor((x + world.sizeX / 2) / CHUNK_SIZE);
   const cz = Math.floor((z + world.sizeZ / 2) / CHUNK_SIZE);
-  if (cx >= 0 && cz >= 0 && cx < world.chunksX && cz < world.chunksZ) return false;
+  if (isLegoChunk(world, cx, cz)) {
+    // Toy-brick chunks may still be loading (REQ-047).
+    return inGrid(world, x, z) && world.chunks[cz * world.chunksX + cx] !== undefined;
+  }
   return world.outer?.chunk(cx, cz) !== undefined;
 }
 
@@ -194,8 +221,8 @@ export function tileAll(world: VoxelWorld): void {
   if (!world.tiler) return;
   for (let cz = 0; cz < world.chunksZ; cz++) {
     for (let cx = 0; cx < world.chunksX; cx++) {
-      const chunk = world.chunks[cz * world.chunksX + cx]!;
-      if (chunk.tiled) continue;
+      const chunk = world.chunks[cz * world.chunksX + cx];
+      if (!chunk || chunk.tiled) continue;
       chunk.tiled = true;
       world.tiler(world, cx, cz);
     }
@@ -346,6 +373,6 @@ export function chunkLayerRange(
 /** Bytes used by stored layers (block ids and shapes), for diagnostics. */
 export function storedBytes(world: VoxelWorld): number {
   let total = 0;
-  for (const c of world.chunks) total += c.data.length + c.shape.length;
+  for (const c of world.chunks) if (c) total += c.data.length + c.shape.length;
   return total;
 }

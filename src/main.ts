@@ -16,7 +16,7 @@ import { BLOCK_IDS, BLOCK_NAMES, type BlockName, blockShape, isSolid, SLOPE_MATE
 import { SLOPE_PIECES, type SlopeDir, type SlopeKind } from './map/slopes.ts';
 import { type Piece, PIECE_SIZES, pieceAt, removePiece } from './map/pieces.ts';
 import { placePiece, planPlacement } from './map/placement.ts';
-import { CHUNK_SIZE, getBlock, type VoxelWorld } from './map/model.ts';
+import { CHUNK_SIZE, getBlock, hasColumn, inGrid, type VoxelWorld } from './map/model.ts';
 import { raycastBlock, type RayHit } from './map/raycast.ts';
 import { decodeOverview, type SurroundingsMeta, TILE_STUDS } from './map/surroundings.ts';
 import { DuploChunks } from './map/duploChunks.ts';
@@ -379,8 +379,9 @@ function createGame(
   const outsideTop = (x: number, z: number): number | null => {
     const fx = Math.floor(x);
     const fz = Math.floor(z);
-    const inside =
-      Math.abs(fx + 0.5) < world.sizeX / 2 && Math.abs(fz + 0.5) < world.sizeZ / 2;
+    const inside = inGrid(world, fx, fz);
+    // Toy-brick tiles still loading (REQ-047): wait.
+    if (inside && !hasColumn(world, fx, fz)) return null;
     if (inside || !surroundings) return dropPending ? groundTopInside(fx, fz) : 0;
     return surroundings.topAt(fx, fz);
   };

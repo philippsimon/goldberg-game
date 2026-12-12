@@ -21,8 +21,10 @@ export interface CombinedSource extends CoarseSource {
 export function combinedSource(tops: ColumnTops, sur: SurroundingsWorld, world?: VoxelWorld): CombinedSource {
   // Offset of the voxel world in the map grid (a multiple of 32 studs).
   const offset = sur.halfStuds - tops.sizeX / 2;
+  // Toy-brick columns with known tops (REQ-047: inside the toy-brick
+  // region and loaded); everything else comes from the Duplo data.
   const insideInner = (gx: number, gz: number, w: number) =>
-    gx >= offset && gz >= offset && gx + w <= offset + tops.sizeX && gz + w <= offset + tops.sizeZ;
+    tops.covers(gx - offset, gz - offset, w, w);
   return {
     sizeX: sur.size,
     sizeZ: sur.size,
@@ -30,11 +32,8 @@ export function combinedSource(tops: ColumnTops, sur: SurroundingsWorld, world?:
       if (gx < 0 || gz < 0 || gx >= sur.size || gz >= sur.size) return null;
       const ix = gx - offset;
       const iz = gz - offset;
-      const inner =
-        ix >= 0 && iz >= 0 && ix < tops.sizeX && iz < tops.sizeZ
-          ? coarseCell(tops, ix, iz, factor)
-          : null;
-      if (inner && insideInner(gx, gz, factor)) return inner;
+      if (insideInner(gx, gz, factor)) return coarseCell(tops, ix, iz, factor);
+      const inner = tops.touches(ix, iz, factor, factor) ? coarseCell(tops, ix, iz, factor) : null;
       const outer = sur.cell(gx, gz, factor);
       if (!inner || !outer) return inner ?? outer;
       const higher = outer.max > inner.max ? outer : inner;
@@ -48,9 +47,7 @@ export function combinedSource(tops: ColumnTops, sur: SurroundingsWorld, world?:
     side(gx, gz, factor, y) {
       const ix = gx - offset;
       const iz = gz - offset;
-      if (ix >= 0 && iz >= 0 && ix < tops.sizeX && iz < tops.sizeZ) {
-        return world ? cellSide(world, ix, iz, factor, y) : AIR;
-      }
+      if (tops.has(ix, iz)) return world ? cellSide(world, ix, iz, factor, y) : AIR;
       // Duplo buildings: the roof bricks on top, walls below (REQ-041).
       const c = sur.cell(gx, gz, factor);
       if (!c || !(c.topId === BLOCK_IDS.roof || isSlope(c.topId))) return AIR;
@@ -58,9 +55,7 @@ export function combinedSource(tops: ColumnTops, sur: SurroundingsWorld, world?:
       return y >= c.max - roof ? materialOf(c.topId) : BLOCK_IDS.wall;
     },
     joined(gx, gz, factor) {
-      const ix = gx - offset;
-      const iz = gz - offset;
-      if (ix + factor > 0 && iz + factor > 0 && ix < tops.sizeX && iz < tops.sizeZ) return 0;
+      if (tops.touches(gx - offset, gz - offset, factor, factor)) return 0;
       return sur.joined(gx, gz, factor);
     },
     ready(gx, gz, size, factor) {
