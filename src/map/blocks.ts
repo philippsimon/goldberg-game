@@ -123,7 +123,8 @@ const STUDLESS: ReadonlySet<number> = new Set<number>([
 ]);
 
 export function hasStuds(id: number): boolean {
-  return !STUDLESS.has(id) && !isSlope(id);
+  // Of a slope brick only its top row has studs (form 0, REQ-042).
+  return !STUDLESS.has(id) && (!isSlope(id) || ((id - SLOPE_BASE) & 7) === 0);
 }
 
 /** Whether a block stops the player; water can be walked into (REQ-039). */

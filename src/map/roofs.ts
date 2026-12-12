@@ -1,15 +1,13 @@
 /**
  * Pitched roofs from LoD2 roof surfaces (REQ-041). Every column of a
- * building part takes the height of the roof surface above it; the top
- * brick is a slope brick falling in that surface's downhill direction
- * (snapped to x or z) with the run closest to its pitch, a ridge brick
- * where the column is higher than both neighbours along that axis, or a
- * plain brick where the surface is nearly flat. Pure so it can be
- * unit-tested.
+ * building part takes the height of the roof surface above it and the
+ * surface's downhill direction; the columns are then laid out as courses
+ * of real slope bricks (REQ-042), or plain bricks where the surface is
+ * nearly flat. Pure so it can be unit-tested.
  */
 
 import { BRICK_HEIGHT } from './scale.ts';
-import { ridgeForm, type SlopeDir, slopeForm } from './slopes.ts';
+import { SLOPE_STEP, type SlopeDir, slopeForm, TOP_FORM } from './slopes.ts';
 
 /** A roof surface: plane h = h0 + ge * e + gn * n over a 2D polygon. */
 export interface RoofPlane {
@@ -140,25 +138,113 @@ export function roofColumn(
 export interface RoofTop {
   /** Brick row (above the floor) of the top brick. */
   row: number;
-  /** Slope form and direction, or null for a plain flat-roof brick. */
+  /** Slope cell direction and form, or null for a plain flat-roof brick. */
   slope: { dir: SlopeDir; form: number } | null;
 }
 
+/** The roof as real slope pieces: top bricks and the stud rows under them. */
+export interface RoofCourses {
+  tops: Map<number, RoofTop>;
+  /** Stud rows of slope bricks below a column's top: column, row, dir. */
+  studs: Array<{ c: number; row: number; dir: SlopeDir }>;
+}
+
 /**
- * The top brick of a column from its roof height and its neighbours along
- * the slope axis (`before`/`after`: rows of the columns at -1 and +1 along
- * that axis, or null outside the building).
+ * Lay the roof columns out as courses of real slope bricks (REQ-042).
+ * Columns are indexed z * size + x. Along each fall line, neighbouring
+ * columns on the same brick row form one course: one column makes a 45°
+ * slope, two a 25° and three an 18° slope, whose row of studs lies in the
+ * next column uphill, under that column's top. A longer course is flat
+ * bricks up to the last three columns. The uppermost course of a fall
+ * line has no column above it: its first column is the stud row itself,
+ * unless the opposite face meets it with a single column on the same row,
+ * where the two become a 45° ridge brick.
  */
-export function roofTop(c: RoofColumn, before: number | null, after: number | null): RoofTop {
-  if (c.run === 0) return { row: Math.max(0, Math.round(c.rows) - 1), slope: null };
-  const row = Math.floor(c.rows);
-  const f = c.rows - row;
-  // A peak: both neighbours along the axis are clearly lower.
-  const drop = 0.25 / c.run;
-  if (before !== null && after !== null && before < c.rows - drop && after < c.rows - drop) {
-    return { row: Math.max(0, Math.ceil(c.rows) - 1), slope: { dir: c.dir, form: ridgeForm(c.run) } };
+export function roofCourses(cols: Map<number, RoofColumn>, size: number): RoofCourses {
+  const tops = new Map<number, RoofTop>();
+  const studs: RoofCourses['studs'] = [];
+  const rowOf = (c: number) => Math.max(0, Math.floor(cols.get(c)!.rows));
+  const stepOf = (dir: SlopeDir) => {
+    const [sx, sz] = SLOPE_STEP[dir]!;
+    return sx + sz * size;
+  };
+  const sameCourse = (c: number, o: number, dir: SlopeDir, row: number) => {
+    const col = cols.get(o);
+    return col !== undefined && col.run > 0 && col.dir === dir && rowOf(o) === row && neighbours(c, o, size);
+  };
+  for (const [c, col] of cols) {
+    const row = rowOf(c);
+    if (col.run === 0) {
+      tops.set(c, { row: Math.max(0, Math.round(col.rows) - 1), slope: null });
+      continue;
+    }
+    const step = stepOf(col.dir);
+    // Position in the course: columns uphill and downhill on this row.
+    let up = 0;
+    while (sameCourse(c - up * step, c - (up + 1) * step, col.dir, row)) up++;
+    let down = 0;
+    while (sameCourse(c + down * step, c + (down + 1) * step, col.dir, row)) down++;
+    const k = up + down + 1;
+    const first = c - up * step;
+    const above = first - step;
+    const aboveCol = cols.get(above);
+    const hasAbove =
+      aboveCol !== undefined && aboveCol.run > 0 && neighbours(first, above, size) && rowOf(above) > row;
+    let slopeCells = k;
+    let i = up;
+    if (!hasAbove) {
+      // A single column meeting the opposite face on its row: ridge brick.
+      const opposite = aboveCol !== undefined && aboveCol.run > 0 && stepOf(aboveCol.dir) === -step;
+      if (k === 1 && opposite && rowOf(above) === row && courseLength(cols, above, size, rowOf) === 1) {
+        tops.set(c, { row, slope: { dir: col.dir, form: slopeForm(1, 0) } });
+        continue;
+      }
+      // Else the first column is the stud row.
+      if (i === 0) {
+        tops.set(c, { row, slope: { dir: col.dir, form: TOP_FORM } });
+        continue;
+      }
+      slopeCells = k - 1;
+      i -= 1;
+    }
+    if (slopeCells > 3) {
+      // Flat bricks, then the stud row and an 18° slope.
+      const flat = slopeCells - 4;
+      if (i < flat) tops.set(c, { row, slope: null });
+      else if (i === flat) tops.set(c, { row, slope: { dir: col.dir, form: TOP_FORM } });
+      else tops.set(c, { row, slope: { dir: col.dir, form: slopeForm(3, i - flat - 1) } });
+      continue;
+    }
+    tops.set(c, { row, slope: { dir: col.dir, form: slopeForm(slopeCells, i) } });
+    if (hasAbove && i === 0) studs.push({ c: above, row, dir: col.dir });
   }
-  // The cell's part of the run from where the surface crosses it.
-  const seg = Math.max(0, Math.min(c.run - 1, Math.floor((1 - f) * c.run)));
-  return { row, slope: { dir: c.dir, form: slopeForm(c.run, seg) } };
+  return { tops, studs };
+}
+
+/** Whether two column indices are grid neighbours (no row wrap). */
+function neighbours(a: number, b: number, size: number): boolean {
+  const d = Math.abs(a - b);
+  return d === size || (d === 1 && Math.floor(a / size) === Math.floor(b / size));
+}
+
+/** Columns in the course of column c along its fall line. */
+function courseLength(
+  cols: Map<number, RoofColumn>,
+  c: number,
+  size: number,
+  rowOf: (c: number) => number,
+): number {
+  const col = cols.get(c)!;
+  const [sx, sz] = SLOPE_STEP[col.dir]!;
+  const step = sx + sz * size;
+  const row = rowOf(c);
+  let n = 1;
+  for (const s of [step, -step]) {
+    for (let o = c + s; ; o += s) {
+      const oc = cols.get(o);
+      if (!oc || oc.run === 0 || oc.dir !== col.dir || rowOf(o) !== row || !neighbours(o - s, o, size)) break;
+      n++;
+    }
+  }
+  return n;
 }

@@ -15,7 +15,7 @@ import {
   type VoxelWorld,
 } from './model.ts';
 import { DUPLO_LAYERS, type Piece, pieceCellId, stampPiece } from './pieces.ts';
-import type { SlopeDir } from './slopes.ts';
+import { SLOPE_PIECES, type SlopeDir, type SlopeKind } from './slopes.ts';
 
 export interface FaceHit {
   x: number;
@@ -33,9 +33,10 @@ export interface PieceChoice {
   duplo?: boolean;
   /**
    * A slope or ridge brick (REQ-041) falling in direction `dir` over its
-   * length along that axis; `id` must be a slope material.
+   * depth along that axis; `id` must be a slope material, and the size
+   * must be one the real part exists in (REQ-042).
    */
-  slope?: { dir: SlopeDir; ridge: boolean };
+  slope?: { dir: SlopeDir; kind: SlopeKind };
 }
 
 /** Toy-brick studs per Duplo stud: Duplo pieces sit on this grid. */
@@ -59,7 +60,14 @@ export function planPlacement(
   blocked: (piece: Piece) => boolean = () => false,
 ): Piece | null {
   if (choice.id === AIR) return null;
-  if (choice.slope && (SLOPE_MATERIALS.indexOf(choice.id) < 0 || choice.duplo)) return null;
+  if (choice.slope) {
+    if (SLOPE_MATERIALS.indexOf(choice.id) < 0 || choice.duplo) return null;
+    const type = SLOPE_PIECES[choice.slope.kind];
+    const alongX = choice.slope.dir < 2;
+    const depth = alongX ? choice.w : choice.d;
+    const width = alongX ? choice.d : choice.w;
+    if (depth !== type.depth || !type.widths.includes(width)) return null;
+  }
   const [nx, ny, nz] = hit.normal;
   const ax = hit.x + nx;
   const ay = hit.y + ny;

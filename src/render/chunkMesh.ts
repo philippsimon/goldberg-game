@@ -16,7 +16,7 @@ import {
   getShape,
   type VoxelWorld,
 } from '../map/model.ts';
-import { SLOPE_STEP, slopeOf, slopeProfile } from '../map/slopes.ts';
+import { isSlopeTop, SLOPE_STEP, slopeOf, slopeProfile } from '../map/slopes.ts';
 import {
   PLATE_HEIGHT,
   PLATES_PER_BRICK,
@@ -178,14 +178,14 @@ export function hidesFace(
   if (y < 0 || x < -h || x >= h || z < -hz || z >= hz) return true;
   const id = getBlock(world, x, y, z);
   if (!isSolid(id)) return false;
-  if (!isSlope(id)) return true;
+  if (!isSlope(id) || isSlopeTop(id)) return true;
   if (!d) return false;
   if (d[1] === 1) return true;
   if (d[1] === -1) return false;
   const c = slopeOf(id)!;
   const [sx, sz] = SLOPE_STEP[c.dir]!;
   const p = slopeProfile(c.form);
-  if (!p.ridge && d[0] === sx && d[2] === sz) return p.hi >= 1;
+  if (d[0] === sx && d[2] === sz) return p.hi >= 1;
   // Same slope beside: the side faces match.
   return id === viewer && d[0] * sx + d[2] * sz === 0;
 }
@@ -376,7 +376,7 @@ function pushPolygon(
 }
 
 /**
- * A slope or ridge brick (REQ-041) whose lowest layer is `y` and which is
+ * A slope cell (REQ-041) whose lowest layer is `y` and which is
  * `layers` layers high: a sloped top, a full bottom and back, sides
  * following the profile, and a low front where the slope does not reach
  * the bottom. Faces against covering neighbors are left out.
@@ -439,19 +439,14 @@ export function pushSlope(
       step,
     );
   }
-  const peak = p.ridge ? 1 : p.hi;
   for (const v of [0, 1]) {
     const d: [number, number, number] = v === 0 ? [-across[0], 0, -across[2]] : across;
-    if (hidden(d, peak)) continue;
+    if (hidden(d, p.hi)) continue;
     const pts = [at(0, v, 0), at(1, v, 0)];
     const uvs = [uv(0, 0), uv(1, 0)];
     if (p.lo > 0) {
       pts.push(at(1, v, p.lo));
       uvs.push(uv(1, p.lo));
-    }
-    if (p.ridge) {
-      pts.push(at(0.5, v, 1));
-      uvs.push(uv(0.5, 1));
     }
     pts.push(at(0, v, p.hi));
     uvs.push(uv(0, p.hi));
@@ -470,27 +465,12 @@ export function pushSlope(
     (materialOf(id) + s0 + s * (1 - s0 - s1)) / ATLAS_TILES,
     t0 + t * (1 - t0 - t1),
   ];
-  if (p.ridge) {
-    pushPolygon(
-      geo,
-      [at(0, 0, p.hi), at(0.5, 0, 1), at(0.5, 1, 1), at(0, 1, p.hi)],
-      [topUv(0, 0), topUv(0.5, 0), topUv(0.5, 1), topUv(0, 1)],
-      up,
-    );
-    pushPolygon(
-      geo,
-      [at(0.5, 0, 1), at(1, 0, p.lo), at(1, 1, p.lo), at(0.5, 1, 1)],
-      [topUv(0.5, 0), topUv(1, 0), topUv(1, 1), topUv(0.5, 1)],
-      up,
-    );
-  } else {
-    pushPolygon(
-      geo,
-      [at(0, 0, p.hi), at(1, 0, p.lo), at(1, 1, p.lo), at(0, 1, p.hi)],
-      [topUv(0, 0), topUv(1, 0), topUv(1, 1), topUv(0, 1)],
-      up,
-    );
-  }
+  pushPolygon(
+    geo,
+    [at(0, 0, p.hi), at(1, 0, p.lo), at(1, 1, p.lo), at(0, 1, p.hi)],
+    [topUv(0, 0), topUv(1, 0), topUv(1, 1), topUv(0, 1)],
+    up,
+  );
 }
 
 /** Highest x or z (exclusive) a chunk may cover: grid or surroundings. */
@@ -537,8 +517,9 @@ export function buildChunkGeometry(
         const id = getBlock(world, x, y, z);
         if (!isSolid(id)) continue;
         const shape = getShape(world, x, y, z);
-        if (isSlope(id)) {
-          // Slope bricks are drawn whole from their lowest layer (REQ-041).
+        if (isSlope(id) && !isSlopeTop(id)) {
+          // Slope bricks are drawn whole from their lowest layer (REQ-041);
+          // their top row of studs is drawn like a brick.
           const [from, to] = cellLayers(id, shape, y, n);
           if (y === from) pushSlope(geo, world, id, x, y, z, to - from + 1, h);
           continue;

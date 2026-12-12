@@ -7,7 +7,7 @@
 
 import { BLOCK_IDS, BLOCK_NAMES, type BlockName, SLOPE_MATERIALS } from './blocks.ts';
 import { CHUNK_SIZE, createWorld, getBlock, setBlock, type VoxelWorld } from './model.ts';
-import { applyPieceRecipe, PIECE_STYLES, type PieceStyle } from './pieces.ts';
+import { applyPieceRecipe, fixSlopeCells, PIECE_STYLES, type PieceStyle } from './pieces.ts';
 import {
   brickTreeShape,
   hash01,
@@ -19,9 +19,16 @@ import {
   VEG,
   VEG_CONIFER_FOREST,
 } from './vegetation.ts';
-import { type RoofColumn, roofColumn, roofPlanes, type RoofTop, roofTop } from './roofs.ts';
+import {
+  type RoofColumn,
+  roofColumn,
+  type RoofCourses,
+  roofCourses,
+  roofPlanes,
+  type RoofTop,
+} from './roofs.ts';
 import { METERS_PER_BRICK, METERS_PER_STUD, PLATES_PER_BRICK } from './scale.ts';
-import { slopeId } from './slopes.ts';
+import { slopeId, TOP_FORM } from './slopes.ts';
 
 export type FeatureKind =
   | 'grass'
@@ -430,6 +437,7 @@ export function stampAreaBuilding(
   const hasCol = (x: number, z: number) =>
     x >= 0 && z >= 0 && x < size && z < size && inside.has(z * size + x);
   const roof = pitchedRoof(b, inside, size, base, toPlates);
+  const material = SLOPE_MATERIALS.indexOf(style.slope);
   for (const c of inside) {
     const cx = c % size;
     const cz = Math.floor(c / size);
@@ -463,7 +471,7 @@ export function stampAreaBuilding(
         brick(row, glazed ? glass : style.wall);
       }
     }
-    const cell = roof?.get(c);
+    const cell = roof?.cells.get(c);
     if (!cell) {
       brick(wallBricks, style.flatRoof);
       continue;
@@ -476,14 +484,33 @@ export function stampAreaBuilding(
       brick(row, perimeter ? style.wall : style.flatRoof);
     }
     const s = cell.top.slope;
-    const material = SLOPE_MATERIALS.indexOf(style.slope);
     brick(cell.top.row, s ? slopeId(material, s.dir, s.form) : style.flatRoof);
   }
+  if (!roof) return;
+  // The stud rows of slope bricks under the next course (REQ-042).
+  for (const { c, row, dir } of roof.studs) {
+    for (let p = 0; p < P; p++) {
+      setBlock(world, (c % size) - half, base + row * P + p, Math.floor(c / size) - half, slopeId(material, dir, TOP_FORM));
+    }
+  }
+  // Cells that do not form a real piece become plain bricks.
+  let x0 = size;
+  let z0 = size;
+  let x1 = 0;
+  let z1 = 0;
+  for (const c of inside) {
+    x0 = Math.min(x0, c % size);
+    x1 = Math.max(x1, c % size);
+    z0 = Math.min(z0, Math.floor(c / size));
+    z1 = Math.max(z1, Math.floor(c / size));
+  }
+  fixSlopeCells(world, x0 - half, z0 - half, x1 - half, z1 - half, base, world.height, P);
 }
 
 /**
- * Top bricks of a pitched roof per column (REQ-041), or null for a flat
- * roof. `fillFrom` is the lowest top row among the column's neighbours.
+ * Top bricks of a pitched roof per column (REQ-041) and the stud rows of
+ * its slope bricks (REQ-042), or null for a flat roof. `fillFrom` is the
+ * lowest top row among the column's neighbours.
  */
 function pitchedRoof(
   b: AreaBuilding,
@@ -491,7 +518,7 @@ function pitchedRoof(
   size: number,
   base: number,
   toPlates: (heightM: number) => number,
-): Map<number, { top: RoofTop; fillFrom: number }> | null {
+): { cells: Map<number, { top: RoofTop; fillFrom: number }>; studs: RoofCourses['studs'] } | null {
   if (b.roof === 1000 || !b.roofs?.length) return null;
   const planes = roofPlanes(b.roofs);
   if (planes.length === 0) return null;
@@ -505,14 +532,7 @@ function pitchedRoof(
     const col = roofColumn(planes, e, n, floorM, METERS_PER_STUD);
     if (col) cols.set(c, col);
   }
-  const tops = new Map<number, RoofTop>();
-  for (const [c, col] of cols) {
-    const step = col.dir < 2 ? 1 : size;
-    tops.set(
-      c,
-      roofTop(col, cols.get(c - step)?.rows ?? null, cols.get(c + step)?.rows ?? null),
-    );
-  }
+  const { tops, studs } = roofCourses(cols, size);
   const result = new Map<number, { top: RoofTop; fillFrom: number }>();
   for (const [c, top] of tops) {
     let fillFrom = top.row;
@@ -522,7 +542,7 @@ function pitchedRoof(
     }
     result.set(c, { top, fillFrom });
   }
-  return result;
+  return { cells: result, studs };
 }
 
 /** Surfaces trees and bushes grow on (REQ-039). */

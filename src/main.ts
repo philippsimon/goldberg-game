@@ -13,7 +13,7 @@ import { Scene } from '@babylonjs/core/scene.js';
 
 import { AREA_MAP, decodeWorld, mapFromQuery } from './map/binary.ts';
 import { BLOCK_IDS, BLOCK_NAMES, type BlockName, blockShape, isSolid, SLOPE_MATERIALS } from './map/blocks.ts';
-import type { SlopeDir } from './map/slopes.ts';
+import { SLOPE_PIECES, type SlopeDir, type SlopeKind } from './map/slopes.ts';
 import { type Piece, PIECE_SIZES, pieceAt, removePiece } from './map/pieces.ts';
 import { placePiece, planPlacement } from './map/placement.ts';
 import { CHUNK_SIZE, getBlock, type VoxelWorld } from './map/model.ts';
@@ -120,23 +120,47 @@ interface PickerSize {
   w: number;
   d: number;
   duplo: boolean;
-  /** Slope bricks (REQ-041): the run is `w`; ridge bricks fall both ways. */
-  slope?: { ridge: boolean; label: string };
+  /**
+   * Real slope and ridge bricks (REQ-041, REQ-042): `w` is the depth
+   * along the fall line, `d` the width (or a ridge's length).
+   */
+  slope?: { kind: SlopeKind; label: string };
+}
+
+/** A real slope or ridge brick for the picker (docs/parts.md). */
+function slopeEntry(kind: SlopeKind, width: number, de: string, en: string): PickerSize {
+  const depth = SLOPE_PIECES[kind].depth;
+  return {
+    w: depth,
+    d: width,
+    duplo: false,
+    // The bar shows the size in front: depth × width, as the parts list.
+    slope: { kind, label: `${de} / ${en}` },
+  };
 }
 
 /**
  * Sizes the picker offers: toy pieces (REQ-030), 2 x 2 and 2 x 4 Duplo
- * bricks counted in Duplo studs (REQ-040), then slope and ridge bricks
- * (REQ-041).
+ * bricks counted in Duplo studs (REQ-040), then real slope and ridge
+ * bricks (REQ-041, REQ-042).
  */
 const PICKER_SIZES: readonly PickerSize[] = [
   ...PIECE_SIZES.map(([w, d]) => ({ w, d, duplo: false })),
   { w: 2, d: 2, duplo: true },
   { w: 2, d: 4, duplo: true },
-  { w: 1, d: 2, duplo: false, slope: { ridge: false, label: 'Schräge 45° / slope 45°' } },
-  { w: 2, d: 2, duplo: false, slope: { ridge: false, label: 'Schräge 33° / slope 33°' } },
-  { w: 3, d: 2, duplo: false, slope: { ridge: false, label: 'Schräge 22° / slope 22°' } },
-  { w: 1, d: 2, duplo: false, slope: { ridge: true, label: 'Firststein / ridge' } },
+  slopeEntry('slope45', 1, 'Schräge 45°', 'slope 45°'),
+  slopeEntry('slope45', 2, 'Schräge 45°', 'slope 45°'),
+  slopeEntry('slope45', 4, 'Schräge 45°', 'slope 45°'),
+  slopeEntry('slope25', 1, 'Schräge 25°', 'slope 25°'),
+  slopeEntry('slope25', 2, 'Schräge 25°', 'slope 25°'),
+  slopeEntry('slope25', 4, 'Schräge 25°', 'slope 25°'),
+  slopeEntry('slope18', 1, 'Schräge 18°', 'slope 18°'),
+  slopeEntry('slope18', 2, 'Schräge 18°', 'slope 18°'),
+  slopeEntry('ridge45', 1, 'First 45°', 'ridge 45°'),
+  slopeEntry('ridge45', 2, 'First 45°', 'ridge 45°'),
+  slopeEntry('ridge45', 4, 'First 45°', 'ridge 45°'),
+  slopeEntry('ridge25', 2, 'First 25°', 'ridge 25°'),
+  slopeEntry('ridge25', 4, 'First 25°', 'ridge 25°'),
 ];
 
 /** First slope entry of PICKER_SIZES. */
@@ -147,7 +171,7 @@ export interface PickerChoice {
   w: number;
   d: number;
   duplo: boolean;
-  slope?: { dir: SlopeDir; ridge: boolean };
+  slope?: { dir: SlopeDir; kind: SlopeKind };
 }
 
 /** Selected material, size, and rotation for placing (REQ-030). */
@@ -184,7 +208,7 @@ class PiecePicker {
       let dir: SlopeDir = Math.abs(fx) > Math.abs(fz) ? (fx > 0 ? 1 : 0) : fz > 0 ? 3 : 2;
       if (this.rotated) dir = (dir ^ 1) as SlopeDir;
       const alongX = dir < 2;
-      return { id, w: alongX ? a : b, d: alongX ? b : a, duplo: false, slope: { dir, ridge: slope.ridge } };
+      return { id, w: alongX ? a : b, d: alongX ? b : a, duplo: false, slope: { dir, kind: slope.kind } };
     }
     // Duplo studs are two toy-brick studs apart.
     const k = duplo ? 2 : 1;

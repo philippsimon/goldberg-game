@@ -13,9 +13,9 @@ import { AREA_MAP, mapFromQuery } from './binary.ts';
 import { BLOCK_IDS, materialOf } from './blocks.ts';
 import { latLonToUtm32 } from './geo.ts';
 import { getBlock, tileAll } from './model.ts';
-import { pieceAt } from './pieces.ts';
+import { pieceAt, tilePieces } from './pieces.ts';
 import { METERS_PER_BRICK, METERS_PER_STUD, PLATES_PER_BRICK as P } from './scale.ts';
-import { isRidge, slopeOf } from './slopes.ts';
+import { SLOPE_PIECES, slopeOf, TOP_FORM } from './slopes.ts';
 
 test('UTM 32 puts the central meridian at 500 km and scales longitude', () => {
   const [e] = latLonToUtm32(48.7, 9);
@@ -217,7 +217,7 @@ test('single trees and bushes are stamped as bricks (REQ-039)', () => {
   assert.ok(bushes > 10, `${bushes} bush columns`);
 });
 
-test('a gable roof from LoD2 roof surfaces is built of slope and ridge bricks (REQ-041)', () => {
+test('a gable roof from LoD2 roof surfaces is built of real slope bricks (REQ-041, REQ-042)', () => {
   const half = 20;
   const n = 2 * half + 1;
   const heights = new Float32Array(n * n).fill(450);
@@ -272,13 +272,27 @@ test('a gable roof from LoD2 roof surfaces is built of slope and ridge bricks (R
     }
     return null;
   };
-  // Across the house (along z): slopes falling to both eaves, a ridge brick
-  // in the middle column, highest at the ridge.
+  // Across the house (along z): slopes falling to both eaves, the stud
+  // row of a slope brick in the middle column, highest at the ridge.
   const slopes = [];
   for (let z = 0; z < 9; z++) slopes.push(slopeOf(top(5, z)!.id));
   assert.equal(slopes[0]!.dir, 3);
   assert.equal(slopes[8]!.dir, 2);
-  assert.ok(isRidge(slopes[4]!.form), 'ridge brick');
+  assert.equal(slopes[4]?.form, TOP_FORM, 'stud row at the ridge');
+  // Every slope cell of the roof is part of a real slope brick.
+  tilePieces(world, () => 'large', P);
+  const depths = new Set(Object.values(SLOPE_PIECES).map((t) => t.depth));
+  for (let x = 0; x < 12; x++) {
+    for (let z = 0; z < 9; z++) {
+      for (let y = 0; y < world.height; y += 1) {
+        const c = slopeOf(getBlock(world, x, y, z));
+        if (!c || c.form === TOP_FORM) continue;
+        const p = pieceAt(world, x, y, z, P)!;
+        const depth = c.dir < 2 ? p.w : p.d;
+        assert.ok(depths.has(depth), `slope cell ${x},${y},${z} in a ${p.w} x ${p.d} piece`);
+      }
+    }
+  }
   assert.equal(materialOf(top(5, 4)!.id), BLOCK_IDS.tile);
   const ridgeTop = (top(5, 4)!.y + 1) * (METERS_PER_BRICK / P);
   const floor = Math.ceil(world.groundTop / P) * P * (METERS_PER_BRICK / P);
