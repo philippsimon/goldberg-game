@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { buildChunkGeometry } from '../render/chunkMesh.ts';
+import { ATLAS_TILES, buildChunkGeometry } from '../render/chunkMesh.ts';
 import { BLOCK_IDS } from './blocks.ts';
 import { createWorld, getBlock, setBlock } from './model.ts';
 import {
@@ -81,7 +81,7 @@ test('seams appear only at piece outlines', () => {
     return new Set(
       geo.uvs
         .filter((_, i) => i % 2 === 0)
-        .map((u) => ((u * 11) % 1).toFixed(4)),
+        .map((u) => ((u * ATLAS_TILES) % 1).toFixed(4)),
     );
   };
   // Separate 1x1 pieces use only seam-edge coordinates; a merged 1x2 also

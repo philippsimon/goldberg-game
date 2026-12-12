@@ -11,7 +11,7 @@ import type { LinesMesh } from '@babylonjs/core/Meshes/linesMesh.js';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh.js';
 import { Scene } from '@babylonjs/core/scene.js';
 
-import { decodeWorld } from './map/binary.ts';
+import { AREA_MAP, decodeWorld, mapFromQuery } from './map/binary.ts';
 import { BLOCK_NAMES, type BlockName, blockShape, isSolid } from './map/blocks.ts';
 import { type Piece, PIECE_SIZES, pieceAt, removePiece } from './map/pieces.ts';
 import { placePiece, planPlacement } from './map/placement.ts';
@@ -89,6 +89,8 @@ const MATERIAL_LABELS: Record<BlockName, string> = {
   dirt: 'Erde (Stein) / dirt',
   gravel: 'Kies / gravel',
   earth: 'Erdreich / earth',
+  sand: 'Sand / sand',
+  playground: 'Spielplatz / playground',
 };
 
 /** Selected material, size, and rotation for placing (REQ-030). */
@@ -417,16 +419,25 @@ async function main(): Promise<void> {
     return;
   }
 
+  // The real Goldberg area (REQ-036) by default; ?map=goldberg loads the
+  // earlier hand-made map.
+  const mapName = mapFromQuery(window.location.search);
   let world: VoxelWorld;
   try {
-    const response = await fetch('maps/goldberg.gmb');
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    world = decodeWorld(new Uint8Array(await response.arrayBuffer()));
+    const response = await fetch(`maps/${mapName}.gmb`);
+    if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`);
+    // Map files are gzip-compressed (REQ-037).
+    const unzipped = response.body.pipeThrough(new DecompressionStream('gzip'));
+    world = decodeWorld(new Uint8Array(await new Response(unzipped).arrayBuffer()));
   } catch {
     showHintError(
       'Karte konnte nicht geladen werden. / The map could not be loaded.',
     );
     return;
+  }
+
+  if (mapName === AREA_MAP) {
+    document.getElementById('attribution')?.classList.remove('hidden');
   }
 
   const pickerBar = document.getElementById('picker');

@@ -16,6 +16,15 @@ import { applyPieceRecipe } from './pieces.ts';
 import { PLATES_PER_BRICK } from './scale.ts';
 
 const MAGIC = 'GMB4';
+
+/** The real-area map (REQ-036), loaded unless ?map= names another. */
+export const AREA_MAP = 'goldberg-area';
+
+/** Map name from `?map=` (kebab-case only), else the area map. */
+export function mapFromQuery(search: string): string {
+  const value = new URLSearchParams(search).get('map');
+  return value && /^[a-z0-9-]+$/.test(value) ? value : AREA_MAP;
+}
 const BASE_HEADER = 4 + 2 + 2 + 2 + 2 + 4 + 1;
 const WINDOW_BYTES = 5;
 const MAX_RUN = 0xffff;

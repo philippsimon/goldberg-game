@@ -1,0 +1,99 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import {
+  type AreaFeature,
+  areaGridSize,
+  compileArea,
+  decodeHeights,
+  encodeHeights,
+  rasterizeSurfaces,
+} from './area.ts';
+import { AREA_MAP, mapFromQuery } from './binary.ts';
+import { BLOCK_IDS } from './blocks.ts';
+import { latLonToUtm32 } from './geo.ts';
+import { getBlock, tileAll } from './model.ts';
+import { pieceAt } from './pieces.ts';
+import { METERS_PER_BRICK, METERS_PER_STUD, PLATES_PER_BRICK as P } from './scale.ts';
+
+test('UTM 32 puts the central meridian at 500 km and scales longitude', () => {
+  const [e] = latLonToUtm32(48.7, 9);
+  assert.ok(Math.abs(e - 500000) < 1e-6);
+  const [e1, n1] = latLonToUtm32(48.7, 9.001);
+  // 0.001 degrees of longitude at 48.7 N is about 73.5 m.
+  assert.ok(Math.abs(e1 - e - 73.5) < 0.5, `${e1 - e}`);
+  assert.ok(n1 > 5_390_000 && n1 < 5_400_000);
+});
+
+test('height grids round-trip to the centimetre', () => {
+  const n = 5;
+  const heights = Float32Array.from({ length: n * n }, (_, i) => 430 + Math.sin(i) * 3);
+  const back = decodeHeights(encodeHeights(heights, n));
+  assert.equal(back.samples, n);
+  heights.forEach((h, i) => assert.ok(Math.abs(back.heights[i]! - h) <= 0.006));
+});
+
+test('surfaces: later kinds cover earlier ones; lines have their width', () => {
+  const size = 64;
+  const m = METERS_PER_STUD;
+  const features: AreaFeature[] = [
+    { kind: 'playground', rings: [[[-5 * m, -5 * m], [5 * m, -5 * m], [5 * m, 5 * m], [-5 * m, 5 * m]]] },
+    { kind: 'street', width: 4 * m, line: [[-20 * m, 0], [20 * m, 0]] },
+  ];
+  const out = rasterizeSurfaces(size, features);
+  const at = (x: number, z: number) => out[(z + 32) * size + (x + 32)];
+  assert.equal(at(0, 0), BLOCK_IDS.street);
+  assert.equal(at(-1, -2), BLOCK_IDS.street);
+  assert.equal(at(0, 3), BLOCK_IDS.playground);
+  assert.equal(at(0, -4), BLOCK_IDS.playground);
+  assert.equal(at(0, 6), BLOCK_IDS.grass);
+  assert.equal(at(-25, 0), BLOCK_IDS.grass);
+  assert.equal(at(18, 0), BLOCK_IDS.street);
+});
+
+test('a compiled area follows the terrain with whole dirt bricks below', () => {
+  const half = 6;
+  const n = 2 * half + 1;
+  // Slope rising 1 m per metre toward the east.
+  const heights = Float32Array.from({ length: n * n }, (_, i) => 400 + (i % n));
+  const world = compileArea({
+    name: 't',
+    halfSize: half,
+    samples: n,
+    heights,
+    features: [{ kind: 'sand', rings: [[[-1, -1], [1, -1], [1, 1], [-1, 1]]] }],
+    depth: 2,
+    headroom: 3,
+  });
+  assert.equal(world.sizeX, areaGridSize(half));
+  tileAll(world);
+  const plate = METERS_PER_BRICK / P;
+  const topAt = (x: number) => {
+    let y = world.height;
+    while (y > 0 && getBlock(world, x, y - 1, 0) === BLOCK_IDS.air) y--;
+    return y;
+  };
+  // Two metres further east is two metres higher, within a plate.
+  const steps = Math.round(2 / METERS_PER_STUD);
+  const rise = (topAt(steps) - topAt(0)) * plate;
+  assert.ok(Math.abs(rise - steps * METERS_PER_STUD) < 2 * plate, `${rise}`);
+  const t = topAt(0);
+  assert.equal(getBlock(world, 0, t - 1, 0), BLOCK_IDS.sand);
+  assert.equal(getBlock(world, 0, t - 2, 0), BLOCK_IDS.earth);
+  assert.equal(getBlock(world, 0, 0, 0), BLOCK_IDS.dirt);
+  // The highest dirt brick is whole: no surface plate cuts it.
+  let y = t - 1;
+  while (getBlock(world, 0, y, 0) !== BLOCK_IDS.dirt) y--;
+  const brick = pieceAt(world, 0, y, 0, P)!;
+  assert.equal(brick.h, P);
+  for (let k = brick.y; k < brick.y + P; k++) {
+    assert.equal(getBlock(world, 0, k, 0), BLOCK_IDS.dirt);
+  }
+  assert.equal(world.groundTop, t);
+});
+
+test('the area map loads unless ?map= names another map', () => {
+  assert.equal(mapFromQuery(''), AREA_MAP);
+  assert.equal(mapFromQuery('?map=goldberg'), 'goldberg');
+  assert.equal(mapFromQuery('?map=../secret'), AREA_MAP);
+});

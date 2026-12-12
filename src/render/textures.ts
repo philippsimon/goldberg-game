@@ -80,6 +80,15 @@ const BLOCK_PIXELS: Partial<Record<BlockName, PixelFn>> = {
     return [base[0] * speck, base[1] * speck, base[2] * speck];
   },
   earth: plastic([96, 66, 44], 0.1),
+  // Sand pits and beaches (REQ-036): speckled light tan.
+  sand: (x, y, rand) => {
+    const base = plastic([222, 198, 140], 0.06)(x, y, rand);
+    const speck = rand() > 0.9 ? 0.88 : 1;
+    return [base[0] * speck, base[1] * speck, base[2] * speck];
+  },
+  // Soft playground surface (REQ-036): a bright azure, unlike the red
+  // sports field.
+  playground: plastic([60, 150, 200]),
 };
 
 /** Representative CSS colors for the piece picker swatch (REQ-030). */
@@ -95,6 +104,8 @@ export const BLOCK_SWATCH: Record<BlockName, string> = {
   dirt: 'rgb(124 88 58)',
   gravel: 'rgb(132 134 136)',
   earth: 'rgb(96 66 44)',
+  sand: 'rgb(222 198 140)',
+  playground: 'rgb(60 150 200)',
 };
 
 /**

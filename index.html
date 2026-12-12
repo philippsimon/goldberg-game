@@ -116,6 +116,17 @@
         font-size: 14px;
         pointer-events: none;
       }
+      /* Map data attribution (REQ-036). */
+      #attribution {
+        position: absolute;
+        right: 4px;
+        bottom: 2px;
+        color: rgba(255, 255, 255, 0.85);
+        text-shadow: 0 0 2px rgba(0, 0, 0, 0.8);
+        font-family: system-ui, sans-serif;
+        font-size: 10px;
+        pointer-events: none;
+      }
       /* Touch overlay (REQ-034). */
       #touch {
         position: absolute;
@@ -243,6 +254,10 @@
     </div>
     <div id="picker"></div>
     <div id="toast" class="hidden"></div>
+    <div id="attribution" class="hidden">
+      Höhen / heights: © LGL, www.lgl-bw.de · Karte / map: © OpenStreetMap-Mitwirkende /
+      contributors
+    </div>
     <div id="debug" class="hidden"></div>
     <div id="touch" class="hidden">
       <div id="stick" aria-label="Laufen / move"><div id="stickKnob"></div></div>

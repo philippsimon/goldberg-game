@@ -19,6 +19,8 @@ export const BLOCK_IDS = {
   dirt: 8,
   gravel: 9,
   earth: 10,
+  sand: 11,
+  playground: 12,
 } as const;
 
 export type BlockName = keyof typeof BLOCK_IDS;
@@ -36,6 +38,8 @@ export const BLOCK_NAMES: readonly BlockName[] = [
   'dirt',
   'gravel',
   'earth',
+  'sand',
+  'playground',
 ];
 
 /** Plate blocks that may lie under a ground surface plate (REQ-028). */
@@ -47,6 +51,8 @@ export const GROUND_BLOCKS: readonly BlockName[] = [
   'street',
   'paved',
   'sport',
+  'sand',
+  'playground',
 ];
 
 export function isSolid(id: number): boolean {
@@ -66,6 +72,8 @@ const PLATE_BLOCKS: ReadonlySet<number> = new Set<number>([
   BLOCK_IDS.sport,
   BLOCK_IDS.gravel,
   BLOCK_IDS.earth,
+  BLOCK_IDS.sand,
+  BLOCK_IDS.playground,
 ]);
 
 export function blockShape(id: number): BlockShape {

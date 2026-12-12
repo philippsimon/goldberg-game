@@ -1,0 +1,20 @@
+# Real Goldberg area (REQ-036), step 1: terrain and ground surfaces.
+# Compiled by `npm run map:generate` from the files in goldberg-area/,
+# which `scripts/import-area.ts` creates from downloaded open data:
+# - heights.bin.gz: LGL Baden-Württemberg DGM1 terrain model, 1 m grid
+#   (Datenlizenz Deutschland, © LGL, www.lgl-bw.de);
+# - features.json: OpenStreetMap ground features
+#   (© OpenStreetMap contributors, ODbL 1.0).
+# Centre (provisional, REQ-036): 48.6980 N, 9.0110 E; 300 m to each side.
+# Import command used:
+#   npx tsx scripts/import-area.ts --osm <map.osm> --dgm <dgm1 dir>
+#     --lat 48.6980 --lon 9.0110 --half 300 --name goldberg-area
+
+name: goldberg-area
+type: area
+# Diggable ground below the lowest point and free space above the
+# highest point, metres.
+depth: 10
+headroom: 30
+heights: goldberg-area/heights.bin.gz
+features: goldberg-area/features.json
