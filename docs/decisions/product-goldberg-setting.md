@@ -29,10 +29,10 @@ school.
 
 - Git history still contains the earlier wording. Rewriting published
   history would need a force push, which the project rules forbid; the
-  owner can decide that separately.
+  owner decided on 2026-12-12 to leave the history as it is.
 - The map geometry is unchanged; publishing real-world layouts still
   needs the permission review in REQ-003.
 
 ## Open questions
 
-- Should the existing history be rewritten? (Owner)
+- None.
