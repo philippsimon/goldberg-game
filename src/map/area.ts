@@ -849,8 +849,8 @@ function plantAreaTrees(
   const plant = (c: number, p: Plant) => {
     const x = (c % size) - half;
     const z = Math.floor(c / size) - half;
-    if (p.kind === 'bush') stampBush(world, x, z, tops[c]!, p.variant, surfaces[c]!);
-    else stampTree(world, x, z, tops[c]!, p, surfaces[c]!);
+    if (p.kind === 'bush') stampBush(world, x, z, tops[c]!, p.variant);
+    else stampTree(world, x, z, tops[c]!, p);
   };
   for (let c = 0; c < size * size; c++) {
     if (!veg[c] || buildings[c] || !PLANTABLE.has(surfaces[c]!)) continue;
@@ -884,9 +884,11 @@ function plantAreaTrees(
 }
 
 /** First brick-aligned layer at or above `top`; plates fill the gap. */
-function alignedBase(world: VoxelWorld, x: number, z: number, top: number, fill: number): number {
+function alignedBase(world: VoxelWorld, x: number, z: number, top: number): number {
   const base = Math.ceil(top / PLATES_PER_BRICK) * PLATES_PER_BRICK;
-  for (let y = top; y < base; y++) setBlock(world, x, y, z, fill);
+  // The trunk reaches down to the ground, not the ground up to the trunk
+  // (REQ-049).
+  for (let y = top; y < base; y++) setBlock(world, x, y, z, BLOCK_IDS.wood);
   return base;
 }
 
@@ -906,12 +908,11 @@ export function stampTree(
   z: number,
   top: number,
   plant: Plant,
-  surface: number,
 ): void {
   const P = PLATES_PER_BRICK;
   const shape = brickTreeShape(plant.variant);
   const conifer = plant.kind === 'conifer';
-  const base = alignedBase(world, x, z, top, surface);
+  const base = alignedBase(world, x, z, top);
   const trunk = conifer ? shape.trunk - 2 : shape.trunk;
   const crown = conifer ? shape.crown + 4 : shape.crown;
   for (let b = 0; b < trunk + crown - 1; b++) {
@@ -934,17 +935,19 @@ export function stampTree(
   }
 }
 
-/** A bush (REQ-039): two to three studs wide, two bricks of leaves. */
+/**
+ * A bush (REQ-039): two to three studs wide, two bricks of leaves on a
+ * short stem down to the ground (REQ-049).
+ */
 export function stampBush(
   world: VoxelWorld,
   x: number,
   z: number,
   top: number,
   variant: number,
-  surface: number,
 ): void {
   const w = 2 + (variant % 2);
-  const base = alignedBase(world, x, z, top, surface);
+  const base = alignedBase(world, x, z, top);
   for (let dz = 0; dz < w; dz++) {
     for (let dx = 0; dx < w; dx++) {
       const corner = (dx === 0 || dx === w - 1) && (dz === 0 || dz === w - 1);

@@ -197,10 +197,10 @@ test('single trees and bushes are stamped as bricks (REQ-039)', () => {
     headroom: 40,
   });
   const top = world.groundTop;
-  // A wood trunk on whole bricks (plates of ground fill up to them), and
-  // leaves around it higher up.
+  // A wood trunk from the ground (wood plates up to whole bricks,
+  // REQ-049), and leaves around it higher up.
   const base = Math.ceil(top / P) * P;
-  for (let y = top; y < base; y++) assert.equal(getBlock(world, 0, y, 0), BLOCK_IDS.grass);
+  for (let y = top; y < base; y++) assert.equal(getBlock(world, 0, y, 0), BLOCK_IDS.wood);
   assert.equal(getBlock(world, 0, base, 0), BLOCK_IDS.wood);
   assert.equal(getBlock(world, 0, base + 5 * P, 0), BLOCK_IDS.wood);
   let leaves = 0;
