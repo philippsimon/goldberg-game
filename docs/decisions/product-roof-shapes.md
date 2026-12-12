@@ -56,7 +56,6 @@ elements.
 
 ## Open questions
 
-- Whether all buildings of the area should be added at once now that
-  roofs can be shown (the reviewed steps of at most two stay until the
-  owner decides).
+- Answered on 2026-12-12: buildings keep coming in reviewed steps, now
+  five per step, nearest to the school first (REQ-036).
 - Duplo slope bricks for the surroundings (proposed follow-up).
