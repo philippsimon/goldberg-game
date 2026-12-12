@@ -1,0 +1,130 @@
+/**
+ * Messages between the game and the multiplayer test server (REQ-058 to
+ * REQ-065): plain JSON over WebSocket. No message carries free text:
+ * names are generated, there is no chat (REQ-059).
+ */
+
+import type { Piece } from '../map/pieces.ts';
+
+export const DEFAULT_SERVER = 'ws://localhost:8787';
+export const MIN_PLAYERS = 2;
+export const MAX_PLAYERS = 8;
+export const MIN_MINUTES = 5;
+export const MAX_MINUTES = 10;
+/** Lives per player (REQ-062, proposed). */
+export const LIVES = 3;
+/** Seconds a soaked player waits before coming back (proposed). */
+export const SOAKED_SECONDS = 4;
+
+export type Season = 'summer' | 'winter';
+
+/** Teddy fur colours, one per player slot. */
+export const TEDDY_COLORS: ReadonlyArray<readonly [number, number, number]> = [
+  [150, 100, 60],
+  [200, 160, 90],
+  [110, 110, 120],
+  [190, 120, 140],
+  [120, 150, 190],
+  [140, 170, 110],
+  [210, 210, 200],
+  [90, 70, 60],
+];
+
+/** Generated player names (German / English), no free text (REQ-059). */
+export const COLOR_NAMES: readonly string[] = [
+  'Braun / brown',
+  'Honig / honey',
+  'Grau / grey',
+  'Rosa / pink',
+  'Blau / blue',
+  'Grün / green',
+  'Weiß / white',
+  'Dunkel / dark',
+];
+
+export interface PlayerInfo {
+  id: number;
+  /** Colour slot: name and fur colour. */
+  slot: number;
+  lives: number;
+  hits: number;
+  host: boolean;
+}
+
+/** A change to the world in a round (REQ-060). */
+export type Edit = { op: 'place'; piece: Piece } | { op: 'break'; x: number; y: number; z: number };
+
+export interface Pose {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  /** Horizontal speed and whether in the air, for the animation. */
+  speed: number;
+  air: boolean;
+}
+
+export interface Throw {
+  kind: Season;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+}
+
+export type ClientMessage =
+  | { t: 'create'; maxPlayers: number; minutes: number; season: Season }
+  | { t: 'join'; code: string }
+  | { t: 'start' }
+  | { t: 'pos'; pose: Pose }
+  | { t: 'edit'; edit: Edit }
+  | { t: 'throw'; throw: Throw }
+  | { t: 'hit'; target: number }
+  | { t: 'leave' };
+
+export type JoinError = 'unknown' | 'full' | 'started' | 'invalid';
+
+export type ServerMessage =
+  | {
+      t: 'joined';
+      code: string;
+      you: number;
+      maxPlayers: number;
+      minutes: number;
+      season: Season;
+      players: PlayerInfo[];
+      edits: Edit[];
+      /** Milliseconds left when the round is running. */
+      remaining: number | null;
+    }
+  | { t: 'error'; reason: JoinError | 'not-host' | 'too-few' }
+  | { t: 'players'; players: PlayerInfo[] }
+  | { t: 'started'; remaining: number }
+  | { t: 'pos'; id: number; pose: Pose }
+  | { t: 'edit'; id: number; edit: Edit }
+  | { t: 'throw'; id: number; throw: Throw }
+  | { t: 'hit'; by: number; target: number; lives: number; hits: number }
+  | { t: 'ended'; ranking: Array<{ id: number; slot: number; hits: number }> }
+  | { t: 'left'; id: number };
+
+/** A random six-digit code not in use (REQ-059). */
+export function newCode(taken: (code: string) => boolean, random: () => number = Math.random): string {
+  for (;;) {
+    const code = String(Math.floor(random() * 1_000_000)).padStart(6, '0');
+    if (!taken(code)) return code;
+  }
+}
+
+/** Whether a typed code has the right form. */
+export function validCode(code: string): boolean {
+  return /^\d{6}$/.test(code);
+}
+
+/** Players sorted for the ranking: most hits first (REQ-065). */
+export function ranking(players: readonly PlayerInfo[]): Array<{ id: number; slot: number; hits: number }> {
+  return [...players]
+    .sort((a, b) => b.hits - a.hits || a.slot - b.slot)
+    .map((p) => ({ id: p.id, slot: p.slot, hits: p.hits }));
+}
