@@ -160,6 +160,51 @@ export function placeTrees(classes: Uint8Array, s: number, spacing = 5): Array<[
   return out;
 }
 
+/**
+ * Bush points (hedges, shrubs in gardens) in tree cells that no tree crown
+ * covers: at least `clear` metres from every tree and `spacing` metres
+ * apart (proposed), scanned row by row so the result is reproducible.
+ */
+export function placeBushes(
+  classes: Uint8Array,
+  s: number,
+  trees: ReadonlyArray<readonly [number, number]>,
+  spacing = 2.5,
+  clear = 3.5,
+): Array<[number, number]> {
+  const half = (s - 1) / 2;
+  const cellOf = (x: number, z: number) => `${Math.floor(x / 4)},${Math.floor(z / 4)}`;
+  const near = new Map<string, Array<readonly [number, number]>>();
+  const add = (p: readonly [number, number]) => {
+    const k = cellOf(p[0], p[1]);
+    near.set(k, [...(near.get(k) ?? []), p]);
+  };
+  const within = (x: number, z: number, r: number, pts: Map<string, Array<readonly [number, number]>>) => {
+    const reach = Math.ceil(r / 4);
+    for (let dz = -reach; dz <= reach; dz++) {
+      for (let dx = -reach; dx <= reach; dx++) {
+        for (const [px, pz] of pts.get(cellOf(x + dx * 4, z + dz * 4)) ?? []) {
+          if ((px - x) ** 2 + (pz - z) ** 2 < r * r) return true;
+        }
+      }
+    }
+    return false;
+  };
+  for (const t of trees) add(t);
+  const bushes = new Map<string, Array<readonly [number, number]>>();
+  const out: Array<[number, number]> = [];
+  for (let c = 0; c < s * s; c++) {
+    if (classes[c] !== GROUND.tree) continue;
+    const x = (c % s) - half;
+    const z = Math.floor(c / s) - half;
+    if (within(x, z, clear, near) || within(x, z, spacing, bushes)) continue;
+    out.push([x, z]);
+    const k = cellOf(x, z);
+    bushes.set(k, [...(bushes.get(k) ?? []), [x, z]]);
+  }
+  return out;
+}
+
 // --- Ground file "GGR1": u16 samples per side, then one class byte per
 // cell, row by row from the south-west, like the height grid.
 

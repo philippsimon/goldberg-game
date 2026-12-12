@@ -68,6 +68,18 @@ interface AreaDefinition {
   };
 }
 
+/** Tree and bush points from aerial photos (REQ-045). */
+function photoPlants(path: string): {
+  photoTrees: Array<[number, number]>;
+  photoBushes: Array<[number, number]>;
+} {
+  const data = JSON.parse(readFileSync(path, 'utf8')) as {
+    trees: Array<[number, number]>;
+    bushes?: Array<[number, number]>;
+  };
+  return { photoTrees: data.trees, photoBushes: data.bushes ?? [] };
+}
+
 /** Ground classes of an area, checked against its height grid. */
 function groundOf(path: string, samples: number): Uint8Array {
   const ground = decodeGround(gunzipSync(readFileSync(path)));
@@ -159,12 +171,7 @@ function compileSource(source: string): { name: string; world: VoxelWorld } {
         buildings,
         ...(def.sportFences ? { sportFences: def.sportFences } : {}),
         ...(def.ground ? { ground: groundOf(`maps/${def.ground}`, grid.samples) } : {}),
-        ...(def.photoTrees
-          ? {
-              photoTrees: (JSON.parse(readFileSync(`maps/${def.photoTrees}`, 'utf8')) as { trees: Array<[number, number]> })
-                .trees,
-            }
-          : {}),
+        ...(def.photoTrees ? photoPlants(`maps/${def.photoTrees}`) : {}),
         depth: def.depth,
         headroom: def.headroom,
         ...(datum === undefined ? {} : { datum }),

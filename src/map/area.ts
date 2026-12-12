@@ -199,6 +199,8 @@ export interface AreaSource {
   ground?: Uint8Array;
   /** Tree points from aerial photos, metres [east, north] (REQ-045). */
   photoTrees?: Array<[number, number]>;
+  /** Bush points from aerial photos, metres [east, north] (REQ-045). */
+  photoBushes?: Array<[number, number]>;
   /**
    * Fences around sports grounds of at least `minArea` square metres
    * (REQ-043): `elements` lattice fence elements, two bricks each, stacked.
@@ -771,6 +773,7 @@ function plantAreaTrees(
   surfaces: Uint8Array,
   veg: Uint8Array,
   tops: Uint16Array,
+  bushes: ReadonlyArray<readonly [number, number]> = [],
 ): void {
   const size = world.sizeX;
   const half = size / 2;
@@ -807,6 +810,15 @@ function plantAreaTrees(
         variant: Math.floor(hash01(cx, cz, 78) * 256),
       });
     }
+  }
+  // Hedges and shrubs from the aerial photos (REQ-045).
+  for (const [x, z] of bushes) {
+    const cx = Math.floor(gx(x));
+    const cz = Math.floor(gx(z));
+    if (cx < 0 || cz < 0 || cx + 3 >= size || cz + 3 >= size) continue;
+    const c = cz * size + cx;
+    if (buildings[c] || NO_TREE.has(surfaces[c]!)) continue;
+    plant(c, { kind: 'bush', variant: Math.floor(hash01(cx, cz, 79) * 256) });
   }
 }
 
@@ -972,7 +984,14 @@ export function compileArea(src: AreaSource): VoxelWorld {
       }
     }
   }
-  plantAreaTrees(world, withPhotoTrees(src.features, src.photoTrees), surfaces, veg, tops);
+  plantAreaTrees(
+    world,
+    withPhotoTrees(src.features, src.photoTrees),
+    surfaces,
+    veg,
+    tops,
+    src.photoBushes,
+  );
   if (src.sportFences) stampSportFences(world, src.features, tops, src.sportFences);
   const toPlates = plateLayerOf(src.depth, minH);
   // One roof angle per building, over all its parts (REQ-041).

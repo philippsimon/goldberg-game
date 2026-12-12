@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { classifyGround, decodeGround, encodeGround, GROUND, PHOTO_PX, placeTrees } from './ground.ts';
+import {
+  classifyGround,
+  decodeGround,
+  encodeGround,
+  GROUND,
+  PHOTO_PX,
+  placeBushes,
+  placeTrees,
+} from './ground.ts';
 
 /** Photo pixels for `s` x `s` cells, each cell one RGBI colour (plus optional noise). */
 function photo(s: number, cell: (x: number, z: number) => [number, number, number, number], noise = 0): Uint8Array {
@@ -41,4 +49,17 @@ test('photo trees keep their spacing and the ground file round-trips (REQ-045)',
   const back = decodeGround(encodeGround(classes, s));
   assert.equal(back.samples, s);
   assert.deepEqual(back.classes, classes);
+});
+
+test('photo bushes fill crown cells away from the trees (REQ-045)', () => {
+  const s = 21;
+  const classes = new Uint8Array(s * s).fill(GROUND.tree);
+  const trees: Array<[number, number]> = [[0, 0]];
+  const bushes = placeBushes(classes, s, trees, 2.5, 3.5);
+  assert.ok(bushes.length > 10);
+  for (const [x, z] of bushes) assert.ok(x * x + z * z >= 3.5 * 3.5);
+  for (const [i, a] of bushes.entries()) {
+    for (const b of bushes.slice(i + 1)) assert.ok((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 >= 2.5 * 2.5);
+  }
+  assert.equal(placeBushes(new Uint8Array(s * s).fill(GROUND.grass), s, []).length, 0);
 });

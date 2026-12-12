@@ -3,7 +3,7 @@
  * DOP20 RGBI (Datenlizenz Deutschland, © LGL, www.lgl-bw.de) for the area
  * of `maps/<name>/heights.bin.gz`:
  * - maps/<name>/ground.bin.gz: one class per 1 m cell (src/map/ground.ts);
- * - maps/<name>/trees.json: tree points [east, north] in metres.
+ * - maps/<name>/trees.json: tree and bush points [east, north] in metres.
  *
  * The photos stay outside the repository. Get the 2 km tiles
  * dop20rgbi_32_<E>_<N>_2_bw.zip from https://opengeodata.lgl-bw.de/ and
@@ -18,7 +18,7 @@ import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 
 import { latLonToUtm32 } from '../src/map/geo.ts';
-import { classifyGround, encodeGround, PHOTO_PX, placeTrees } from '../src/map/ground.ts';
+import { classifyGround, encodeGround, PHOTO_PX, placeBushes, placeTrees } from '../src/map/ground.ts';
 
 function arg(name: string, fallback?: string): string {
   const i = process.argv.indexOf(`--${name}`);
@@ -90,9 +90,10 @@ for (let k = 3; k < pixels.length; k += 4) if (pixels[k - 3] === 0 && pixels[k] 
 if (empty > pixels.length / 4 / 100) throw new Error(`photo tiles cover too little of the area (${empty} empty pixels)`);
 
 const classes = classifyGround(pixels, s);
-const trees = placeTrees(classes, s).map(([x, z]) => [x, z]);
+const trees = placeTrees(classes, s);
+const bushes = placeBushes(classes, s, trees);
 writeFileSync(`maps/${name}/ground.bin.gz`, gzipSync(encodeGround(classes, s), { level: 9 }));
-writeFileSync(`maps/${name}/trees.json`, `${JSON.stringify({ trees })}\n`);
+writeFileSync(`maps/${name}/trees.json`, `${JSON.stringify({ trees, bushes })}\n`);
 const counts = new Array(6).fill(0);
 for (const c of classes) counts[c]++;
-console.log(`ground classes ${counts.join(' ')}, ${trees.length} trees`);
+console.log(`ground classes ${counts.join(' ')}, ${trees.length} trees, ${bushes.length} bushes`);
