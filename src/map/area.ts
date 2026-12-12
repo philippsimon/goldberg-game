@@ -730,7 +730,7 @@ export function stampAreaBuilding(
 }
 
 /** Roof-only structures (REQ-052): ALKIS use 51009_1610, Überdachung. */
-export function isCanopy(b: Pick<AreaBuilding, 'use'>): boolean {
+export function isCanopy(b: { use?: string | undefined }): boolean {
   return b.use === CANOPY_USE;
 }
 

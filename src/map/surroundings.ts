@@ -11,6 +11,7 @@ import {
   type AreaFeature,
   buildingStyle,
   forEachInRings,
+  isCanopy,
   KIND_BLOCK,
   KIND_ORDER,
   strokeSegment,
@@ -421,6 +422,9 @@ export function generateTile(
     (j * TILE_STUDS + (Math.floor(c / n) + 0.5) * DUPLO_STUDS - src.halfStuds) * METERS_PER_STUD,
   ];
   for (const b of index.buildings.get(key) ?? []) {
+    // Roof-only structures (REQ-052) cannot stand on posts in a height
+    // field of Duplo cells: left out rather than shown as solid blocks.
+    if (isCanopy({ use: b.u })) continue;
     const flat = toDuplo(src.toPlates(b.g + b.h));
     const cells: number[] = [];
     forEachInRings(n, b.r.map((r) => r.map(([x, z]) => [cellX(x), cellZ(z)])), (c) => {

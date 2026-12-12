@@ -277,3 +277,17 @@ test('Duplo cells join into staggered 2 x 4 bricks (REQ-040)', () => {
   assert.deepEqual(duploPartner(4, 7, 1), [4, 6]);
   assert.deepEqual(duploPartner(4, 6, 1), [4, 7]);
 });
+
+test('roof-only structures are left out of the Duplo surroundings (REQ-052)', () => {
+  const m = METERS_PER_STUD * DUPLO_STUDS;
+  const at = (cells: number) => cells * m - TILE_STUDS * METERS_PER_STUD;
+  const ring: Array<[number, number]> = [
+    [at(10), at(10)],
+    [at(20), at(10)],
+    [at(20), at(20)],
+    [at(10), at(20)],
+  ];
+  const src = source({ buildings: [{ g: 380, h: 3, r: [ring], u: '51009_1610' }] });
+  const tile = generateTile(src, indexSources(src), 0, 0);
+  assert.notEqual(tile.topId[15 * TILE_CELLS + 15], BLOCK_IDS.roof);
+});
