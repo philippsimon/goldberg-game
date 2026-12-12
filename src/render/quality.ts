@@ -1,0 +1,91 @@
+/**
+ * Graphics quality levels and automatic low-performance detection
+ * (REQ-031). Pure so the switching rules can be unit-tested.
+ */
+
+export type Quality = 'high' | 'low';
+
+export interface QualitySettings {
+  /** Draw studs (within the stud distance). */
+  studs: boolean;
+  /** Babylon hardware scaling level: 1 = full resolution, higher = fewer pixels. */
+  hardwareScaling: number;
+}
+
+export const QUALITY_SETTINGS: Record<Quality, QualitySettings> = {
+  high: { studs: true, hardwareScaling: 1 },
+  // Proposed: no studs and about 64 % of the pixels (1 / 1.25²).
+  low: { studs: false, hardwareScaling: 1.25 },
+};
+
+export const QUALITY_LABELS: Record<Quality, string> = {
+  high: 'Grafik: hoch / graphics: high',
+  low: 'Grafik: niedrig / graphics: low',
+};
+
+/** Quality forced by `?quality=low|high` in the address, if any. */
+export function qualityFromQuery(search: string): Quality | null {
+  const value = new URLSearchParams(search).get('quality');
+  return value === 'low' || value === 'high' ? value : null;
+}
+
+/**
+ * Watches frame times and reports when the device is too slow for high
+ * quality (proposed thresholds): average below `startFps` over the start
+ * window (after a warm-up for loading and stud building), or below
+ * `sustainedFps` over any later `sustainedMs` window.
+ */
+export class FrameRateMonitor {
+  private elapsed = 0;
+  private startFrames = 0;
+  private startTime = 0;
+  private window: number[] = [];
+  private windowTime = 0;
+  private tripped = false;
+
+  constructor(
+    private readonly options = {
+      warmupMs: 1000,
+      startMs: 2000,
+      startFps: 40,
+      sustainedMs: 3000,
+      sustainedFps: 30,
+    },
+  ) {}
+
+  /**
+   * Feed one frame's duration; returns true once, when it is too slow.
+   * Gaps over half a second (tab hidden, debugger, window drag) are pauses,
+   * not slowness, and are ignored.
+   */
+  frame(dtMs: number): boolean {
+    if (this.tripped || dtMs <= 0 || dtMs > 500) return false;
+    const o = this.options;
+    this.elapsed += dtMs;
+    if (this.elapsed <= o.warmupMs) return false;
+    if (this.elapsed <= o.warmupMs + o.startMs) {
+      this.startFrames++;
+      this.startTime += dtMs;
+      if (this.elapsed + dtMs > o.warmupMs + o.startMs) {
+        const fps = (this.startFrames * 1000) / this.startTime;
+        if (fps < o.startFps) return this.trip();
+      }
+      return false;
+    }
+    this.window.push(dtMs);
+    this.windowTime += dtMs;
+    while (this.windowTime - this.window[0]! >= o.sustainedMs) {
+      this.windowTime -= this.window.shift()!;
+    }
+    if (this.windowTime >= o.sustainedMs) {
+      const fps = (this.window.length * 1000) / this.windowTime;
+      if (fps < o.sustainedFps) return this.trip();
+    }
+    return false;
+  }
+
+  private trip(): boolean {
+    this.tripped = true;
+    return true;
+  }
+}

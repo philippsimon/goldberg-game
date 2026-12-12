@@ -71,6 +71,19 @@
         border-radius: 4px;
         border: 2px solid rgba(255, 255, 255, 0.8);
       }
+      #toast {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, 40px);
+        padding: 6px 12px;
+        border-radius: 6px;
+        background: rgba(0, 0, 0, 0.6);
+        color: #fff;
+        font-family: system-ui, sans-serif;
+        font-size: 14px;
+        pointer-events: none;
+      }
       .hidden {
         display: none;
       }
@@ -81,12 +94,13 @@
     <div id="hint">
       Klicken zum Spielen – Laufen: W A S D, Springen: Leertaste, Umsehen: Maus,
       Abbauen: Linksklick, Setzen: Rechtsklick, Größe: 1–7, Material: Q/E oder
-      Mausrad, Drehen: R, Beenden: Esc<br />
+      Mausrad, Drehen: R, Grafik: G, Beenden: Esc<br />
       Click to play – move: W A S D, jump: Space, look: mouse, break: left
       click, place: right click, size: 1–7, material: Q/E or wheel, rotate: R,
-      exit: Esc
+      graphics: G, exit: Esc
     </div>
     <div id="picker"></div>
+    <div id="toast" class="hidden"></div>
     <div id="crosshair" class="hidden"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

@@ -39,6 +39,13 @@ import {
   chunkCount,
   chunkDistance,
 } from './render/chunkMesh.ts';
+import {
+  FrameRateMonitor,
+  type Quality,
+  QUALITY_LABELS,
+  QUALITY_SETTINGS,
+  qualityFromQuery,
+} from './render/quality.ts';
 import { BLOCK_SWATCH, createAtlasMaterial } from './render/textures.ts';
 
 const MAX_PITCH = Math.PI / 2 - 0.01;
@@ -560,8 +567,43 @@ async function main(): Promise<void> {
     crosshair?.classList.toggle('hidden', !locked());
   });
 
+  // Graphics quality (REQ-031): forced by ?quality=, toggled with G, or
+  // lowered automatically once when the frame rate stays low.
+  const toast = document.getElementById('toast');
+  let toastTimer = 0;
+  const forced = qualityFromQuery(window.location.search);
+  let quality: Quality = forced ?? 'high';
+  let autoQuality = forced === null;
+  const applyQuality = (q: Quality, announce: boolean): void => {
+    quality = q;
+    const settings = QUALITY_SETTINGS[q];
+    game.renderer.studsEnabled = settings.studs;
+    engine.setHardwareScalingLevel(settings.hardwareScaling);
+    if (announce && toast) {
+      toast.textContent = QUALITY_LABELS[q];
+      toast.classList.remove('hidden');
+      window.clearTimeout(toastTimer);
+      toastTimer = window.setTimeout(() => toast.classList.add('hidden'), 2500);
+    }
+  };
+  applyQuality(quality, forced !== null);
+  window.addEventListener('keydown', (e) => {
+    if (e.code !== 'KeyG') return;
+    autoQuality = false;
+    applyQuality(quality === 'high' ? 'low' : 'high', true);
+  });
+  const monitor = new FrameRateMonitor();
+
   engine.runRenderLoop(() => {
     game.scene.render();
+    if (
+      autoQuality &&
+      quality === 'high' &&
+      !document.hidden &&
+      monitor.frame(engine.getDeltaTime())
+    ) {
+      applyQuality('low', true);
+    }
   });
   window.addEventListener('resize', () => {
     engine.resize();
@@ -598,6 +640,7 @@ async function main(): Promise<void> {
       drawnTriangles: game.scene.getActiveIndices() / 3,
       activeMeshes: game.scene.getActiveMeshes().length,
       fps: Math.round(engine.getFps()),
+      quality,
       ...game.renderer.stats(),
     }),
     getWorldInfo: () => ({
