@@ -89,6 +89,10 @@ const BLOCK_PIXELS: Partial<Record<BlockName, PixelFn>> = {
   // Soft playground surface (REQ-036): a bright azure, unlike the red
   // sports field.
   playground: plastic([60, 150, 200]),
+  // Surroundings (REQ-038): dark green forest canopy, ochre fields, water.
+  leaves: plastic([46, 104, 52], 0.1),
+  field: plastic([196, 170, 92], 0.08),
+  water: plastic([58, 116, 186], 0.05),
 };
 
 /** Representative CSS colors for the piece picker swatch (REQ-030). */
@@ -106,6 +110,9 @@ export const BLOCK_SWATCH: Record<BlockName, string> = {
   earth: 'rgb(96 66 44)',
   sand: 'rgb(222 198 140)',
   playground: 'rgb(60 150 200)',
+  leaves: 'rgb(46 104 52)',
+  field: 'rgb(196 170 92)',
+  water: 'rgb(58 116 186)',
 };
 
 /**

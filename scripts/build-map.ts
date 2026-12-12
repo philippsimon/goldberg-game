@@ -6,7 +6,8 @@
  * --check verifies the compiled output is up to date without writing.
  */
 
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { parse } from 'yaml';
 
@@ -15,7 +16,22 @@ import {
   type AreaFeature,
   compileArea,
   decodeHeights,
+  plateLayerOf,
 } from '../src/map/area.ts';
+import { METERS_PER_STUD } from '../src/map/scale.ts';
+import {
+  addToOverview,
+  createOverview,
+  decodeHeightGrid,
+  encodeOverview,
+  encodeTile,
+  generateTile,
+  gridMinimum,
+  indexSources,
+  type SurroundingsBuilding,
+  type SurroundingsMeta,
+  tilesPerSide,
+} from '../src/map/surroundings.ts';
 import { encodeWorld } from '../src/map/binary.ts';
 import { compileMap, type MapDefinition } from '../src/map/compile.ts';
 import type { VoxelWorld } from '../src/map/model.ts';
@@ -33,7 +49,25 @@ interface AreaDefinition {
   /** LoD2 building file and the buildings (ids, with all parts) to build. */
   buildingData?: string;
   buildings?: string[];
+  /** Duplo-size surroundings (REQ-038) generated into public/maps/<name>/. */
+  surroundings?: {
+    halfStuds: number;
+    heights: string;
+    features: string;
+    buildings: string;
+  };
 }
+
+/** Surroundings to generate after the area's voxel map. */
+interface PendingSurroundings {
+  def: NonNullable<AreaDefinition['surroundings']>;
+  name: string;
+  innerHalfStuds: number;
+  toPlates: (h: number) => number;
+  hashInput: string;
+  grid: ReturnType<typeof decodeHeightGrid>;
+}
+const pending: PendingSurroundings[] = [];
 
 function compileSource(source: string): { name: string; world: VoxelWorld } {
   const def = parse(readFileSync(source, 'utf8')) as MapDefinition | AreaDefinition;
@@ -63,9 +97,32 @@ function compileSource(source: string): { name: string; world: VoxelWorld } {
         buildings = buildings.concat(parts);
       }
     }
-    return {
-      name: def.name,
-      world: compileArea({
+    let datum: number | undefined;
+    if (def.surroundings) {
+      const sur = def.surroundings;
+      const grid = decodeHeightGrid(gunzipSync(readFileSync(`maps/${sur.heights}`)));
+      let innerMin = Infinity;
+      for (const h of grid.heights) innerMin = Math.min(innerMin, h);
+      for (const h of decodeHeights(gunzipSync(readFileSync(`maps/${def.heights}`))).heights) {
+        innerMin = Math.min(innerMin, h);
+      }
+      datum = Math.floor(Math.min(innerMin, gridMinimum(grid)));
+      const hash = createHash('sha256');
+      for (const f of [sur.heights, sur.features, sur.buildings]) hash.update(readFileSync(`maps/${f}`));
+      for (const f of ['src/map/surroundings.ts', 'src/map/area.ts', 'src/map/scale.ts']) {
+        hash.update(readFileSync(f));
+      }
+      hash.update(JSON.stringify({ datum, depth: def.depth, sur }));
+      pending.push({
+        def: sur,
+        name: def.name,
+        innerHalfStuds: 0,
+        toPlates: plateLayerOf(def.depth, datum),
+        hashInput: hash.digest('hex'),
+        grid,
+      });
+    }
+    const world = compileArea({
         name: def.name,
         halfSize: data.halfSize,
         samples: grid.samples,
@@ -74,8 +131,11 @@ function compileSource(source: string): { name: string; world: VoxelWorld } {
         buildings,
         depth: def.depth,
         headroom: def.headroom,
-      }),
-    };
+        ...(datum === undefined ? {} : { datum }),
+      });
+    const last = pending[pending.length - 1];
+    if (last && last.name === def.name) last.innerHalfStuds = world.sizeX / 2;
+    return { name: def.name, world };
   }
   return { name: def.name, world: compileMap(def as MapDefinition) };
 }
@@ -107,3 +167,69 @@ for (const file of readdirSync('maps').filter((f) => f.endsWith('.yaml')).sort()
     );
   }
 }
+
+/**
+ * Generate the Duplo surroundings tiles, overview and meta file (REQ-038).
+ * Skipped when the meta file already names the same source hash.
+ */
+function generateSurroundings(p: PendingSurroundings): void {
+  const dir = `${OUT_DIR}/${p.name}`;
+  const metaFile = `${dir}/meta.json`;
+  const current = existsSync(metaFile)
+    ? (JSON.parse(readFileSync(metaFile, 'utf8')) as SurroundingsMeta)
+    : null;
+  if (current?.hash === p.hashInput) {
+    console.log(`${dir}/ is up to date.`);
+    return;
+  }
+  if (check) throw new Error(`${dir}/: missing or stale; run npm run map:generate`);
+  const read = <T>(f: string): T =>
+    JSON.parse(gunzipSync(readFileSync(`maps/${f}`)).toString('utf8')) as T;
+  const src = {
+    halfStuds: p.def.halfStuds,
+    innerHalfStuds: p.innerHalfStuds,
+    grid: p.grid,
+    features: read<{ features: AreaFeature[] }>(p.def.features).features,
+    buildings: read<{ buildings: SurroundingsBuilding[] }>(p.def.buildings).buildings,
+    toPlates: p.toPlates,
+  };
+  const gridHalf = ((p.grid.samples - 1) * p.grid.step) / 2;
+  if (gridHalf < src.halfStuds * METERS_PER_STUD) {
+    throw new Error(`${p.name}: surroundings heights do not cover halfStuds`);
+  }
+  const started = Date.now();
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  const index = indexSources(src);
+  const n = tilesPerSide(src.halfStuds);
+  const overview = createOverview(src.halfStuds);
+  const tiles: string[] = [];
+  let bytes = 0;
+  for (let j = 0; j < n; j++) {
+    for (let i = 0; i < n; i++) {
+      const tile = generateTile(src, index, i, j);
+      if (!tile.topId.some((id) => id !== 0)) continue;
+      addToOverview(overview, tile, i, j);
+      const out = gzipSync(encodeTile(tile), { level: 9 });
+      writeFileSync(`${dir}/t${i}_${j}.bin`, out);
+      bytes += out.length;
+      tiles.push(`${i},${j}`);
+    }
+  }
+  const ov = gzipSync(encodeOverview(overview), { level: 9 });
+  writeFileSync(`${dir}/overview.bin`, ov);
+  const meta: SurroundingsMeta = {
+    halfStuds: src.halfStuds,
+    innerHalfStuds: src.innerHalfStuds,
+    tilesPerSide: n,
+    tiles,
+    hash: p.hashInput,
+  };
+  writeFileSync(metaFile, `${JSON.stringify(meta)}\n`);
+  console.log(
+    `Generated ${dir}/: ${tiles.length} tiles (${bytes} bytes), overview ${ov.length} bytes, ` +
+      `${((Date.now() - started) / 1000).toFixed(1)} s`,
+  );
+}
+
+for (const p of pending) generateSurroundings(p);

@@ -28,3 +28,15 @@ buildings:
   # Step 1: the two two-storey school wings west of the centre.
   - DEBW_001000spBvn
   - DEBW_001000spBvm
+# Surroundings up to about 4 km in Duplo-size bricks (REQ-038), from
+# goldberg-surroundings/ (created by scripts/import-surroundings.ts with
+# --lat 48.6989 --lon 9.0130 --half 3941 --inner 300.42):
+# LGL DGM1 heights on a 2 m grid and LoD2 buildings (Datenlizenz
+# Deutschland, © LGL, www.lgl-bw.de), OpenStreetMap ground features
+# (© OpenStreetMap contributors, ODbL 1.0).
+surroundings:
+  # Half the side of the whole map in studs (about 3.94 km).
+  halfStuds: 10808
+  heights: goldberg-surroundings/heights.bin.gz
+  features: goldberg-surroundings/features.json.gz
+  buildings: goldberg-surroundings/buildings.json.gz

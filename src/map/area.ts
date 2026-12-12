@@ -18,7 +18,11 @@ export type FeatureKind =
   | 'sand'
   | 'building'
   | 'path'
-  | 'street';
+  | 'street'
+  // Surroundings only (REQ-038).
+  | 'forest'
+  | 'field'
+  | 'water';
 
 export interface AreaFeature {
   kind: FeatureKind;
@@ -50,8 +54,11 @@ export interface AreaBuilding {
  * Draw order: later kinds cover earlier ones, so streets lie on top of
  * parks and playgrounds on top of grass.
  */
-const KIND_ORDER: readonly FeatureKind[] = [
+export const KIND_ORDER: readonly FeatureKind[] = [
+  'field',
+  'forest',
   'grass',
+  'water',
   'paved',
   'sport',
   'playground',
@@ -61,7 +68,10 @@ const KIND_ORDER: readonly FeatureKind[] = [
   'street',
 ];
 
-const KIND_BLOCK: Record<FeatureKind, BlockName> = {
+export const KIND_BLOCK: Record<FeatureKind, BlockName> = {
+  forest: 'leaves',
+  field: 'field',
+  water: 'water',
   grass: 'grass',
   paved: 'paved',
   sport: 'sport',
@@ -107,6 +117,11 @@ export interface AreaSource {
   depth: number;
   /** Free space above the highest point, metres. */
   headroom: number;
+  /**
+   * Height (metres) that plate layer `depth` stands for; defaults to the
+   * lowest point. Surroundings (REQ-038) share a lower datum.
+   */
+  datum?: number;
 }
 
 // --- Height grid file: "GAH1", u16 samples, f32 minimum, then per row
@@ -197,7 +212,7 @@ function fillRings(
 }
 
 /** Call `visit` with the grid index of every column inside the rings. */
-function forEachInRings(
+export function forEachInRings(
   size: number,
   rings: Array<Array<[number, number] | number[]>>,
   visit: (index: number) => void,
@@ -236,7 +251,7 @@ function forEachInRings(
 }
 
 /** Mark columns whose centre lies within r of segment a-b. */
-function strokeSegment(
+export function strokeSegment(
   out: Uint8Array,
   size: number,
   a: [number, number],
@@ -348,6 +363,16 @@ export function stampAreaBuilding(
   }
 }
 
+/**
+ * Plate layer of the first air above a terrain height, for an area with
+ * `depth` metres of ground below `datum` (as compileArea counts).
+ */
+export function plateLayerOf(depth: number, datum: number): (heightM: number) => number {
+  const depthPlates = Math.ceil(depth / METERS_PER_BRICK) * PLATES_PER_BRICK;
+  const plateM = METERS_PER_BRICK / PLATES_PER_BRICK;
+  return (h) => depthPlates + Math.round((h - datum) / plateM) + 1;
+}
+
 /** Compile an area into a voxel world (REQ-036, REQ-037). */
 export function compileArea(src: AreaSource): VoxelWorld {
   const size = areaGridSize(src.halfSize);
@@ -359,6 +384,10 @@ export function compileArea(src: AreaSource): VoxelWorld {
   for (const h of src.heights) {
     minH = Math.min(minH, h);
     maxH = Math.max(maxH, h);
+  }
+  if (src.datum !== undefined) {
+    if (src.datum > minH) throw new Error('area datum above the lowest point');
+    minH = src.datum;
   }
   const depthPlates = Math.ceil(src.depth / METERS_PER_BRICK) * PLATES_PER_BRICK;
   // First air layer of every column.
@@ -414,8 +443,7 @@ export function compileArea(src: AreaSource): VoxelWorld {
       }
     }
   }
-  const toPlates = (heightM: number) =>
-    depthPlates + Math.round((heightM - minH) / plateM) + 1;
+  const toPlates = plateLayerOf(src.depth, minH);
   for (const b of src.buildings ?? []) stampAreaBuilding(world, b, toPlates);
   world.pieceRecipe = {
     seed: AREA_PIECE_SEED,

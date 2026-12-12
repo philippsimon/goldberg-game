@@ -1,0 +1,133 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { plateLayerOf } from './area.ts';
+import { BLOCK_IDS } from './blocks.ts';
+import { METERS_PER_STUD } from './scale.ts';
+import {
+  addToOverview,
+  createOverview,
+  decodeHeightGrid,
+  decodeOverview,
+  decodeTile,
+  DUPLO_PLATES,
+  DUPLO_STUDS,
+  encodeHeightGrid,
+  encodeOverview,
+  encodeTile,
+  generateTile,
+  gridHeight,
+  indexSources,
+  type SurroundingsSource,
+  TILE_CELLS,
+  TILE_STUDS,
+  tilesPerSide,
+  toDuplo,
+} from './surroundings.ts';
+
+/** A small map: two tiles per side, toy-brick area of 64 studs. */
+function source(extra: Partial<SurroundingsSource> = {}): SurroundingsSource {
+  const halfStuds = TILE_STUDS;
+  const halfM = Math.ceil(halfStuds * METERS_PER_STUD) + 2;
+  const samples = halfM + 1;
+  const heights = new Float32Array(samples * samples);
+  // Slope rising 1 m per 10 m to the east.
+  for (let j = 0; j < samples; j++) {
+    for (let i = 0; i < samples; i++) heights[j * samples + i] = 400 + (i * 2 - halfM) / 10;
+  }
+  return {
+    halfStuds,
+    innerHalfStuds: 32,
+    grid: { samples, step: 2, heights },
+    features: [],
+    buildings: [],
+    toPlates: plateLayerOf(2, 380),
+    ...extra,
+  };
+}
+
+test('height grid files round-trip to a decimetre', () => {
+  const heights = Float32Array.from([400, 400.04, 401.26, 399.9]);
+  const back = decodeHeightGrid(encodeHeightGrid({ samples: 2, step: 2, heights }));
+  assert.equal(back.step, 2);
+  back.heights.forEach((h, i) => assert.ok(Math.abs(h - heights[i]!) <= 0.051));
+  assert.ok(Math.abs(gridHeight(back, 0, 0) - 400.3) < 0.06, 'bilinear centre');
+});
+
+test('terrain becomes whole Duplo bricks and the inner area stays empty', () => {
+  const src = source();
+  assert.equal(tilesPerSide(src.halfStuds), 2);
+  const tile = generateTile(src, indexSources(src), 0, 0);
+  for (let c = 0; c < tile.ground.length; c++) {
+    if (tile.topId[c] === 0) continue;
+    assert.equal(tile.ground[c]! % DUPLO_PLATES, 0);
+  }
+  // Cell at the tile's north-east corner touches the toy-brick area
+  // (studs -32..32 around the centre): left empty.
+  const n = TILE_CELLS;
+  const innerCell = (n - 1) * n + (n - 1);
+  assert.equal(tile.topId[innerCell], 0);
+  // Far from it: grass, and the ground rises to the east.
+  assert.equal(tile.topId[0], BLOCK_IDS.grass);
+  assert.ok(tile.ground[n - 40]! > tile.ground[0]!);
+  assert.equal(toDuplo(13), 12);
+  assert.equal(toDuplo(15), 18);
+});
+
+test('buildings become solid roof blocks at their height and forests grow canopy', () => {
+  const m = METERS_PER_STUD * DUPLO_STUDS;
+  // A 10 x 10 cell building in the south-west of tile (0, 0), 12 m high.
+  const at = (cells: number) => cells * m - TILE_STUDS * METERS_PER_STUD;
+  const ring: Array<[number, number]> = [
+    [at(10), at(10)],
+    [at(20), at(10)],
+    [at(20), at(20)],
+    [at(10), at(20)],
+  ];
+  const forest: Array<[number, number]> = [
+    [at(40), at(40)],
+    [at(80), at(40)],
+    [at(80), at(80)],
+    [at(40), at(80)],
+  ];
+  const src = source({
+    buildings: [{ g: 380, h: 12, r: [ring] }],
+    features: [{ kind: 'forest', rings: [forest] }],
+  });
+  const tile = generateTile(src, indexSources(src), 0, 0);
+  const n = TILE_CELLS;
+  const c = 15 * n + 15;
+  assert.equal(tile.topId[c], BLOCK_IDS.roof);
+  assert.equal(tile.top[c], Math.max(toDuplo(src.toPlates(392)), tile.ground[c]! + DUPLO_PLATES));
+  let trees = 0;
+  let clearings = 0;
+  for (let z = 41; z < 79; z++) {
+    for (let x = 41; x < 79; x++) {
+      const k = z * n + x;
+      assert.equal(tile.topId[k], BLOCK_IDS.leaves);
+      if (tile.top[k]! > tile.ground[k]!) trees++;
+      else clearings++;
+    }
+  }
+  assert.ok(trees > clearings * 3 && clearings > 0, `${trees} trees, ${clearings} clearings`);
+});
+
+test('tiles and the overview round-trip through their files', () => {
+  const src = source({ buildings: [] });
+  const tile = generateTile(src, indexSources(src), 1, 0);
+  const back = decodeTile(encodeTile(tile));
+  assert.deepEqual(back.ground, tile.ground);
+  assert.deepEqual(back.top, tile.top);
+  assert.deepEqual(back.topId, tile.topId);
+  const ov = createOverview(src.halfStuds);
+  addToOverview(ov, tile, 1, 0);
+  const ovBack = decodeOverview(encodeOverview(ov));
+  assert.equal(ovBack.size, (2 * src.halfStuds) / 32);
+  // The overview block over the tile's first cells holds their range.
+  const o = 0 * ov.size + 16;
+  assert.equal(ovBack.topId[o], BLOCK_IDS.grass);
+  assert.ok(ovBack.max[o]! >= ovBack.min[o]!);
+  let max = -Infinity;
+  for (let z = 0; z < 16; z++) for (let x = 0; x < 16; x++) max = Math.max(max, tile.top[z * TILE_CELLS + x]!);
+  assert.equal(ovBack.max[o], max);
+});

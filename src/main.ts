@@ -91,6 +91,9 @@ const MATERIAL_LABELS: Record<BlockName, string> = {
   earth: 'Erdreich / earth',
   sand: 'Sand / sand',
   playground: 'Spielplatz / playground',
+  leaves: 'Laub / leaves',
+  field: 'Acker / field',
+  water: 'Wasser / water',
 };
 
 /** Selected material, size, and rotation for placing (REQ-030). */
