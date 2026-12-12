@@ -528,8 +528,9 @@ function createGame(
       if (burst.kind === 'player') hooks.onHit(burst.id);
       // Own throws leave a snow or water tile (REQ-066); others' tiles
       // come as their thrower's edit.
-      if (burst.kind === 'block' && f.own) {
-        const cell = tileCell(world, burst.air, f.kind);
+      if (burst.kind !== 'gone' && f.own) {
+        // A player hit falls to the ground at the player's feet.
+        const cell = tileCell(world, burst.kind === 'block' ? burst.air : [burst.x, burst.y, burst.z], f.kind);
         if (cell) {
           const id = f.kind === 'winter' ? BLOCK_IDS.snowtile : BLOCK_IDS.water;
           const edit: Edit = { op: 'place', piece: { id, x: cell[0], y: cell[1], z: cell[2], w: 1, h: 1, d: 1 } };

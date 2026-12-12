@@ -114,3 +114,14 @@ test('snowballs on the same spot pile up with steps of at most two plates (REQ-0
     }
   }
 });
+
+test('a hit on a teddy leaves its tile on the ground at its feet (REQ-066)', () => {
+  const world = paved();
+  const teddy = { id: 3, x: 0.5, y: PLATE_HEIGHT, z: 10.5 };
+  const p = launch([0.5, 4, 0.5], [0, 0, 1]);
+  let b: Burst | null = null;
+  for (let i = 0; i < 600 && !b; i++) b = stepProjectile(p, 1 / 60, world, [teddy]);
+  assert.ok(b && b.kind === 'player');
+  const c = tileCell(world, [b.x, b.y, b.z], 'summer');
+  assert.ok(c && c[1] === 1 && Math.abs(c[2] - 10) <= 2, JSON.stringify(c));
+});
