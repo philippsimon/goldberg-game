@@ -125,8 +125,8 @@ part waits for the owner's hosting and safety decisions.
 - Built and broken bricks are kept on the server for the round and
   synchronised (REQ-060); a Start button begins the round, single player
   stays (REQ-061).
-- Gameplay: water bombs with lives (REQ-062), snowballs in winter
-  (REQ-063), snow plates (REQ-064), rounds of 5 to 10 minutes with a hit
+- Gameplay: water bombs (REQ-062) or snowballs chosen in the menu
+  (REQ-063), no lives, snow plates (REQ-064), rounds of 5 to 10 minutes with a hit
   ranking (REQ-065).
 
 ## Open questions
