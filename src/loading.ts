@@ -1,3 +1,5 @@
+import { tr } from './settings.ts';
+
 /**
  * Loading screen (REQ-050): the page shows it at once; the game reports
  * its steps on it and removes it after the first frame is drawn.
@@ -13,7 +15,7 @@ export function stepFraction(from: number, to: number, done: number, total: numb
 export function showLoading(step: string, fraction: number): void {
   const text = document.getElementById('loadingStep');
   const fill = document.getElementById('loadingFill');
-  if (text) text.textContent = step;
+  if (text) text.textContent = tr(step);
   if (fill) fill.style.width = `${Math.round(Math.max(0, Math.min(1, fraction)) * 100)}%`;
 }
 

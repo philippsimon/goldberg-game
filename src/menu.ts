@@ -15,11 +15,14 @@ import {
   type Season,
   validCode,
 } from './net/protocol.ts';
+import { type Lang, type QualityChoice, type Settings, t, tr } from './settings.ts';
 
 export interface MenuHandlers {
   single: (battle: Season) => void;
   create: (maxPlayers: number, minutes: number, battle: Season) => void;
   join: (code: string) => void;
+  /** Settings changed in the gear menu (REQ-067). */
+  settings: (s: Settings) => void;
 }
 
 /** The two battles (REQ-063): snowballs or water bombs. */
@@ -30,12 +33,13 @@ export function battleName(battle: Season): string {
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
-  if (text !== undefined) e.textContent = text;
+  // Only the chosen language (REQ-067).
+  if (text !== undefined) e.textContent = tr(text);
   return e;
 }
 
 function button(text: string, onClick: () => void, cls = ''): HTMLButtonElement {
-  const b = el('button', cls, text);
+  const b = el('button', cls || undefined, text);
   b.type = 'button';
   b.addEventListener('click', onClick);
   return b;
@@ -49,7 +53,7 @@ function swatch(slot: number): HTMLSpanElement {
 }
 
 export function playerName(slot: number): string {
-  return `Teddy ${COLOR_NAMES[slot % COLOR_NAMES.length]}`;
+  return `Teddy ${tr(COLOR_NAMES[slot % COLOR_NAMES.length]!)}`;
 }
 
 function select(values: number[], chosen: number, label: (v: number) => string): HTMLSelectElement {
@@ -73,7 +77,10 @@ export class Menu {
   private readonly soak: HTMLElement;
 
   /** The chosen battle; winter preselects snowballs (REQ-063). */
-  constructor(private battle: Season) {
+  constructor(
+    private battle: Season,
+    private settings: Settings,
+  ) {
     this.root = document.getElementById('menu')!;
     this.hud = document.getElementById('hud')!;
     this.soak = document.getElementById('soak')!;
@@ -100,6 +107,11 @@ export class Menu {
   /** The first choice (REQ-061). */
   showStart(h: MenuHandlers, message = ''): void {
     const box = this.panel('Wie willst du spielen? / How do you want to play?');
+    // Settings (REQ-067).
+    const gear = button('⚙', () => this.showSettings(h), 'gear');
+    gear.setAttribute('aria-label', tr('Einstellungen / settings'));
+    gear.title = tr('Einstellungen / settings');
+    box.prepend(gear);
     if (message) box.append(el('p', 'menuError', message));
     // Snowball or water bomb battle (REQ-063).
     const choice = el('div', 'battle');
@@ -123,8 +135,8 @@ export class Menu {
   private showCreate(h: MenuHandlers): void {
     const box = this.panel('Gruppenspiel erstellen / create group game');
     box.append(el('p', undefined, battleName(this.battle)));
-    const players = select(range(MIN_PLAYERS, MAX_PLAYERS), 4, (v) => `${v} Spieler / players`);
-    const minutes = select(range(MIN_MINUTES, MAX_MINUTES), 5, (v) => `${v} Minuten / minutes`);
+    const players = select(range(MIN_PLAYERS, MAX_PLAYERS), 4, (v) => t(`${v} Spieler`, `${v} players`));
+    const minutes = select(range(MIN_MINUTES, MAX_MINUTES), 5, (v) => t(`${v} Minuten`, `${v} minutes`));
     const row = (label: string, input: HTMLElement) => {
       const l = el('label', 'menuRow', label);
       l.append(input);
@@ -144,7 +156,7 @@ export class Menu {
     input.maxLength = 6;
     input.autocomplete = 'off';
     input.placeholder = '000000';
-    input.setAttribute('aria-label', 'Code mit 6 Ziffern / six-digit code');
+    input.setAttribute('aria-label', tr('Code mit 6 Ziffern / six-digit code'));
     // Digits only (REQ-059): no other text can be typed.
     input.addEventListener('input', () => {
       input.value = input.value.replace(/\D/g, '').slice(0, 6);
@@ -157,6 +169,58 @@ export class Menu {
     });
     box.append(input, go, button('Zurück / back', () => this.showStart(h)));
     input.focus();
+  }
+
+  /** The gear menu (REQ-067): language, debug display, graphics. */
+  private showSettings(h: MenuHandlers): void {
+    const box = this.panel('Einstellungen / settings');
+    const row = (label: string, input: HTMLElement) => {
+      const l = el('label', 'menuRow', label);
+      l.append(input);
+      return l;
+    };
+    const lang = el('select');
+    for (const [v, name] of [
+      ['de', 'Deutsch'],
+      ['en', 'English'],
+    ] as const) {
+      const o = el('option', undefined, name);
+      o.value = v;
+      o.selected = v === this.settings.lang;
+      lang.append(o);
+    }
+    lang.addEventListener('change', () => {
+      this.update(h, { lang: lang.value as Lang });
+      // Redraw in the new language.
+      this.showSettings(h);
+    });
+    const debug = el('input');
+    debug.type = 'checkbox';
+    debug.checked = this.settings.debug;
+    debug.addEventListener('change', () => this.update(h, { debug: debug.checked }));
+    const quality = el('select');
+    for (const [v, name] of [
+      ['auto', 'Automatisch / automatic'],
+      ['high', 'Hoch / high'],
+      ['low', 'Niedrig / low'],
+    ] as const) {
+      const o = el('option', undefined, name);
+      o.value = v;
+      o.selected = v === this.settings.quality;
+      quality.append(o);
+    }
+    quality.addEventListener('change', () => this.update(h, { quality: quality.value as QualityChoice }));
+    box.append(
+      row('Sprache / language', lang),
+      row('Debug-Anzeige mit Bildrate / debug display with frame rate', debug),
+      row('Grafikqualität / graphics quality', quality),
+      button('Zurück / back', () => this.showStart(h), 'big'),
+    );
+  }
+
+  private update(h: MenuHandlers, change: Partial<Settings>): void {
+    this.settings = { ...this.settings, ...change };
+    h.settings(this.settings);
   }
 
   showMessage(text: string, back: () => void): void {
@@ -178,13 +242,22 @@ export class Menu {
     box.append(el('p', 'battleName', battleName(battle)));
     box.append(el('p', undefined, 'Sag deinen Mitspielern diesen Code: / Tell the others this code:'));
     box.append(el('div', 'code', code.replace(/(\d{3})(\d{3})/, '$1 $2')));
-    box.append(el('p', undefined, `${players.length} / ${maxPlayers} Spieler / players · ${minutes} Minuten / minutes`));
+    box.append(
+      el(
+        'p',
+        undefined,
+        t(
+          `${players.length} von ${maxPlayers} Spielern · ${minutes} Minuten`,
+          `${players.length} of ${maxPlayers} players · ${minutes} minutes`,
+        ),
+      ),
+    );
     const list = el('ul', 'players');
     for (const p of players) {
       const li = el('li');
       li.append(swatch(p.slot), el('span', undefined, playerName(p.slot)));
-      if (p.id === you) li.append(el('em', undefined, ' (du / you)'));
-      if (p.host) li.append(el('em', undefined, ' · Spielleitung / host'));
+      if (p.id === you) li.append(el('em', undefined, t(' (du)', ' (you)')));
+      if (p.host) li.append(el('em', undefined, t(' · Spielleitung', ' · host')));
       list.append(li);
     }
     box.append(list);
@@ -202,7 +275,7 @@ export class Menu {
   /** Time left and own hits during a round (REQ-062, REQ-065). */
   showHud(remainingText: string, hits: number): void {
     this.hud.classList.remove('hidden');
-    this.hud.replaceChildren(el('span', 'time', remainingText), el('span', 'hits', `${hits} Treffer / hits`));
+    this.hud.replaceChildren(el('span', 'time', remainingText), el('span', 'hits', t(`${hits} Treffer`, `${hits} hits`)));
   }
 
   hideHud(): void {
@@ -225,8 +298,8 @@ export class Menu {
     const list = el('ol', 'ranking');
     for (const r of ranking) {
       const li = el('li', r.id === you ? 'you' : '');
-      li.append(swatch(r.slot), el('span', 'name', playerName(r.slot) + (r.id === you ? ' (du / you)' : '')));
-      li.append(el('span', 'hits', `${r.hits} ${r.hits === 1 ? 'Treffer / hit' : 'Treffer / hits'}`));
+      li.append(swatch(r.slot), el('span', 'name', playerName(r.slot) + (r.id === you ? t(' (du)', ' (you)') : '')));
+      li.append(el('span', 'hits', t(`${r.hits} Treffer`, `${r.hits} ${r.hits === 1 ? 'hit' : 'hits'}`)));
       list.append(li);
     }
     box.append(list, button('Zurück zum Menü / back to menu', back, 'big'));

@@ -29,6 +29,8 @@ import { launch, type Projectile, stepProjectile, type Target, ThrowTimer, tileC
 import type { ClientMessage, Edit, Pose, Throw } from './net/protocol.ts';
 import type { InstancedMesh } from '@babylonjs/core/Meshes/instancedMesh.js';
 import { Menu } from './menu.ts';
+import { loadSettings, saveSettings, setLang, type Settings, tr } from './settings.ts';
+import { translatePage } from './i18n-dom.ts';
 import { NetClient, serverUrl } from './net/client.ts';
 import { Session } from './net/session.ts';
 import { decodeOverview, type SurroundingsMeta, TILE_STUDS } from './map/surroundings.ts';
@@ -864,7 +866,7 @@ const LEGO_SLACK = 64;
 
 function showHintError(message: string): void {
   const hint = document.getElementById('hint');
-  if (hint) hint.textContent = message;
+  if (hint) hint.textContent = tr(message);
   // The loading screen still covers the page (REQ-050).
   showLoadingError(message);
 }
@@ -874,9 +876,9 @@ function showHintError(message: string): void {
  * server (REQ-059, REQ-060). After a round the page reloads into the
  * menu, so the next round starts with an unchanged world.
  */
-function startMenu(game: Game, season: Season): void {
+function startMenu(game: Game, season: Season, settings: Settings, onSettings: (s: Settings) => void): void {
   // Snowball or water bomb battle (REQ-063); winter preselects snowballs.
-  const menu = new Menu(season);
+  const menu = new Menu(season, settings);
   const back = (): void => window.location.reload();
   const handlers = {
     single: (battle: Season) => {
@@ -886,6 +888,7 @@ function startMenu(game: Game, season: Season): void {
     create: (maxPlayers: number, minutes: number, battle: Season) =>
       void connect({ t: 'create', maxPlayers, minutes, season: battle }),
     join: (code: string) => void connect({ t: 'join', code }),
+    settings: onSettings,
   };
   const connect = async (first: ClientMessage): Promise<void> => {
     menu.showMessage('Verbinde … / Connecting …', () => menu.showStart(handlers));
@@ -912,6 +915,17 @@ function startMenu(game: Game, season: Season): void {
 
 async function main(): Promise<void> {
   const canvas = document.getElementById('renderCanvas') as HTMLCanvasElement;
+  // Settings kept on this device (REQ-067): language first.
+  const storage = (() => {
+    try {
+      return window.localStorage;
+    } catch {
+      return null;
+    }
+  })();
+  let settings = loadSettings(storage);
+  setLang(settings.lang);
+  translatePage(document.body);
   const hint = document.getElementById('hint');
   const crosshair = document.getElementById('crosshair');
 
@@ -930,11 +944,16 @@ async function main(): Promise<void> {
   // earlier hand-made map.
   const mapName = mapFromQuery(window.location.search);
   // Phones start with low quality and fewer bricks (REQ-054).
-  const firstQuality = startQuality(
-    window.location.search,
-    window.matchMedia?.('(pointer: coarse)').matches ?? false,
-    Math.min(window.innerWidth, window.innerHeight),
-  );
+  // A quality chosen in the settings (REQ-067) unless the address sets one.
+  const firstQuality: Quality =
+    qualityFromQuery(window.location.search) ??
+    (settings.quality === 'auto'
+      ? startQuality(
+          window.location.search,
+          window.matchMedia?.('(pointer: coarse)').matches ?? false,
+          Math.min(window.innerWidth, window.innerHeight),
+        )
+      : settings.quality);
   // Winter brings snow plates and snowballs (REQ-063, REQ-064).
   const winter = seasonFor(new Date(), window.location.search) === 'winter';
   showLoading('Karte wird geladen … / Loading the map …', 0.15);
@@ -986,7 +1005,7 @@ async function main(): Promise<void> {
       keepAll ? Infinity : legoRadius(QUALITY_SETTINGS[firstQuality].nearDistance),
       (done, total) =>
         showLoading(
-          `Steine werden geladen … ${done} / ${total} / Loading bricks …`,
+          tr(`Steine werden geladen … ${done} von ${total} / Loading bricks … ${done} of ${total}`),
           stepFraction(0.35, 0.8, done, total),
         ),
     );
@@ -1018,7 +1037,7 @@ async function main(): Promise<void> {
     swatch.className = 'swatch';
     swatch.style.background = BLOCK_SWATCH[picker.name];
     const label = document.createElement('span');
-    label.textContent = `${w}×${d} ${shape} – ${MATERIAL_LABELS[picker.name]}`;
+    label.textContent = `${w}×${d} ${tr(shape)} – ${tr(MATERIAL_LABELS[picker.name])}`;
     pickerBar.append(swatch, label);
   };
   // Touch overlay (REQ-034); its callbacks only fire after the game exists.
@@ -1068,7 +1087,6 @@ async function main(): Promise<void> {
   gameRef = game;
   // Remove the loading screen once the first frame is on screen.
   void nextPaint().then(hideLoading);
-  startMenu(game, winter ? 'winter' : 'summer');
   const locked = (): boolean => document.pointerLockElement === canvas;
 
   canvas.addEventListener('pointerdown', (e) => {
@@ -1104,7 +1122,7 @@ async function main(): Promise<void> {
   let toastTimer = 0;
   const forced = qualityFromQuery(window.location.search);
   let quality: Quality = firstQuality;
-  let autoQuality = forced === null;
+  let autoQuality = forced === null && settings.quality === 'auto';
   // The fog moves out while the frame rate allows it (owner request).
   // Anti-aliasing where the frame rate allows it (owner request 2026-12-12).
   const sharpness = new SharpnessTuner(sharpScaling(window.devicePixelRatio));
@@ -1131,7 +1149,7 @@ async function main(): Promise<void> {
     engine.setHardwareScalingLevel(settings.hardwareScaling);
     sharpness.reset();
     if (announce && toast) {
-      toast.textContent = QUALITY_LABELS[q];
+      toast.textContent = tr(QUALITY_LABELS[q]);
       toast.classList.remove('hidden');
       window.clearTimeout(toastTimer);
       toastTimer = window.setTimeout(() => toast.classList.add('hidden'), 2500);
@@ -1150,7 +1168,7 @@ async function main(): Promise<void> {
   // explains the home screen app there; it is hidden inside that app.
   const showNote = (text: string, ms: number): void => {
     if (!toast) return;
-    toast.textContent = text;
+    toast.textContent = tr(text);
     toast.classList.remove('hidden');
     window.clearTimeout(toastTimer);
     toastTimer = window.setTimeout(() => toast.classList.add('hidden'), ms);
@@ -1190,7 +1208,7 @@ async function main(): Promise<void> {
 
   // Debug overlay (REQ-032): off by default, F3 toggles, ?debug=1 starts on.
   const debugBox = document.getElementById('debug');
-  let debugOn = debugFromQuery(window.location.search);
+  let debugOn = debugFromQuery(window.location.search) || settings.debug;
   let debugTimer = 0;
   const updateDebug = (): void => {
     if (!debugBox) return;
@@ -1217,6 +1235,23 @@ async function main(): Promise<void> {
     if (e.code !== 'F3') return;
     e.preventDefault(); // F3 is "find next" in some browsers
     showDebug(!debugOn);
+  });
+
+  // Start menu with the gear settings (REQ-061, REQ-067).
+  startMenu(game, winter ? 'winter' : 'summer', settings, (next) => {
+    const before = settings;
+    settings = next;
+    saveSettings(storage, settings);
+    if (next.lang !== before.lang) {
+      setLang(next.lang);
+      translatePage(document.body);
+      showPicker(game.picker);
+    }
+    if (next.debug !== before.debug) showDebug(next.debug);
+    if (next.quality !== before.quality) {
+      autoQuality = next.quality === 'auto';
+      if (next.quality !== 'auto') applyQuality(next.quality, true);
+    }
   });
 
   engine.runRenderLoop(() => {

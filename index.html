@@ -341,6 +341,26 @@
       .menuBox .battle button.water[aria-checked='true'] {
         background: rgba(60, 140, 230, 0.7);
       }
+      [data-lang][hidden] {
+        display: none;
+      }
+      .menuBox {
+        position: relative;
+      }
+      .menuBox button.gear {
+        position: absolute;
+        top: 10px;
+        right: 10px;
+        width: 44px;
+        height: 44px;
+        padding: 0;
+        font-size: 24px;
+        border-radius: 50%;
+      }
+      .menuBox input[type='checkbox'] {
+        width: 24px;
+        height: 24px;
+      }
       .menuRow {
         display: flex;
         justify-content: space-between;
@@ -525,18 +545,22 @@
   <body>
     <canvas id="renderCanvas"></canvas>
     <div id="hint">
-      Klicken zum Spielen – Laufen: W A S D, Rennen: Umschalt, Springen: Leertaste, Umsehen: Maus,
-      Abbauen: Linksklick, Setzen: Rechtsklick, Größe: 1–7, Duplo: 8–9, Schrägen: 0, Material: Q/E oder
-      Mausrad, Drehen: R, Kamera: V, Werfen: T oder mittlere Maustaste, Grafik: G, Vollbild: F, Debug: F3, Beenden: Esc<br />
-      Click to play – move: W A S D, run: Shift, jump: Space, look: mouse, break: left
-      click, place: right click, size: 1–7, Duplo: 8–9, slopes: 0, material: Q/E or wheel, rotate: R,
-      camera: V, throw: T or middle button, graphics: G, fullscreen: F, debug: F3, exit: Esc
+      <span data-lang="de">
+        Klicken zum Spielen – Laufen: W A S D, Rennen: Umschalt, Springen: Leertaste, Umsehen: Maus,
+        Abbauen: Linksklick, Setzen: Rechtsklick, Größe: 1–7, Duplo: 8–9, Schrägen: 0, Material: Q/E oder
+        Mausrad, Drehen: R, Kamera: V, Werfen: T oder mittlere Maustaste, Grafik: G, Vollbild: F, Debug: F3, Beenden: Esc
+      </span>
+      <span data-lang="en">
+        Click to play – move: W A S D, run: Shift, jump: Space, look: mouse, break: left
+        click, place: right click, size: 1–7, Duplo: 8–9, slopes: 0, material: Q/E or wheel, rotate: R,
+        camera: V, throw: T or middle button, graphics: G, fullscreen: F, debug: F3, exit: Esc
+      </span>
     </div>
     <div id="picker"></div>
     <div id="toast" class="hidden"></div>
     <div id="attribution" class="hidden">
-      Höhen, Gebäude, Luftbild / heights, buildings, aerial photos: © LGL, www.lgl-bw.de · Karte / map: © OpenStreetMap-Mitwirkende /
-      contributors
+      <span data-lang="de">Höhen, Gebäude, Luftbild: © LGL, www.lgl-bw.de · Karte: © OpenStreetMap-Mitwirkende</span>
+      <span data-lang="en">Heights, buildings, aerial photos: © LGL, www.lgl-bw.de · Map: © OpenStreetMap contributors</span>
     </div>
     <div id="debug" class="hidden"></div>
     <div id="touch" class="hidden">
