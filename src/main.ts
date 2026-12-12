@@ -4,7 +4,7 @@ import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight.js';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial.js';
 import { Color3, Color4 } from '@babylonjs/core/Maths/math.color.js';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
-import { CreateLineSystem } from '@babylonjs/core/Meshes/Builders/linesBuilder.js';
+import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder.js';
 import { Mesh } from '@babylonjs/core/Meshes/mesh.js';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData.js';
 import { Scene } from '@babylonjs/core/scene.js';
@@ -19,6 +19,7 @@ import {
   metersToStuds,
   PLATE_HEIGHT,
   PLATES_PER_BRICK,
+  STUD_HEIGHT,
 } from './map/scale.ts';
 import {
   createPlayer,
@@ -165,46 +166,37 @@ class PiecePicker {
   }
 }
 
-/** An edge frame of a unit box, scaled and moved to outline pieces. */
-function createFrame(name: string, color: Color3, scene: Scene) {
-  const e = 0.502;
-  const c = (x: number, y: number, z: number): Vector3 =>
-    new Vector3(x * e, y * 0.5, z * e);
-  const frame = CreateLineSystem(
-    name,
-    {
-      lines: [
-        [c(-1, -1, -1), c(1, -1, -1), c(1, -1, 1), c(-1, -1, 1), c(-1, -1, -1)],
-        [c(-1, 1, -1), c(1, 1, -1), c(1, 1, 1), c(-1, 1, 1), c(-1, 1, -1)],
-        [c(-1, -1, -1), c(-1, 1, -1)],
-        [c(1, -1, -1), c(1, 1, -1)],
-        [c(1, -1, 1), c(1, 1, 1)],
-        [c(-1, -1, 1), c(-1, 1, 1)],
-      ],
-    },
-    scene,
-  );
-  frame.color = color;
-  frame.isPickable = false;
-  frame.setEnabled(false);
-  return frame;
+/**
+ * A translucent white box laid over the targeted piece so it reads as a
+ * lighter tint of exactly that piece, studs included (REQ-025).
+ */
+function createHighlight(scene: Scene): Mesh {
+  const box = CreateBox('targetHighlight', { size: 1 }, scene);
+  const material = new StandardMaterial('targetHighlightMat', scene);
+  material.diffuseColor = Color3.White();
+  material.emissiveColor = Color3.White();
+  material.disableLighting = true;
+  material.alpha = 0.3;
+  box.material = material;
+  box.isPickable = false;
+  box.setEnabled(false);
+  return box;
 }
 
-/** Move a frame around a piece (grid cells, plate layers). */
-function frameAround(
-  frame: ReturnType<typeof createFrame>,
-  piece: Piece | null,
-): void {
+/** Fit the highlight around a piece (grid cells, plate layers), or hide it. */
+function highlightPiece(box: Mesh, piece: Piece | null): void {
   if (piece) {
-    const height = piece.h * PLATE_HEIGHT;
-    frame.scaling.set(piece.w, height * 1.004, piece.d);
-    frame.position.set(
+    // A hair larger than the piece so its faces sit just outside it.
+    const pad = 0.01;
+    const height = piece.h * PLATE_HEIGHT + STUD_HEIGHT;
+    box.scaling.set(piece.w + 2 * pad, height + 2 * pad, piece.d + 2 * pad);
+    box.position.set(
       piece.x + piece.w / 2,
       piece.y * PLATE_HEIGHT + height / 2,
       piece.z + piece.d / 2,
     );
   }
-  frame.setEnabled(piece !== null);
+  box.setEnabled(piece !== null);
 }
 
 function createGame(
@@ -243,10 +235,8 @@ function createGame(
   camera.inputs.removeByType('FreeCameraKeyboardMoveInput');
   camera.attachControl(canvas, true);
 
-  // Dark frame around the targeted piece; white frame where the selected
-  // piece would be placed (REQ-029, REQ-030).
-  const outline = createFrame('targetOutline', new Color3(0.05, 0.05, 0.05), scene);
-  const preview = createFrame('placePreview', new Color3(1, 1, 1), scene);
+  // Lighter tint over the targeted piece (REQ-025).
+  const highlight = createHighlight(scene);
   const picker: PiecePicker = new PiecePicker(() => onPickerChange(picker));
 
   // Track physical keys so the controls work on any keyboard layout.
@@ -259,7 +249,6 @@ function createGame(
   window.addEventListener('blur', () => pressed.clear());
 
   let target: RayHit | null = null;
-  let planned: Piece | null = null;
   const updateTarget = (): void => {
     const dir = camera.getDirection(Vector3.Forward());
     const p = camera.position;
@@ -267,13 +256,7 @@ function createGame(
     const piece =
       target &&
       pieceAt(world, target.x, target.y, target.z, PLATES_PER_BRICK);
-    frameAround(outline, piece || null);
-    planned = target
-      ? planPlacement(world, target, picker.choice, PLATES_PER_BRICK, (p) =>
-          pieceOverlapsPlayer(player, p),
-        )
-      : null;
-    frameAround(preview, planned);
+    highlightPiece(highlight, piece || null);
   };
 
   scene.onBeforeRenderObservable.add(() => {
@@ -330,6 +313,11 @@ function createGame(
 
   const placeTarget = (): boolean => {
     updateTarget();
+    const planned =
+      target &&
+      planPlacement(world, target, picker.choice, PLATES_PER_BRICK, (p) =>
+        pieceOverlapsPlayer(player, p),
+      );
     if (!planned) return false;
     placePiece(world, planned);
     renderer.areaChanged(
