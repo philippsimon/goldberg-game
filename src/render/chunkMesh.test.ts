@@ -6,6 +6,7 @@ import { createWorld, setBlock } from '../map/model.ts';
 import {
   affectedChunks,
   buildChunkGeometry as build,
+  buildStudGeometry,
   CHUNK_SIZE,
   type MeshOptions,
   STUD_SEGMENTS,
@@ -59,7 +60,7 @@ test('a change on a chunk border rebuilds both chunks', () => {
 test('brick voxels are 1.2 units high and exposed tops get one stud', () => {
   const world = createWorld(32, 32, 8, 0);
   setBlock(world, 2, 3, 2, BLOCK_IDS.wall);
-  const geo = build(world, 1, 1, { voxelHeight: 1.2, platesPerBrick: 1 });
+  const geo = build(world, 1, 1, { voxelHeight: 1.2, platesPerBrick: 1, studs: true });
   const ys = geo.positions.filter((_, i) => i % 3 === 1);
   const studTop = 4 * 1.2 + 0.2125;
   assert.ok(Math.abs(Math.min(...ys) - 3 * 1.2) < 1e-9);
@@ -70,7 +71,8 @@ test('brick voxels are 1.2 units high and exposed tops get one stud', () => {
   // A block on top hides the stud below.
   setBlock(world, 2, 4, 2, BLOCK_IDS.wall);
   assert.equal(
-    build(world, 1, 1, { voxelHeight: 1.2, platesPerBrick: 1 }).indices.length /
+    build(world, 1, 1, { voxelHeight: 1.2, platesPerBrick: 1, studs: true })
+      .indices.length /
       3,
     10 * 2 + studTris,
   );
@@ -90,4 +92,17 @@ test('a brick of three plate layers textures its sides as one piece', () => {
     geo.uvs.filter((_, i) => i % 2 === 1).map((v) => v.toFixed(3)),
   );
   assert.equal(vs.size, 4);
+});
+
+test('studs are built separately, one per exposed top', () => {
+  const world = createWorld(32, 32, 9, 0);
+  setBlock(world, 2, 0, 2, BLOCK_IDS.paved);
+  setBlock(world, 3, 0, 2, BLOCK_IDS.paved);
+  setBlock(world, 3, 1, 2, BLOCK_IDS.paved); // covers the stud below
+  const studTris = STUD_SEGMENTS * 2 + (STUD_SEGMENTS - 2);
+  assert.equal(buildStudGeometry(world, 1, 1).indices.length / 3, 2 * studTris);
+  // Faces alone carry no studs by default.
+  const faces = build(world, 1, 1, {});
+  const ys = faces.positions.filter((_, i) => i % 3 === 1);
+  assert.ok(Math.max(...ys) <= 2 * 0.4 + 1e-9);
 });

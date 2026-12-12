@@ -34,6 +34,9 @@ import {
 import {
   affectedChunks,
   buildChunkGeometry,
+  buildStudGeometry,
+  CHUNK_SIZE,
+  type ChunkGeometry,
   chunkCount,
 } from './render/chunkMesh.ts';
 import { BLOCK_SWATCH, createAtlasMaterial } from './render/textures.ts';
@@ -43,19 +46,52 @@ const MAX_PITCH = Math.PI / 2 - 0.01;
 /** The lowest piece cannot be broken so nobody falls out of the world. */
 const UNBREAKABLE_Y = 0;
 
+/** Upload chunk geometry into a new mesh, or return null if empty. */
+function meshFrom(
+  name: string,
+  geo: ChunkGeometry,
+  material: StandardMaterial,
+  scene: Scene,
+): Mesh | null {
+  if (geo.indices.length === 0) return null;
+  const mesh = new Mesh(name, scene);
+  const data = new VertexData();
+  data.positions = geo.positions;
+  data.normals = geo.normals;
+  data.uvs = geo.uvs;
+  data.indices = geo.indices;
+  data.applyToMesh(mesh);
+  mesh.material = material;
+  mesh.isPickable = false;
+  mesh.doNotSyncBoundingInfo = true;
+  mesh.freezeWorldMatrix();
+  return mesh;
+}
+
 /**
- * Chunked voxel renderer (REQ-025): one mesh of exposed faces per chunk,
- * rebuilt only for chunks touched by a block change.
+ * Chunked voxel renderer (REQ-025, REQ-031): per chunk one mesh of exposed
+ * faces and a separate stud mesh. Faces rebuild only when a block in or
+ * next to the chunk changes; studs are built lazily and shown only while
+ * the chunk is within `studDistance` of the camera and studs are enabled.
  */
 class WorldRenderer {
   private readonly meshes = new Map<string, Mesh>();
+  private readonly studs = new Map<string, Mesh | null>();
   private readonly material: StandardMaterial;
+  /** Horizontal distance (studs) within which chunks show studs. */
+  studDistance = Infinity;
+  /** False on the low quality level: no studs at all. */
+  studsEnabled = true;
+  /** Stud meshes built per frame at most, to avoid hitches. */
+  private static readonly STUD_BUILDS_PER_FRAME = 2;
 
   constructor(
     private readonly scene: Scene,
     private readonly world: VoxelWorld,
   ) {
     this.material = createAtlasMaterial(scene);
+    // The atlas material never changes: skip per-frame shader checks.
+    this.material.freeze();
     const count = chunkCount(world);
     for (let cx = 0; cx < count.cx; cx++) {
       for (let cz = 0; cz < count.cz; cz++) this.rebuild(cx, cz);
@@ -66,19 +102,63 @@ class WorldRenderer {
     const key = `${cx},${cz}`;
     this.meshes.get(key)?.dispose();
     this.meshes.delete(key);
-    const geo = buildChunkGeometry(this.world, cx, cz);
-    if (geo.indices.length === 0) return;
-    const mesh = new Mesh(`chunk_${key}`, this.scene);
-    const data = new VertexData();
-    data.positions = geo.positions;
-    data.normals = geo.normals;
-    data.uvs = geo.uvs;
-    data.indices = geo.indices;
-    data.applyToMesh(mesh);
-    mesh.material = this.material;
-    mesh.isPickable = false;
-    mesh.freezeWorldMatrix();
-    this.meshes.set(key, mesh);
+    const mesh = meshFrom(
+      `chunk_${key}`,
+      buildChunkGeometry(this.world, cx, cz),
+      this.material,
+      this.scene,
+    );
+    if (mesh) this.meshes.set(key, mesh);
+    // Studs of a changed chunk are rebuilt when next shown.
+    this.studs.get(key)?.dispose();
+    this.studs.delete(key);
+  }
+
+  /** Show, hide, or lazily build stud meshes for the camera position. */
+  updateStuds(camX: number, camZ: number): void {
+    const count = chunkCount(this.world);
+    let builds = 0;
+    for (let cx = 0; cx < count.cx; cx++) {
+      for (let cz = 0; cz < count.cz; cz++) {
+        const key = `${cx},${cz}`;
+        // Distance from the camera to the nearest point of the chunk.
+        const x0 = cx * CHUNK_SIZE - this.world.sizeX / 2;
+        const z0 = cz * CHUNK_SIZE - this.world.sizeZ / 2;
+        const dx = Math.max(x0 - camX, 0, camX - (x0 + CHUNK_SIZE));
+        const dz = Math.max(z0 - camZ, 0, camZ - (z0 + CHUNK_SIZE));
+        const want =
+          this.studsEnabled && Math.hypot(dx, dz) <= this.studDistance;
+        if (want && !this.studs.has(key)) {
+          if (builds >= WorldRenderer.STUD_BUILDS_PER_FRAME) continue;
+          builds++;
+          this.studs.set(
+            key,
+            meshFrom(
+              `studs_${key}`,
+              buildStudGeometry(this.world, cx, cz),
+              this.material,
+              this.scene,
+            ),
+          );
+        }
+        this.studs.get(key)?.setEnabled(want);
+      }
+    }
+  }
+
+  /** Triangles in face and visible stud meshes (for diagnostics). */
+  stats(): { faceTriangles: number; studTriangles: number; studChunks: number } {
+    let faceTriangles = 0;
+    let studTriangles = 0;
+    let studChunks = 0;
+    for (const m of this.meshes.values()) faceTriangles += m.getTotalIndices() / 3;
+    for (const m of this.studs.values()) {
+      if (m?.isEnabled()) {
+        studTriangles += m.getTotalIndices() / 3;
+        studChunks++;
+      }
+    }
+    return { faceTriangles, studTriangles, studChunks };
   }
 
   /** Rebuild every chunk touched by a change in the given x/z area. */
@@ -247,6 +327,8 @@ function createGame(
   onPickerChange: (picker: PiecePicker) => void,
 ): Game {
   const scene = new Scene(engine);
+  // No pointer picking is used; skip its per-move scene traversal.
+  scene.skipPointerMovePicking = true;
   const skyColor = new Color4(0.47, 0.74, 1, 1);
   scene.clearColor = skyColor;
 
@@ -342,6 +424,7 @@ function createGame(
     );
     camera.position.set(player.x, player.y + EYE_HEIGHT, player.z);
     updateTarget();
+    renderer.updateStuds(player.x, player.z);
   });
 
   const breakTarget = (): boolean => {
@@ -508,6 +591,13 @@ async function main(): Promise<void> {
         name: m.name,
         vertices: m.getTotalVertices(),
       })),
+    /** Triangles drawn last frame and geometry in view (REQ-031). */
+    getRenderStats: () => ({
+      drawnTriangles: game.scene.getActiveIndices() / 3,
+      activeMeshes: game.scene.getActiveMeshes().length,
+      fps: Math.round(engine.getFps()),
+      ...game.renderer.stats(),
+    }),
     getWorldInfo: () => ({
       sizeX: world.sizeX,
       sizeZ: world.sizeZ,

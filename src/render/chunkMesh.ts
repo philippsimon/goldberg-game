@@ -25,7 +25,10 @@ export interface MeshOptions {
   voxelHeight?: number;
   /** Layers per brick; brick sides span them with one texture tile. */
   platesPerBrick?: number;
-  /** Add a stud on every exposed top face (REQ-026). */
+  /**
+   * Also add studs (REQ-026). Off by default: the renderer builds studs
+   * separately with buildStudGeometry so they can be hidden (REQ-031).
+   */
   studs?: boolean;
 }
 
@@ -294,7 +297,7 @@ export function buildChunkGeometry(
 ): ChunkGeometry {
   const h = options.voxelHeight ?? PLATE_HEIGHT;
   const n = options.platesPerBrick ?? PLATES_PER_BRICK;
-  const studs = options.studs ?? true;
+  const studs = options.studs ?? false;
   const geo: ChunkGeometry = { positions: [], normals: [], uvs: [], indices: [] };
   const x0 = cx * CHUNK_SIZE - world.sizeX / 2;
   const z0 = cz * CHUNK_SIZE - world.sizeZ / 2;
@@ -347,6 +350,35 @@ export function buildChunkGeometry(
           );
           if (studs && ny === 1) pushStud(geo, id, x, (y + 1) * h, z);
         }
+      }
+    }
+  }
+  return geo;
+}
+
+/**
+ * Only the studs of a chunk: one on every solid cell whose top is exposed
+ * (REQ-026), kept apart from the faces so the renderer can show them per
+ * chunk by distance and quality (REQ-031).
+ */
+export function buildStudGeometry(
+  world: VoxelWorld,
+  cx: number,
+  cz: number,
+  options: MeshOptions = {},
+): ChunkGeometry {
+  const h = options.voxelHeight ?? PLATE_HEIGHT;
+  const geo: ChunkGeometry = { positions: [], normals: [], uvs: [], indices: [] };
+  const x0 = cx * CHUNK_SIZE - world.sizeX / 2;
+  const z0 = cz * CHUNK_SIZE - world.sizeZ / 2;
+  const x1 = Math.min(x0 + CHUNK_SIZE, world.sizeX / 2);
+  const z1 = Math.min(z0 + CHUNK_SIZE, world.sizeZ / 2);
+  for (let y = 0; y < world.height; y++) {
+    for (let z = z0; z < z1; z++) {
+      for (let x = x0; x < x1; x++) {
+        const id = getBlock(world, x, y, z);
+        if (!isSolid(id) || hidesFace(world, x, y + 1, z)) continue;
+        pushStud(geo, id, x, (y + 1) * h, z);
       }
     }
   }
