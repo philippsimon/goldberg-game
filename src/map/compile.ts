@@ -2,10 +2,15 @@
  * Compile a human-editable map definition (authored in YAML) into a
  * voxel world. Shared by the build script, tests, and tooling.
  * Includes the helper generators for quickly creating buildings.
+ *
+ * The YAML is authored in real-world meters (matching map imagery);
+ * toGrid() converts it to studs (x/z) and brick layers (y) at toy-figure
+ * scale (REQ-026).
  */
 
 import { BLOCK_IDS, type BlockName, GROUND_BLOCKS } from './blocks.ts';
 import { createWorld, setBlock, type VoxelWorld } from './model.ts';
+import { metersToBricks, metersToStuds } from './scale.ts';
 
 export interface Rect {
   minX: number;
@@ -42,8 +47,52 @@ export interface MapDefinition {
   buildings: BuildingDefinition[];
 }
 
-/** Wall rows per floor: wall, window ribbon, wall — about 3 m per floor. */
-export const FLOOR_HEIGHT = 3;
+/** Brick layers per floor: about 3 m at figure scale (7 x 0.44 m). */
+export const FLOOR_HEIGHT = 7;
+
+/** Brick rows (from the floor) that form each floor's window ribbon. */
+export const WINDOW_ROWS: readonly number[] = [2, 3, 4];
+
+/** Even number of studs covering a real-world length. */
+function evenStuds(m: number): number {
+  return 2 * Math.round(metersToStuds(m) / 2);
+}
+
+/**
+ * Convert an inclusive rectangle of 1 m cells to inclusive studs: the
+ * meter cell [min, max + 1) becomes the studs covering the same span.
+ */
+function rectToGrid<R extends Rect>(r: R): R {
+  return {
+    ...r,
+    minX: metersToStuds(r.minX),
+    maxX: metersToStuds(r.maxX + 1) - 1,
+    minZ: metersToStuds(r.minZ),
+    maxZ: metersToStuds(r.maxZ + 1) - 1,
+  };
+}
+
+/** Convert a meter-based definition to studs and brick layers. */
+export function toGrid(def: MapDefinition): MapDefinition {
+  return {
+    ...def,
+    size: {
+      x: evenStuds(def.size.x),
+      z: evenStuds(def.size.z),
+      height: metersToBricks(def.size.height),
+    },
+    ground: {
+      ...def.ground,
+      depth: metersToBricks(def.ground.depth),
+      streetRing: metersToStuds(def.ground.streetRing),
+      areas: def.ground.areas.map(rectToGrid),
+    },
+    buildings: def.buildings.map((b) => ({
+      ...b,
+      footprint: rectToGrid(b.footprint),
+    })),
+  };
+}
 
 function validateRect(r: Rect, name: string, def: MapDefinition): void {
   const hx = def.size.x / 2;
@@ -56,12 +105,17 @@ function validateRect(r: Rect, name: string, def: MapDefinition): void {
   }
 }
 
-export function validateDefinition(def: MapDefinition): void {
+/** Validate a meter-based definition (checked at grid resolution). */
+export function validateDefinition(meters: MapDefinition): void {
+  const def = toGrid(meters);
   const { size, ground } = def;
   if (size.x <= 0 || size.z <= 0 || size.x % 2 !== 0 || size.z % 2 !== 0) {
     throw new Error('map size must be positive and even');
   }
   if (ground.depth < 1) throw new Error('ground.depth must be at least 1');
+  if (ground.depth >= size.height) {
+    throw new Error('ground.depth must be below the map height');
+  }
   for (const n of [ground.default, ...ground.areas.map((a) => a.type)]) {
     if (!GROUND_BLOCKS.includes(n)) {
       throw new Error(`unknown ground block: ${n}`);
@@ -120,7 +174,7 @@ export function stampBuilding(
         (x === f.minX || x === f.maxX) && (z === f.minZ || z === f.maxZ);
       if (perimeter) {
         for (let dy = 0; dy < wallTop; dy++) {
-          const window = dy % FLOOR_HEIGHT === 1 && !corner;
+          const window = WINDOW_ROWS.includes(dy % FLOOR_HEIGHT) && !corner;
           setBlock(
             world,
             x,
@@ -135,9 +189,10 @@ export function stampBuilding(
   }
 }
 
-/** Compile the full definition into a voxel world. */
-export function compileMap(def: MapDefinition): VoxelWorld {
-  validateDefinition(def);
+/** Compile a meter-based definition into a brick-voxel world. */
+export function compileMap(meters: MapDefinition): VoxelWorld {
+  validateDefinition(meters);
+  const def = toGrid(meters);
   const { size, ground } = def;
   const world = createWorld(size.x, size.z, size.height, ground.depth);
   const half = size.x / 2;

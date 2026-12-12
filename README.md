@@ -23,11 +23,13 @@ Open the printed local URL, click the scene, then walk with `W` `A` `S` `D`,
 jump with `Space`, look around with the mouse, and break the outlined block
 under the crosshair with a left click (`Esc` releases the pointer). Broken
 blocks are not saved; reloading restores the map. The lowest layer cannot be
-broken. The map is a voxel
-world with block approximations of the first two campus buildings
+broken. The world is built from toy-brick voxels: each is a 1×1 brick
+(8 × 8 × 9.6 mm proportions) with a stud on top, at the scale of a figure
+4 bricks tall ([REQ-026](docs/requirements/REQ-026.md)). It contains brick
+approximations of the first two campus buildings
 ([REQ-020](docs/requirements/REQ-020.md)), satellite-style ground surfaces
-([REQ-021](docs/requirements/REQ-021.md)), and ten blocks of diggable ground
-depth that can be dug out ([REQ-023](docs/requirements/REQ-023.md)).
+([REQ-021](docs/requirements/REQ-021.md)), and 10 m (23 bricks) of ground
+that can be dug out ([REQ-023](docs/requirements/REQ-023.md)).
 
 ### Editing the map
 
@@ -39,8 +41,10 @@ npm run map:generate   # compile maps/goldberg.yaml -> public/maps/goldberg.gmb
 npm run map:check      # verify the compiled map is up to date
 ```
 
-Buildings are declared with a footprint and floor count; the compiler
-generates walls, window ribbons, and roofs. `npm run dev` and `npm run build`
+Coordinates in the YAML are real-world meters; the compiler converts them to
+studs and bricks (1 stud ≈ 0.365 m, 1 brick ≈ 0.44 m). Buildings are declared
+with a footprint and floor count (7 bricks per floor); the compiler generates
+walls, window ribbons, and roofs. `npm run dev` and `npm run build`
 compile the map automatically.
 
 ## Project brief
@@ -52,9 +56,13 @@ reproduce its buildings, branding, or real people.
 Documentation is in English. A German-first game interface is a proposal to
 evaluate during planning, not an approved requirement.
 
-The visual direction is Minecraft-like block-based 3D, with a small initial
-material set for walls, windows, doors, roofs, trees, and grass. This does not
-select Minecraft gameplay mechanics or authorize copied Minecraft assets.
+The visual direction is a brick-toy (LEGO-like) world with toy-brick voxel
+dimensions; later characters get minifigure dimensions with an original design
+([REQ-026](docs/requirements/REQ-026.md), [REQ-027](docs/requirements/REQ-027.md)).
+It replaced the earlier Minecraft-like look on 2026-12-12. It uses a small
+initial material set for walls, windows, doors, roofs, trees, and grass, and
+does not authorize LEGO or Minecraft names, logos, assets, or the trademarked
+minifigure shape.
 
 Maps must support a subset of Minecraft Bedrock's LevelDB-based format.
 The owner has confirmed **export only**, planned as
@@ -77,7 +85,8 @@ Confirmed:
 - School students in private, invite-only groups.
 - English project documentation.
 - Documentation and planning agents before application implementation.
-- Minecraft-like voxel appearance with a small building/landscape material set.
+- Brick-toy look with toy-brick voxel dimensions and minifigure-scale
+  characters, with a small building/landscape material set.
 - Bedrock LevelDB map compatibility using an explicit subset.
 - A TypeScript application rendered in the browser.
 - A 3D-framework evaluation prioritizing broad tablet compatibility.

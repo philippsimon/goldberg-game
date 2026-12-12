@@ -7,11 +7,22 @@
 
 import { BLOCK_NAMES, isSolid } from '../map/blocks.ts';
 import { getBlock, type VoxelWorld } from '../map/model.ts';
+import { BRICK_HEIGHT, STUD_DIAMETER, STUD_HEIGHT } from '../map/scale.ts';
 
 export const CHUNK_SIZE = 16;
 
 /** One atlas tile per block id, laid out left to right. */
 export const ATLAS_TILES = BLOCK_NAMES.length;
+
+export interface MeshOptions {
+  /** World units per voxel layer (REQ-026); 1 for cubic voxels. */
+  voxelHeight?: number;
+  /** Add a stud on every exposed top face (REQ-026). */
+  studs?: boolean;
+}
+
+/** Sides of the low-poly stud cylinder. */
+export const STUD_SEGMENTS = 8;
 
 export interface ChunkGeometry {
   positions: number[];
@@ -25,9 +36,9 @@ interface Face {
   corners: Array<[number, number, number]>;
 }
 
-// Corners per face, counter-clockwise seen from outside; the index order
-// below reverses them because Babylon treats clockwise as front-facing
-// (verified visually in the browser).
+// Corners per face, counter-clockwise seen from outside; pushQuad reverses
+// them because Babylon treats clockwise as front-facing (verified visually
+// in the browser).
 const FACES: readonly Face[] = [
   {
     normal: [1, 0, 0],
@@ -157,11 +168,92 @@ export function affectedChunks(
   return [...result.values()];
 }
 
+function tileU(id: number, u: number): number {
+  return (id + UV_INSET + u * (1 - 2 * UV_INSET)) / ATLAS_TILES;
+}
+
+function tileV(v: number): number {
+  return UV_INSET + v * (1 - 2 * UV_INSET);
+}
+
+/** Push a quad given counter-clockwise corners seen from outside. */
+function pushQuad(
+  geo: ChunkGeometry,
+  corners: ReadonlyArray<readonly [number, number, number]>,
+  normals: ReadonlyArray<readonly [number, number, number]>,
+  uvs: ReadonlyArray<readonly [number, number]>,
+): void {
+  const base = geo.positions.length / 3;
+  for (let i = 0; i < 4; i++) {
+    geo.positions.push(...corners[i]!);
+    geo.normals.push(...normals[i]!);
+    geo.uvs.push(...uvs[i]!);
+  }
+  // Babylon treats clockwise as front-facing, so reverse the order.
+  geo.indices.push(base, base + 2, base + 1, base, base + 3, base + 2);
+}
+
+/** A low-poly stud cylinder standing on the top face at (x, top, z). */
+function pushStud(
+  geo: ChunkGeometry,
+  id: number,
+  x: number,
+  top: number,
+  z: number,
+): void {
+  const r = STUD_DIAMETER / 2;
+  const cx = x + 0.5;
+  const cz = z + 0.5;
+  const y1 = top + STUD_HEIGHT;
+  const ring: Array<[number, number]> = [];
+  for (let i = 0; i <= STUD_SEGMENTS; i++) {
+    const a = (i / STUD_SEGMENTS) * Math.PI * 2;
+    ring.push([Math.cos(a), Math.sin(a)]);
+  }
+  // Sides, slightly darker by sampling the tile edge (u near 0).
+  for (let i = 0; i < STUD_SEGMENTS; i++) {
+    const [c0, s0] = ring[i]!;
+    const [c1, s1] = ring[i + 1]!;
+    const n0 = [c0, 0, s0] as const;
+    const n1 = [c1, 0, s1] as const;
+    pushQuad(
+      geo,
+      [
+        [cx + c0 * r, top, cz + s0 * r],
+        [cx + c0 * r, y1, cz + s0 * r],
+        [cx + c1 * r, y1, cz + s1 * r],
+        [cx + c1 * r, top, cz + s1 * r],
+      ],
+      [n0, n0, n1, n1],
+      [
+        [tileU(id, 0.3), tileV(0.3)],
+        [tileU(id, 0.3), tileV(0.7)],
+        [tileU(id, 0.7), tileV(0.7)],
+        [tileU(id, 0.7), tileV(0.3)],
+      ],
+    );
+  }
+  // Top cap as a fan; angles decrease so it faces up (like the +Y face).
+  const base = geo.positions.length / 3;
+  for (let i = STUD_SEGMENTS - 1; i >= 0; i--) {
+    const [c, sn] = ring[i]!;
+    geo.positions.push(cx + c * r, y1, cz + sn * r);
+    geo.normals.push(0, 1, 0);
+    geo.uvs.push(tileU(id, 0.5 + c * 0.3), tileV(0.5 + sn * 0.3));
+  }
+  for (let k = 1; k < STUD_SEGMENTS - 1; k++) {
+    geo.indices.push(base, base + k + 1, base + k);
+  }
+}
+
 export function buildChunkGeometry(
   world: VoxelWorld,
   cx: number,
   cz: number,
+  options: MeshOptions = {},
 ): ChunkGeometry {
+  const h = options.voxelHeight ?? BRICK_HEIGHT;
+  const studs = options.studs ?? true;
   const geo: ChunkGeometry = { positions: [], normals: [], uvs: [], indices: [] };
   const x0 = cx * CHUNK_SIZE - world.sizeX / 2;
   const z0 = cz * CHUNK_SIZE - world.sizeZ / 2;
@@ -175,17 +267,15 @@ export function buildChunkGeometry(
         for (const face of FACES) {
           const [nx, ny, nz] = face.normal;
           if (hidesFace(world, x + nx, y + ny, z + nz)) continue;
-          const base = geo.positions.length / 3;
-          for (let i = 0; i < 4; i++) {
-            const [ox, oy, oz] = face.corners[i]!;
-            const [u, v] = CORNER_UV[i]!;
-            geo.positions.push(x + ox, y + oy, z + oz);
-            geo.normals.push(nx, ny, nz);
-            const iu = u === 0 ? UV_INSET : 1 - UV_INSET;
-            const iv = v === 0 ? UV_INSET : 1 - UV_INSET;
-            geo.uvs.push((id + iu) / ATLAS_TILES, iv);
-          }
-          geo.indices.push(base, base + 2, base + 1, base, base + 3, base + 2);
+          pushQuad(
+            geo,
+            face.corners.map(
+              ([ox, oy, oz]) => [x + ox, (y + oy) * h, z + oz] as const,
+            ),
+            [face.normal, face.normal, face.normal, face.normal],
+            CORNER_UV.map(([u, v]) => [tileU(id, u), tileV(v)] as const),
+          );
+          if (studs && ny === 1) pushStud(geo, id, x, (y + 1) * h, z);
         }
       }
     }

@@ -13,6 +13,7 @@ import { decodeWorld } from './map/binary.ts';
 import { AIR } from './map/blocks.ts';
 import { getBlock, setBlock, type VoxelWorld } from './map/model.ts';
 import { raycastBlock, type RayHit } from './map/raycast.ts';
+import { BRICK_HEIGHT, metersToStuds } from './map/scale.ts';
 import {
   createPlayer,
   EYE_HEIGHT,
@@ -109,25 +110,24 @@ function createGame(
 
   const renderer = new WorldRenderer(scene, world);
 
-  let player = createPlayer(0, world.groundTop, 0);
-  const camera = new UniversalCamera(
-    'player',
-    new Vector3(0, world.groundTop + EYE_HEIGHT, 0),
-    scene,
-  );
+  const floorY = world.groundTop * BRICK_HEIGHT;
+  let player = createPlayer(0, floorY, 0);
+  const eyeY = floorY + EYE_HEIGHT;
+  const camera = new UniversalCamera('player', new Vector3(0, eyeY, 0), scene);
   camera.minZ = 0.05;
   camera.inertia = 0; // Snappy, Minecraft-like mouse look.
   camera.angularSensibility = 600;
   // Face the two school buildings in the south-west on spawn.
-  camera.setTarget(new Vector3(-14, world.groundTop + EYE_HEIGHT, -14));
+  const look = metersToStuds(-14);
+  camera.setTarget(new Vector3(look, eyeY, look));
   // Mouse look only; movement is handled by the player physics below.
   camera.inputs.removeByType('FreeCameraKeyboardMoveInput');
   camera.attachControl(canvas, true);
 
-  // Edge outline of the targeted block, slightly larger than one block.
+  // Edge outline of the targeted brick, slightly larger than the brick.
   const e = 0.502;
   const c = (x: number, y: number, z: number): Vector3 =>
-    new Vector3(x * e, y * e, z * e);
+    new Vector3(x * e, y * e * BRICK_HEIGHT, z * e);
   const outline = CreateLineSystem(
     'targetOutline',
     {
@@ -161,7 +161,11 @@ function createGame(
     const p = camera.position;
     target = raycastBlock(world, [p.x, p.y, p.z], [dir.x, dir.y, dir.z]);
     if (target) {
-      outline.position.set(target.x + 0.5, target.y + 0.5, target.z + 0.5);
+      outline.position.set(
+        target.x + 0.5,
+        (target.y + 0.5) * BRICK_HEIGHT,
+        target.z + 0.5,
+      );
     }
     outline.setEnabled(target !== null);
   };

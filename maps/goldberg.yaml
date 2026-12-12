@@ -1,14 +1,16 @@
 # GMS Goldberg campus map source (REQ-020/021/022).
 # Human-editable; compile with `npm run map:generate` into the compact
-# binary the game loads. Coordinates are centered blocks (1 block = 1 m):
-# x grows east, z grows north; footprints are inclusive.
+# binary the game loads. Coordinates are centered real-world meters
+# (inclusive 1 m cells): x grows east, z grows north. The compiler converts
+# them to toy-brick voxels at figure scale (REQ-026): 1 stud = about 0.365 m
+# wide, 1 brick = about 0.44 m high.
 # Approximations of owner-supplied public map imagery, not surveyed plans.
 
 name: goldberg
 size: { x: 64, z: 64, height: 24 }
 
 ground:
-  # Voxels go 10 m deep so floors can be dug out later (REQ-023).
+  # Voxels go 10 m (23 bricks) deep so floors can be dug out (REQ-023).
   depth: 10
   default: grass
   subsurface: dirt
@@ -20,7 +22,7 @@ ground:
     # Paved central courtyard/plaza.
     - { type: paved, minX: -13, maxX: 20, minZ: -15, maxZ: 7 }
 
-# Both bottom-left buildings have two floors, each about 3 m high.
+# Both bottom-left buildings have two floors, each about 3 m (7 bricks) high.
 buildings:
   - name: west-wing
     footprint: { minX: -27, maxX: -14, minZ: -13, maxZ: -5 }

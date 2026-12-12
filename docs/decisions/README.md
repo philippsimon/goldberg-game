@@ -14,6 +14,9 @@ Routine task steps do not need a record.
 - [Second iteration: gravity, jumping, and block breaking](second-iteration-physics-and-breaking.md) -
   Accepted: player physics, in-session block breaking, and chunked meshes
   (REQ-024, REQ-025).
+- [Brick-toy world](product-brick-world.md) - Accepted direction, details
+  proposed: toy-brick look and voxel dimensions, minifigure scale
+  (REQ-026, REQ-027); replaces the Minecraft-like look of REQ-012.
 - [Browser rendering framework](product-rendering-framework.md) - Accepted:
   Babylon.js approved by the owner; release/device verification remains pending.
 - [Bedrock world subset](product-bedrock-subset.md) - Proposed:

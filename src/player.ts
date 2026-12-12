@@ -2,26 +2,33 @@
  * Player physics against the voxel grid (REQ-024): an axis-aligned box
  * that falls under gravity, jumps, and collides with solid voxels on all
  * three axes. Pure and deterministic so it can be unit-tested.
+ *
+ * Positions are in world units (studs); voxels are 1 stud wide and deep
+ * and BRICK_HEIGHT high (REQ-026). The body has toy-figure dimensions
+ * (REQ-027).
  */
 
 import { isSolid } from './map/blocks.ts';
 import { getBlock, type VoxelWorld } from './map/model.ts';
+import { BRICK_HEIGHT, METERS_PER_STUD } from './map/scale.ts';
 
-/** Half the player's width, in blocks. */
-export const PLAYER_RADIUS = 0.35;
-/** Player body height, in blocks. */
-export const PLAYER_HEIGHT = 1.8;
-/** Camera height above the feet, in blocks. */
-export const EYE_HEIGHT = 1.7;
-/** Horizontal walking speed in blocks per second. */
-export const WALK_SPEED = 4.3;
-/** Downward acceleration in blocks per second squared (proposed). */
-export const GRAVITY = 28;
-/** Initial upward speed of a jump in blocks per second (proposed). */
-export const JUMP_SPEED = 8.5;
-/** Maximum falling speed in blocks per second. */
-export const TERMINAL_SPEED = 50;
-/** Longest physics substep; keeps every axis move below one block. */
+/** Half the player's width: 1.5 studs wide, fits a 2-stud gap. */
+export const PLAYER_RADIUS = 0.75;
+/** Player body height: a figure 4 bricks tall. */
+export const PLAYER_HEIGHT = 4 * BRICK_HEIGHT;
+/** Camera height above the feet: about 3.5 bricks. */
+export const EYE_HEIGHT = 3.5 * BRICK_HEIGHT;
+/** Horizontal walking speed: 4.3 m/s at figure scale, in studs/s. */
+export const WALK_SPEED = 4.3 / METERS_PER_STUD;
+/** Downward acceleration: 28 m/s² at figure scale (proposed, gamey). */
+export const GRAVITY = 28 / METERS_PER_STUD;
+/** Jump peak: clears one brick but not two (proposed 1.4 bricks). */
+export const JUMP_HEIGHT = 1.4 * BRICK_HEIGHT;
+/** Initial upward speed reaching JUMP_HEIGHT. */
+export const JUMP_SPEED = Math.sqrt(2 * GRAVITY * JUMP_HEIGHT);
+/** Maximum falling speed; keeps each substep below one brick. */
+export const TERMINAL_SPEED = 60;
+/** Longest physics substep; keeps every axis move below one voxel. */
 const MAX_STEP = 1 / 60;
 /** Gap kept between the player and a touched face. */
 const EPSILON = 1e-4;
@@ -49,8 +56,9 @@ export function createPlayer(x: number, y: number, z: number): PlayerState {
 }
 
 /**
- * Solid for collision: solid voxels, plus everything outside the map
- * sideways or below it (an invisible boundary). Above the map is open.
+ * Solid for collision, in voxel coordinates: solid voxels, plus everything
+ * outside the map sideways or below it (an invisible boundary). Above the
+ * map is open.
  */
 export function blocksPlayer(
   world: VoxelWorld,
@@ -86,14 +94,18 @@ function playerBox(x: number, y: number, z: number): Box {
   };
 }
 
-/** Integer cells a box overlaps (exclusive upper faces). */
+/**
+ * Integer cells a box overlaps (exclusive upper faces). A tiny tolerance
+ * keeps float rounding at brick multiples (e.g., 23 * 1.2) from counting
+ * a touching face as overlap.
+ */
 function cellRange(min: number, max: number): [number, number] {
-  return [Math.floor(min), Math.ceil(max) - 1];
+  return [Math.floor(min + 1e-6), Math.ceil(max - 1e-6) - 1];
 }
 
 function overlapsSolid(world: VoxelWorld, b: Box): boolean {
   const [x0, x1] = cellRange(b.minX, b.maxX);
-  const [y0, y1] = cellRange(b.minY, b.maxY);
+  const [y0, y1] = cellRange(b.minY / BRICK_HEIGHT, b.maxY / BRICK_HEIGHT);
   const [z0, z1] = cellRange(b.minZ, b.maxZ);
   for (let y = y0; y <= y1; y++) {
     for (let z = z0; z <= z1; z++) {
@@ -108,7 +120,7 @@ function overlapsSolid(world: VoxelWorld, b: Box): boolean {
 type Axis = 'x' | 'y' | 'z';
 
 /**
- * Move along one axis by `delta` (|delta| < 1). On contact the player is
+ * Move along one axis by `delta` (less than one voxel). On contact the player is
  * placed flush against the face it hit. Returns true if it was blocked.
  */
 function moveAxis(
@@ -122,12 +134,13 @@ function moveAxis(
   s[axis] = start + delta;
   if (!overlapsSolid(world, playerBox(s.x, s.y, s.z))) return false;
   if (axis === 'y') {
+    const h = BRICK_HEIGHT;
     s.y =
       delta > 0
-        ? Math.ceil(start + PLAYER_HEIGHT) - PLAYER_HEIGHT - EPSILON
-        : Math.floor(start + delta) + 1;
-    // Never end up deeper than where we started.
-    if (delta < 0 && s.y > start) s.y = start;
+        ? Math.ceil((start + PLAYER_HEIGHT) / h) * h - PLAYER_HEIGHT - EPSILON
+        : (Math.floor((start + delta) / h) + 1) * h;
+    // Landing may lift the player by float noise, never by a real step.
+    if (delta < 0 && s.y > start + 1e-3) s.y = start;
   } else {
     s[axis] =
       delta > 0

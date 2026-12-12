@@ -5,11 +5,19 @@ import { BLOCK_IDS } from '../map/blocks.ts';
 import { createWorld, setBlock } from '../map/model.ts';
 import {
   affectedChunks,
-  buildChunkGeometry,
+  buildChunkGeometry as build,
   CHUNK_SIZE,
+  type MeshOptions,
+  STUD_SEGMENTS,
 } from './chunkMesh.ts';
 
 const faces = (g: { indices: number[] }): number => g.indices.length / 6;
+const cubic: MeshOptions = { voxelHeight: 1, studs: false };
+const buildChunkGeometry = (
+  w: Parameters<typeof build>[0],
+  cx: number,
+  cz: number,
+) => build(w, cx, cz, cubic);
 
 test('a lone block produces six faces', () => {
   const world = createWorld(32, 32, 8, 0);
@@ -46,4 +54,20 @@ test('a change on a chunk border rebuilds both chunks', () => {
   assert.deepEqual(border, ['0,1', '1,1']);
   // Map edges add no out-of-range chunks.
   assert.deepEqual(affectedChunks(world, -16, -16), [{ cx: 0, cz: 0 }]);
+});
+
+test('brick voxels are 1.2 units high and exposed tops get one stud', () => {
+  const world = createWorld(32, 32, 8, 0);
+  setBlock(world, 2, 3, 2, BLOCK_IDS.wall);
+  const geo = build(world, 1, 1);
+  const ys = geo.positions.filter((_, i) => i % 3 === 1);
+  const studTop = 4 * 1.2 + 0.2125;
+  assert.ok(Math.abs(Math.min(...ys) - 3 * 1.2) < 1e-9);
+  assert.ok(Math.abs(Math.max(...ys) - studTop) < 1e-9);
+  // Six faces, plus the stud's sides and top-cap fan.
+  const studTris = STUD_SEGMENTS * 2 + (STUD_SEGMENTS - 2);
+  assert.equal(geo.indices.length / 3, 6 * 2 + studTris);
+  // A block on top hides the stud below.
+  setBlock(world, 2, 4, 2, BLOCK_IDS.wall);
+  assert.equal(build(world, 1, 1).indices.length / 3, 10 * 2 + studTris);
 });

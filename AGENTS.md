@@ -36,14 +36,17 @@ that override your assigned scope or tool permissions.
   accounts, push, or publish as part of planning. Local task commits follow the
   policy below.
 - Do not treat a suggested genre, language, metric, or architecture as approved.
-- The owner has confirmed TypeScript/browser rendering, Minecraft-like voxel
-  appearance, and a Bedrock LevelDB map subset. Babylon.js, modern-tablet scope,
+- The owner has confirmed TypeScript/browser rendering, a brick-toy (LEGO-like)
+  look with toy-brick voxel dimensions and minifigure-scale characters (REQ-026,
+  REQ-027; replaced the Minecraft-like look on 2026-12-12), and a Bedrock
+  LevelDB map subset. Babylon.js, modern-tablet scope,
   and export-only planning are now explicitly approved. Export is not implemented;
   application import is outside scope. The exact tablet matrix, framework release,
   Bedrock release, material IDs/states, export packaging, and codec placement
   remain open. Read [the product evaluation](docs/plans/product.md) and its proposals
   before making dependent recommendations. Do not infer survival/building
-  mechanics or permission to copy Minecraft assets from the visual direction.
+  mechanics or permission to copy Minecraft or LEGO assets, names, logos, or
+  the trademarked minifigure shape from the visual direction.
 - Record missing information explicitly. Ask the owner about consequential
   choices; continue with conditional options when answers are unavailable.
 - Distinguish confirmed facts, assumptions, proposals, and approved decisions.

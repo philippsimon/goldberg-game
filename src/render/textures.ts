@@ -37,45 +37,42 @@ type PixelFn = (
 ) => [number, number, number];
 
 /**
- * Original, procedurally generated pixel textures approximating the
- * satellite colors. Nothing is copied from Minecraft assets.
+ * Original, procedurally generated plastic-brick textures (REQ-026): a
+ * flat, saturated color with a faint sheen and a darker seam at the tile
+ * edge so neighboring bricks read as separate pieces. Nothing is copied
+ * from any toy manufacturer's assets.
  */
+function plastic(
+  rgb: readonly [number, number, number],
+  noise = 0.04,
+): PixelFn {
+  return (x, y, rand) => {
+    const seam = isEdge(x, y) ? 0.72 : 1;
+    // Slight highlight toward the upper-left inner edge, like molded plastic.
+    const bevel = x === 1 || y === TEXTURE_SIZE - 2 ? 1.08 : 1;
+    const s = (1 - noise + rand() * noise) * seam * bevel;
+    return [
+      Math.min(255, rgb[0] * s),
+      Math.min(255, rgb[1] * s),
+      Math.min(255, rgb[2] * s),
+    ];
+  };
+}
+
 const BLOCK_PIXELS: Partial<Record<BlockName, PixelFn>> = {
-  grass: (x, y, rand) => {
-    const s = (0.75 + rand() * 0.25) * (isEdge(x, y) ? 0.82 : 1);
-    return [88 * s, 160 * s, 68 * s];
-  },
-  street: (x, y, rand) => {
-    const s = (0.88 + rand() * 0.12) * (isEdge(x, y) ? 0.96 : 1);
-    return [74 * s, 76 * s, 80 * s];
-  },
-  paved: (x, y, rand) => {
-    const s = (0.9 + rand() * 0.1) * (isEdge(x, y) ? 0.8 : 1);
-    return [170 * s, 168 * s, 162 * s];
-  },
-  sport: (x, y, rand) => {
-    const s = (0.85 + rand() * 0.15) * (isEdge(x, y) ? 0.9 : 1);
-    return [178 * s, 76 * s, 58 * s];
-  },
-  wall: (x, y, rand) => {
-    const s = (0.92 + rand() * 0.08) * (isEdge(x, y) ? 0.93 : 1);
-    return [214 * s, 205 * s, 186 * s];
-  },
+  grass: plastic([75, 151, 74]),
+  street: plastic([99, 95, 97]),
+  paved: plastic([160, 165, 169]),
+  sport: plastic([180, 60, 45]),
+  wall: plastic([228, 220, 196]),
   window: (x, y, rand) => {
-    if (isEdge(x, y)) return [205, 205, 200];
-    const s = 0.85 + rand() * 0.15;
-    const streak = (x + y) % 7 === 0 ? 1.35 : 1;
-    return [52 * s * streak, 74 * s * streak, 96 * s * streak];
+    if (isEdge(x, y)) return [200, 200, 196];
+    const s = 0.92 + rand() * 0.08;
+    const glint = (x + y) % 9 === 0 ? 1.5 : 1;
+    return [70 * s * glint, 120 * s * glint, 170 * s * glint];
   },
-  roof: (x, y, rand) => {
-    const s = (0.8 + rand() * 0.2) * (isEdge(x, y) ? 0.9 : 1);
-    const green = rand() > 0.8 ? 1.15 : 1;
-    return [118 * s, 124 * s * green, 108 * s];
-  },
-  dirt: (x, y, rand) => {
-    const s = (0.78 + rand() * 0.22) * (isEdge(x, y) ? 0.85 : 1);
-    return [121 * s, 92 * s, 64 * s];
-  },
+  roof: plastic([110, 118, 104]),
+  dirt: plastic([124, 88, 58], 0.08),
 };
 
 /**
@@ -115,6 +112,8 @@ export function createAtlasMaterial(scene: Scene): StandardMaterial {
   texture.wrapV = Texture.CLAMP_ADDRESSMODE;
   const material = new StandardMaterial('blockAtlasMat', scene);
   material.diffuseTexture = texture;
-  material.specularColor = Color3.Black();
+  // Low, tight highlight for a molded-plastic sheen.
+  material.specularColor = new Color3(0.18, 0.18, 0.18);
+  material.specularPower = 48;
   return material;
 }

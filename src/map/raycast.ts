@@ -6,15 +6,16 @@
 
 import { isSolid } from './blocks.ts';
 import { getBlock, type VoxelWorld } from './model.ts';
+import { BRICK_HEIGHT, METERS_PER_STUD } from './scale.ts';
 
-/** How far the player can reach, in blocks. */
-export const REACH = 5;
+/** How far the player can reach: 5 m at figure scale, in studs. */
+export const REACH = 5 / METERS_PER_STUD;
 
 export interface RayHit {
   x: number;
   y: number;
   z: number;
-  /** Distance from the origin to the entry point. */
+  /** World-space distance from the origin to the entry point. */
   distance: number;
   /** Outward normal of the face the ray entered through. */
   normal: [number, number, number];
@@ -25,11 +26,23 @@ export function raycastBlock(
   origin: readonly [number, number, number],
   direction: readonly [number, number, number],
   maxDistance: number = REACH,
+  /** World units per voxel layer (REQ-026); 1 for cubic voxels. */
+  voxelHeight: number = BRICK_HEIGHT,
 ): RayHit | null {
   const len = Math.hypot(direction[0], direction[1], direction[2]);
   if (len === 0) return null;
-  const dir = direction.map((d) => d / len) as [number, number, number];
-  const cell = origin.map(Math.floor) as [number, number, number];
+  // Traverse in voxel space; scaling y keeps t equal to world distance.
+  const dir: [number, number, number] = [
+    direction[0] / len,
+    direction[1] / len / voxelHeight,
+    direction[2] / len,
+  ];
+  const start: [number, number, number] = [
+    origin[0],
+    origin[1] / voxelHeight,
+    origin[2],
+  ];
+  const cell = start.map(Math.floor) as [number, number, number];
   const step = [0, 0, 0];
   const tMax = [Infinity, Infinity, Infinity];
   const tDelta = [Infinity, Infinity, Infinity];
@@ -37,11 +50,11 @@ export function raycastBlock(
     const d = dir[i]!;
     if (d > 0) {
       step[i] = 1;
-      tMax[i] = (cell[i]! + 1 - origin[i]!) / d;
+      tMax[i] = (cell[i]! + 1 - start[i]!) / d;
       tDelta[i] = 1 / d;
     } else if (d < 0) {
       step[i] = -1;
-      tMax[i] = (origin[i]! - cell[i]!) / -d;
+      tMax[i] = (start[i]! - cell[i]!) / -d;
       tDelta[i] = -1 / d;
     }
   }
