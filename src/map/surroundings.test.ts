@@ -163,6 +163,45 @@ test('pitched roofs become Duplo slope bricks 2 x 2 x 2 (REQ-041)', () => {
   assert.equal(sideBlockOf(tile.topId[cell(10)]!), BLOCK_IDS.wall);
 });
 
+test('flat pitched roofs that slope bricks would raise too high step in plain bricks', () => {
+  const m = METERS_PER_STUD * DUPLO_STUDS;
+  const at = (cells: number) => cells * m - TILE_STUDS * METERS_PER_STUD;
+  const ring: Array<[number, number]> = [
+    [at(10), at(10)],
+    [at(20), at(10)],
+    [at(20), at(17)],
+    [at(10), at(17)],
+  ];
+  // About 22°: 1.4 m rise over 3.5 cells.
+  const eaves = 386;
+  const ridge = eaves + 0.4 * 3.5 * m;
+  const src = source({
+    buildings: [
+      {
+        g: 380,
+        h: 7.5,
+        r: [ring],
+        u: '31001_1010',
+        i: 'DEBW1',
+        p: [
+          [[at(10), at(10), eaves], [at(20), at(10), eaves], [at(20), at(13.5), ridge], [at(10), at(13.5), ridge]],
+          [[at(10), at(13.5), ridge], [at(20), at(13.5), ridge], [at(20), at(17), eaves], [at(10), at(17), eaves]],
+        ],
+      },
+    ],
+  });
+  const tile = decodeTile(encodeTile(generateTile(src, indexSources(src), 0, 0)));
+  const n = TILE_CELLS;
+  let highest = 0;
+  for (let z = 10; z < 17; z++) {
+    const c = z * n + 15;
+    assert.equal(tile.topId[c], BLOCK_IDS.roof, `row ${z} is a plain roof brick`);
+    highest = Math.max(highest, tile.top[c]!);
+  }
+  // No higher than one Duplo brick above the real ridge.
+  assert.ok(highest <= src.toPlates(ridge) + DUPLO_PLATES, `${highest} vs ${src.toPlates(ridge)}`);
+});
+
 test('single trees, tree rows and scrub become plants (REQ-039)', () => {
   const m = METERS_PER_STUD * DUPLO_STUDS;
   const at = (cells: number) => cells * m - TILE_STUDS * METERS_PER_STUD;

@@ -97,6 +97,18 @@ function duploRoof(
   if (!Number.isFinite(eaves)) return null;
   const wallTop = toDuplo(src.toPlates(eaves));
   const out = new Map<number, { top: number; id: number }>();
+  // Real roof heights, for the check below.
+  const real = roofPlanes(b.p!);
+  const realH = new Map<number, number>();
+  let ridge = -Infinity;
+  for (const c of at.keys()) {
+    const [e, n] = centre(c);
+    const p = planeAt(real, e, n);
+    if (!p) continue;
+    const h = p.h0 + p.ge * e + p.gn * n;
+    realH.set(c, h);
+    ridge = Math.max(ridge, h);
+  }
   for (const [c, a] of at) {
     if (a.flat) {
       out.set(c, { top: Math.max(wallTop, toDuplo(src.toPlates(a.h))), id: BLOCK_IDS.roof });
@@ -108,8 +120,26 @@ function duploRoof(
       id: slopeId(mat, a.dir, 1),
     });
   }
+  // A roof much flatter than the brick's pitch would rise far above the
+  // real ridge: then it is built of plain bricks stepping with the real
+  // roof heights instead (owner request 2026-12-12).
+  let top = -Infinity;
+  for (const r of out.values()) top = Math.max(top, r.top);
+  const realTop = Math.max(wallTop + DUPLO_PLATES, toDuplo(src.toPlates(ridge)));
+  if (top - wallTop > ROOF_TOLERANCE * (realTop - wallTop)) {
+    for (const [c, h] of realH) {
+      out.set(c, { top: Math.max(wallTop + DUPLO_PLATES, toDuplo(src.toPlates(h))), id: BLOCK_IDS.roof });
+    }
+  }
   return out;
 }
+
+/**
+ * How much higher than the real roof a Duplo slope roof may rise
+ * (proposed): 1.6 times keeps 45° roofs, whose bricks round up a course,
+ * and steps flatter roofs.
+ */
+export const ROOF_TOLERANCE = 1.6;
 
 /** A building part reduced to what the Duplo area needs, metres. */
 export interface SurroundingsBuilding {
