@@ -271,3 +271,20 @@ test('the player walks into water one brick deep, wades slower, and climbs out (
   assert.ok(out.x > 8 && near(out.y, FLOOR), `climbed out, x=${out.x} y=${out.y}`);
   assert.ok(!inWater(world, out));
 });
+
+test('the player walks through bushes and crowns but not trunks (REQ-048)', () => {
+  const world = flatWorld();
+  // A hedge one brick high and a crown at head height across all z.
+  for (let z = -12; z < 12; z++) {
+    for (let y = GROUND; y < GROUND + P; y++) setBlock(world, 4, y, z, BLOCK_IDS.leaves);
+    for (let y = GROUND + 3 * P; y < GROUND + 6 * P; y++) setBlock(world, 8, y, z, BLOCK_IDS.leaves);
+  }
+  const east: PlayerInput = { vx: WALK_SPEED, vz: 0, jump: false };
+  const s = run(world, createPlayer(1, FLOOR, 1), east, 2.5);
+  assert.ok(s.x > 10 && near(s.y, FLOOR), `passed through, x=${s.x} y=${s.y}`);
+  // A trunk stops the player.
+  for (let z = -12; z < 12; z++) {
+    for (let y = GROUND; y < GROUND + 6 * P; y++) setBlock(world, 12, y, z, BLOCK_IDS.wood);
+  }
+  assert.ok(run(world, createPlayer(1, FLOOR, 1), east, 4).x < 12);
+});

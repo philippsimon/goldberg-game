@@ -123,9 +123,10 @@ export class SurroundingsWorld {
     const cz = Math.floor((gz - j * TILE_STUDS) / DUPLO_STUDS);
     const c = cz * TILE_CELLS + cx;
     // Water is one Duplo brick deep and can be walked into (REQ-039);
-    // trunks and bushes block.
+    // trunks block, bushes are walked through (REQ-048).
     const floor = tile.top[c]! - (tile.topId[c] === BLOCK_IDS.water ? DUPLO_PLATES : 0);
-    return Math.max(floor, this.plants.get(`${i},${j}`)!.solid[c]!);
+    const plants = this.plants.get(`${i},${j}`)!;
+    return plants.solidId[c] === BLOCK_IDS.leaves ? floor : Math.max(floor, plants.solid[c]!);
   }
 
   /**
