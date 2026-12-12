@@ -14,6 +14,7 @@ import { parse } from 'yaml';
 import {
   type AreaBuilding,
   type BuildingLook,
+  type ExtraBuilding,
   type AreaFeature,
   areaGridSize,
   compileArea,
@@ -66,6 +67,8 @@ interface AreaDefinition {
   beds?: Array<[number, number, number, number]>;
   /** Covered walkways missing from LoD2 (REQ-052). */
   canopies?: Array<{ ring: Array<[number, number]>; height: number }>;
+  /** Buildings missing from LoD2 (REQ-053). */
+  extraBuildings?: ExtraBuilding[];
   /** Roof details per building or part id (REQ-044). */
   looks?: Record<string, BuildingLook>;
   /** Duplo-size surroundings (REQ-038) generated into public/maps/<name>/. */
@@ -222,6 +225,7 @@ function compileSource(source: string): {
         ...(def.sportFences ? { sportFences: def.sportFences } : {}),
         ...(def.beds ? { beds: def.beds } : {}),
         ...(def.canopies ? { canopies: def.canopies } : {}),
+        ...(def.extraBuildings ? { extraBuildings: def.extraBuildings } : {}),
         ...(def.ground ? { ground: groundOf(`maps/${def.ground}`, grid.samples) } : {}),
         ...(def.region ? { region: decodeRegion(gunzipSync(readFileSync(`maps/${def.region}`))) } : {}),
         ...(def.photoTrees ? photoPlants(`maps/${def.photoTrees}`) : {}),

@@ -98,6 +98,17 @@ canopies:
   - { ring: [[-33, -40], [-31, -40], [-31, -26], [-33, -26]], height: 3 }
   - { ring: [[25, -17], [30, -17], [30, 0], [25, 0]], height: 3 }
   - { ring: [[63, -13], [67, -13], [67, -6], [63, -6]], height: 3 }
+# A school building that the LoD2 data lacks (REQ-053, owner 2026-12-12):
+# outline in metres from the centre read off the open LGL aerial photo
+# (DOP20, 2025, Datenlizenz Deutschland, © LGL, www.lgl-bw.de); two
+# storeys like the neighbouring school building spBvm (7.9 m, LoD2), a
+# flat roof with solar panels as on the photo.
+extraBuildings:
+  - id: school-south
+    use: '31001_3021'
+    ring: [[2.4, -30.3], [16.6, -28.1], [19.5, -46.9], [5.6, -49.4]]
+    height: 7.9
+    look: { solar: true }
 # Surroundings up to about 4 km in Duplo-size bricks (REQ-038), from
 # goldberg-surroundings/ (created by scripts/import-surroundings.ts from
 # two Overpass extracts, ground features and waterways/railways/trees, with

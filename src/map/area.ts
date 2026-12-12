@@ -97,6 +97,16 @@ export interface AreaBuilding {
   look?: BuildingLook;
 }
 
+/** A building missing from the LoD2 data, from the map file (REQ-053). */
+export interface ExtraBuilding {
+  id: string;
+  use: string;
+  ring: Array<[number, number]>;
+  /** Flat roof height above the lowest ground at the corners, metres. */
+  height: number;
+  look?: BuildingLook;
+}
+
 /**
  * Roof details of a building (REQ-044), set per building or part in the
  * map file: a flat roof where the LoD2 roof surfaces mislead (such as
@@ -219,6 +229,12 @@ export interface AreaSource {
    * built like the cadastre's roof-only structures.
    */
   canopies?: Array<{ ring: Array<[number, number]>; height: number }>;
+  /**
+   * Buildings missing from the LoD2 data (REQ-053): an outline in metres,
+   * the flat roof's height above the lowest ground under its corners, the
+   * ALKIS use for its colours and an optional look.
+   */
+  extraBuildings?: ExtraBuilding[];
   /**
    * Toy-brick region (REQ-047): only chunks touching it are built; the
    * rest of the grid is left to the Duplo surroundings.
@@ -1138,18 +1154,24 @@ export function compileArea(src: AreaSource): VoxelWorld {
   const runs = new Map<string, number>();
   const byBuilding = new Map<string, AreaBuilding[]>();
   // Covered walkways from the map file (REQ-052) join the buildings.
-  const extra: AreaBuilding[] = (src.canopies ?? []).map((c, i) => {
+  const added = (c: ExtraBuilding): AreaBuilding => {
     const ground = Math.min(...c.ring.map(([e, n]) => sampleHeight(src, e, n)));
     return {
-      id: `canopy${i}`,
-      use: CANOPY_USE,
+      id: c.id,
+      use: c.use,
       ground,
       eaves: ground + c.height,
       ridge: ground + c.height,
       roof: 1000,
       rings: [c.ring],
+      ...(c.look ? { look: c.look } : {}),
     };
-  });
+  };
+  const extra: AreaBuilding[] = [
+    ...(src.canopies ?? []).map((c, i) => added({ ...c, id: `canopy${i}`, use: CANOPY_USE })),
+    // Buildings missing from LoD2 (REQ-053).
+    ...(src.extraBuildings ?? []).map(added),
+  ];
   // Canopies first: a building that overlaps one keeps its own bricks.
   const buildings = [...extra, ...(src.buildings ?? [])].sort(
     (a, b) => Number(isCanopy(b)) - Number(isCanopy(a)),

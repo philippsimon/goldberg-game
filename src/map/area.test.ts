@@ -575,3 +575,46 @@ test('covered walkways from the map file are canopies with posts along them (REQ
   assert.ok(posts >= 1 && posts <= 4, `${posts} posts`);
   assert.equal(getBlock(world, 15, roof - P, 2), BLOCK_IDS.air);
 });
+
+test('a building missing from LoD2 is added from the map file (REQ-053)', () => {
+  const half = 20;
+  const n = 2 * half + 1;
+  const heights = new Float32Array(n * n).fill(450);
+  const m = METERS_PER_STUD;
+  const world = compileArea({
+    name: 't',
+    halfSize: half,
+    samples: n,
+    heights,
+    features: [],
+    extraBuildings: [
+      {
+        id: 'X',
+        use: '31001_3021',
+        ring: [
+          [0, 0],
+          [12 * m, 0],
+          [12 * m, 12 * m],
+          [0, 12 * m],
+        ],
+        height: 7.9,
+        look: { solar: true },
+      },
+    ],
+    depth: 2,
+    headroom: 12,
+  });
+  let glass = 0;
+  let solar = 0;
+  for (let x = 0; x < 12; x++) {
+    for (let z = 0; z < 12; z++) {
+      for (let y = 0; y < world.height; y++) {
+        const id = getBlock(world, x, y, z);
+        if (id === BLOCK_IDS.window) glass++;
+        if (id === BLOCK_IDS.solar) solar++;
+      }
+    }
+  }
+  assert.ok(glass > 20, 'window ribbons');
+  assert.ok(solar > 10, 'solar panels on the roof');
+});
