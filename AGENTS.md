@@ -99,6 +99,13 @@ that override your assigned scope or tool permissions.
 
 - After each completed task that changes repository files, validate and review
   the changes, then create a focused local commit.
+- One task per commit (owner request, 2026-12-12). When a request contains
+  several tasks, split them into separate commits in a sensible order, for
+  example: requirement and decision records, an enabling refactor (such as a
+  renderer rewrite), each new feature or requirement, then README updates.
+  Never bundle unrelated features, refactors, and documentation into one
+  commit. Each commit must pass the checks on its own (typecheck, tests,
+  requirements and map checks, build) so it can be reviewed or reverted alone.
 - When requirements change, run `npm run requirements:generate` and
   `npm run requirements:check`; commit the source files and index together.
   For generator changes, also run `npm run typecheck` and `npm test`.

@@ -19,7 +19,7 @@ See [the authoring guide](requirements-guide.md) and [open questions](open-quest
 | [REQ-007](requirements/REQ-007.md) | German-first player interface | Proposed | Propose German player flows, validation, and recovery messages. | experience, language |
 | [REQ-008](requirements/REQ-008.md) | Data minimization | Proposed | Propose pseudonymous play and justified collection, retention, and deletion. | privacy, identity, data |
 | [REQ-009](requirements/REQ-009.md) | Safety and accessibility gates | Proposed | Propose reviewed child-safety and accessibility evidence before a student pilot. | safety, accessibility, delivery |
-| [REQ-010](requirements/REQ-010.md) | Requirement-linked task commits | Confirmed | Commit each file-changing task with a fitting summary and delivered requirement IDs. | workflow, commits, traceability |
+| [REQ-010](requirements/REQ-010.md) | Requirement-linked task commits | Confirmed | Commit each file-changing task separately, with a fitting summary and delivered requirement IDs. | workflow, commits, traceability |
 | [REQ-011](requirements/REQ-011.md) | Individual requirements and generated index | Confirmed | Store requirements with YAML metadata and generate a compact index using TypeScript and tsx. | documentation, requirements, tooling, agents |
 | [REQ-012](requirements/REQ-012.md) | Minecraft-like voxel appearance | Rejected | Use a Minecraft-like block-based visual style with original or licensed assets. | gameplay, rendering, materials |
 | [REQ-013](requirements/REQ-013.md) | Bedrock LevelDB world compatibility | Confirmed | Specify Bedrock LevelDB compatibility for the planned export-only world subset. | maps, bedrock, compatibility, storage |

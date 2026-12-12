@@ -180,6 +180,7 @@ customization editor and that the active harness supports Copilot custom agents.
    accessibility, and safety before a supervised pilot or release.
 6. **Commit each completed task:** review and validate changes, then create a
    focused local commit with a fitting summary and the requirement IDs delivered.
+   Split a request with several tasks into one commit per task.
    Distinguish planning work from implemented game behavior. Documentation-only
    agents hand off to an execution-capable coordinator for committing; run their
    tasks sequentially. Do not push without explicit authorization.
