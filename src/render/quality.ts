@@ -8,6 +8,10 @@ export type Quality = 'high' | 'low';
 export interface QualitySettings {
   /** Draw studs (within the stud distance). */
   studs: boolean;
+  /** Studs within this distance, studs (their own level against aliasing). */
+  studDistance: number;
+  /** Seam lines and textures within this distance; plain colours beyond. */
+  lineDistance: number;
   /** Babylon hardware scaling level: 1 = full resolution, higher = fewer pixels. */
   hardwareScaling: number;
   /** Distance levels (REQ-037): full pieces, then Duplo-size boxes. */
@@ -23,6 +27,10 @@ export interface QualitySettings {
 export const QUALITY_SETTINGS: Record<Quality, QualitySettings> = {
   high: {
     studs: true,
+    // Proposed (owner request 2026-12-12, against aliasing): studs up to
+    // about 12 m, lines and textures up to about 23 m.
+    studDistance: 32,
+    lineDistance: 64,
     hardwareScaling: 1,
     // Full detail up to about 70 m so buildings do not change style just
     // before the player (owner request 2026-12-12).
@@ -37,6 +45,8 @@ export const QUALITY_SETTINGS: Record<Quality, QualitySettings> = {
   // distance levels.
   low: {
     studs: false,
+    studDistance: 0,
+    lineDistance: 40,
     hardwareScaling: 1.25,
     nearDistance: 112,
     midDistance: 320,

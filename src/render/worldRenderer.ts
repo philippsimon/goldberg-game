@@ -126,8 +126,15 @@ export class WorldRenderer {
   /** Offset of the voxel world in the map grid, studs. */
   private readonly offset: number;
   private readonly material: StandardMaterial;
+  /** Plain colours without seam lines, for everything farther away. */
+  private readonly plainMaterial: StandardMaterial;
   /** Horizontal distance (studs) within which chunks show studs. */
   studDistance: number;
+  /**
+   * Horizontal distance (studs) within which near chunks show seam lines
+   * and textures; farther ones and all coarse levels are plain colours.
+   */
+  lineDistance = 64;
   /** False on the low quality level: no studs at all. */
   studsEnabled = true;
   distances: LevelDistances;
@@ -149,6 +156,8 @@ export class WorldRenderer {
     this.material = createAtlasMaterial(scene);
     // The atlas material never changes: skip per-frame shader checks.
     this.material.freeze();
+    this.plainMaterial = createAtlasMaterial(scene, true);
+    this.plainMaterial.freeze();
     this.tops = createColumnTops(world);
     const sur = options.surroundings;
     this.surroundings = sur ?? null;
@@ -273,7 +282,7 @@ export class WorldRenderer {
         }
         L.tiles.get(s.key)?.mesh?.dispose();
         L.tiles.set(s.key, {
-          mesh: meshFrom(`${L.name}_${s.key}`, geo, this.material, this.scene),
+          mesh: meshFrom(`${L.name}_${s.key}`, geo, this.plainMaterial, this.scene),
           signature,
           skipped,
         });
@@ -307,6 +316,7 @@ export class WorldRenderer {
     });
 
     this.updateStuds(x, z, nearWanted.map((s) => s.key), unlimited);
+    this.updateLines(x, z);
     this.updateDuploStuds(x, z, unlimited);
   }
 
@@ -376,6 +386,16 @@ export class WorldRenderer {
       if (closeKeys.has(key) && mid.tiles.has(key)) continue;
       built.mesh?.dispose();
       this.duploStuds.delete(key);
+    }
+  }
+
+  /** Near chunks: textures and seam lines close by, plain colours farther. */
+  private updateLines(x: number, z: number): void {
+    const close = new Set(this.chunksWithin(x, z, this.lineDistance).map((s) => s.key));
+    for (const [key, mesh] of this.near) {
+      if (!mesh) continue;
+      const material = close.has(key) ? this.material : this.plainMaterial;
+      if (mesh.material !== material) mesh.material = material;
     }
   }
 

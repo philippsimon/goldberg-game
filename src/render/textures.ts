@@ -172,10 +172,10 @@ export const BLOCK_SWATCH: Record<BlockName, string> = {
 };
 
 /**
- * One texture atlas with a 16x16 tile per block id (left to right) and a
- * single material shared by every chunk mesh.
+ * RGBA pixels of the atlas: detailed tiles, or plain ones of one average
+ * colour each (see-through texels kept).
  */
-export function createAtlasMaterial(scene: Scene): StandardMaterial {
+export function atlasPixels(plain = false): Uint8Array {
   const width = TEXTURE_SIZE * ATLAS_TILES;
   const data = new Uint8Array(width * TEXTURE_SIZE * 4);
   BLOCK_NAMES.forEach((name, id) => {
@@ -192,7 +192,39 @@ export function createAtlasMaterial(scene: Scene): StandardMaterial {
         data[i + 3] = a;
       }
     }
+    // Plain tiles (owner request 2026-12-12, against aliasing from afar):
+    // one average colour, no seam lines or speckles; see-through texels
+    // stay see-through.
+    if (!plain) return;
+    const sum = [0, 0, 0];
+    let n = 0;
+    for (let y = 1; y < TEXTURE_SIZE - 1; y++) {
+      for (let x = 1; x < TEXTURE_SIZE - 1; x++) {
+        const i = (y * width + id * TEXTURE_SIZE + x) * 4;
+        if (data[i + 3]! < 128) continue;
+        for (let c = 0; c < 3; c++) sum[c]! += data[i + c]!;
+        n++;
+      }
+    }
+    if (n === 0) return;
+    for (let y = 0; y < TEXTURE_SIZE; y++) {
+      for (let x = 0; x < TEXTURE_SIZE; x++) {
+        const i = (y * width + id * TEXTURE_SIZE + x) * 4;
+        if (data[i + 3]! < 128) continue;
+        for (let c = 0; c < 3; c++) data[i + c] = sum[c]! / n;
+      }
+    }
   });
+  return data;
+}
+
+/**
+ * One texture atlas with a 16x16 tile per block id (left to right) and a
+ * single material shared by every chunk mesh.
+ */
+export function createAtlasMaterial(scene: Scene, plain = false): StandardMaterial {
+  const width = TEXTURE_SIZE * ATLAS_TILES;
+  const data = atlasPixels(plain);
   const texture = new RawTexture(
     data,
     width,
@@ -203,10 +235,10 @@ export function createAtlasMaterial(scene: Scene): StandardMaterial {
     false,
     Texture.NEAREST_SAMPLINGMODE,
   );
-  texture.name = 'blockAtlas';
+  texture.name = plain ? 'plainAtlas' : 'blockAtlas';
   texture.wrapU = Texture.CLAMP_ADDRESSMODE;
   texture.wrapV = Texture.CLAMP_ADDRESSMODE;
-  const material = new StandardMaterial('blockAtlasMat', scene);
+  const material = new StandardMaterial(plain ? 'plainAtlasMat' : 'blockAtlasMat', scene);
   material.diffuseTexture = texture;
   // See-through tiles such as the lattice fence (REQ-043) are cut out.
   texture.hasAlpha = true;

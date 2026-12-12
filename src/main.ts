@@ -57,12 +57,6 @@ import { BLOCK_SWATCH } from './render/textures.ts';
 
 const MAX_PITCH = Math.PI / 2 - 0.01;
 
-/**
- * Chunks show studs only within this horizontal distance of the player
- * (REQ-031, proposed 48 studs = about 17 m); farther tops stay flat.
- */
-const STUD_DISTANCE = 48;
-
 /** The lowest piece cannot be broken so nobody falls out of the world. */
 const UNBREAKABLE_Y = 0;
 
@@ -354,7 +348,7 @@ function createGame(
   light.groundColor = new Color3(0.45, 0.45, 0.5);
 
   const renderer = new WorldRenderer(scene, world, {
-    studDistance: STUD_DISTANCE,
+    studDistance: QUALITY_SETTINGS.high.studDistance,
     distances: {
       near: QUALITY_SETTINGS.high.nearDistance,
       mid: QUALITY_SETTINGS.high.midDistance,
@@ -760,6 +754,8 @@ async function main(): Promise<void> {
     quality = q;
     const settings = QUALITY_SETTINGS[q];
     game.renderer.studsEnabled = settings.studs;
+    game.renderer.studDistance = settings.studDistance;
+    game.renderer.lineDistance = settings.lineDistance;
     game.renderer.distances = {
       near: settings.nearDistance,
       mid: settings.midDistance,

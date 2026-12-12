@@ -1,0 +1,27 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { BLOCK_IDS } from '../map/blocks.ts';
+import { ATLAS_TILES } from './chunkMesh.ts';
+import { atlasPixels } from './textures.ts';
+
+const SIZE = 16;
+const px = (data: Uint8Array, id: number, x: number, y: number) => {
+  const i = (y * SIZE * ATLAS_TILES + id * SIZE + x) * 4;
+  return [data[i]!, data[i + 1]!, data[i + 2]!, data[i + 3]!];
+};
+
+test('plain atlas tiles have no seam lines, see-through texels stay (anti-aliasing)', () => {
+  const detailed = atlasPixels();
+  const plain = atlasPixels(true);
+  const wall = BLOCK_IDS.wall;
+  // Detailed tiles darken their border (the seam); plain ones do not.
+  assert.notDeepEqual(px(detailed, wall, 0, 0), px(detailed, wall, 8, 8));
+  assert.deepEqual(px(plain, wall, 0, 0), px(plain, wall, 8, 8));
+  assert.deepEqual(px(plain, wall, 3, 11), px(plain, wall, 8, 8));
+  // The lattice fence keeps its holes.
+  const fence = BLOCK_IDS.fence;
+  let holes = 0;
+  for (let y = 1; y < SIZE - 1; y++) for (let x = 1; x < SIZE - 1; x++) if (px(plain, fence, x, y)[3] === 0) holes++;
+  assert.ok(holes > 50, `${holes} holes`);
+});
