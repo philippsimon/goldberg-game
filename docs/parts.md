@@ -50,6 +50,14 @@ and have no studs.
 | Ridge 25° | [Slope 2 x 2 (25°) Double](https://www.brickowl.com/search/catalog?query=3300) | 3300 | 2 across the ridge, 2 long, 2 plates |
 | Ridge 25° | [Slope 2 x 4 (25°) Double](https://www.brickowl.com/search/catalog?query=3299) | 3299 | 2 across the ridge, 4 long, 2 plates |
 
+Fences for later ([REQ-043](requirements/REQ-043.md), not yet in the
+game):
+
+| Kind | Part | Number | Size |
+| --- | --- | --- | --- |
+| Fence | [Fence Spindled 1 x 4 x 2 with 2 Top Studs](https://www.brickowl.com/search/catalog?query=30055) | 30055 | 1 deep, 4 long, 2 bricks |
+| Fence | [Fence 1 x 4 x 2 Lattice](https://www.brickowl.com/search/catalog?query=3185) | 3185 | 1 deep, 4 long, 2 bricks |
+
 Ridge bricks are the last piece on top of a roof, where the stud rows of
 two faces meet (owner request 2026-12-12).
 
