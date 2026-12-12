@@ -43,6 +43,12 @@ export function combinedSource(tops: ColumnTops, sur: SurroundingsWorld): Combin
         sideId: higher.sideId,
       };
     },
+    joined(gx, gz, factor) {
+      const ix = gx - offset;
+      const iz = gz - offset;
+      if (ix + factor > 0 && iz + factor > 0 && ix < tops.sizeX && iz < tops.sizeZ) return 0;
+      return sur.joined(gx, gz, factor);
+    },
     ready(gx, gz, size, factor) {
       if (factor >= OVERVIEW_STUDS) return true;
       const x0 = gx - factor;

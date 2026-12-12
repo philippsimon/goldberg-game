@@ -9,6 +9,7 @@ import {
   decodeTile,
   DUPLO_PLATES,
   DUPLO_STUDS,
+  duploPartner,
   type Overview,
   OVERVIEW_STUDS,
   type PlantHeights,
@@ -145,6 +146,34 @@ export class SurroundingsWorld {
     const plants = this.plants.get(`${i},${j}`)!;
     if (plants.solid[c]! > tile.top[c]!) return { top: plants.solid[c]!, topId: plants.solidId[c]! };
     return { top: tile.top[c]!, topId };
+  }
+
+  /**
+   * Edges of a coarse box (`factor` studs, at most one Duplo cell) that
+   * lie inside one Duplo brick and so show no seam (REQ-040): bit 1 the
+   * low-x edge, 2 high x, 4 low z, 8 high z.
+   */
+  joined(gx: number, gz: number, factor: number): number {
+    if (factor > DUPLO_STUDS) return 0;
+    const own = this.cellAt(gx, gz);
+    if (!own) return 0;
+    const cx = Math.floor(gx / DUPLO_STUDS);
+    const cz = Math.floor(gz / DUPLO_STUDS);
+    const [px, pz] = duploPartner(cx, cz, own.top / DUPLO_PLATES - 1);
+    const partner = this.cellAt(px * DUPLO_STUDS, pz * DUPLO_STUDS);
+    const paired = partner !== null && partner.top === own.top && partner.topId === own.topId;
+    let bits = 0;
+    const edges: Array<[number, number, number, number]> = [
+      [1, gx, -1, 0],
+      [2, gx + factor, 1, 0],
+      [4, gz, 0, -1],
+      [8, gz + factor, 0, 1],
+    ];
+    for (const [bit, at, dx, dz] of edges) {
+      if (at % DUPLO_STUDS !== 0) bits |= bit;
+      else if (paired && cx + dx === px && cz + dz === pz) bits |= bit;
+    }
+    return bits;
   }
 
   /**

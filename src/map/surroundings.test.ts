@@ -12,6 +12,7 @@ import {
   decodeTile,
   DUPLO_PLATES,
   DUPLO_STUDS,
+  duploPartner,
   encodeHeightGrid,
   encodeOverview,
   encodeTile,
@@ -106,8 +107,8 @@ test('buildings become solid roof blocks at their height and forests grow trees'
   }
   const inForest = tile.plants.filter((p) => p.cx >= 40 && p.cx < 80 && p.cz >= 40 && p.cz < 80);
   assert.equal(inForest.length, tile.plants.length);
-  // 40 x 40 cells of 0.73 m, one tree per ~4.4 m square at 85 %.
-  assert.ok(inForest.length > 25 && inForest.length < 60, `${inForest.length} trees`);
+  // 40 x 40 cells of 1.46 m, one tree per 3 x 3 cells at 85 %.
+  assert.ok(inForest.length > 120 && inForest.length < 180, `${inForest.length} trees`);
   assert.ok(inForest.every((p) => p.kind === 'tree'));
   // Trunks block, crowns stand above them.
   const heights = plantHeights(tile);
@@ -134,9 +135,9 @@ test('single trees, tree rows and scrub become plants (REQ-039)', () => {
   const tile = generateTile(src, indexSources(src), 0, 0);
   const single = tile.plants.find((p) => p.cx === 10 && p.cz === 10);
   assert.equal(single?.kind, 'conifer');
-  // 50 cells = 36.5 m, a tree every 7 m.
+  // 50 cells = 73 m, a tree every 7 m.
   const row = tile.plants.filter((p) => p.cz === 30);
-  assert.equal(row.length, 5);
+  assert.equal(row.length, 10);
   const bushes = tile.plants.filter((p) => p.kind === 'bush');
   assert.ok(bushes.length > 10, `${bushes.length} bushes`);
   const h = plantHeights(tile);
@@ -164,11 +165,11 @@ test('tiles and the overview round-trip through their files', () => {
   assert.equal(ovBack.topId[o], BLOCK_IDS.grass);
   assert.ok(ovBack.max[o]! >= ovBack.min[o]!);
   let max = -Infinity;
-  for (let z = 0; z < 16; z++) for (let x = 0; x < 16; x++) max = Math.max(max, tile.top[z * TILE_CELLS + x]!);
+  for (let z = 0; z < 8; z++) for (let x = 0; x < 8; x++) max = Math.max(max, tile.top[z * TILE_CELLS + x]!);
   assert.equal(ovBack.max[o], max);
 });
 
-test('railway tracks keep both rails apart on their gravel bed (REQ-039)', () => {
+test('railway tracks are a gravel bed with a rail strip (REQ-039, REQ-040)', () => {
   const m = METERS_PER_STUD * DUPLO_STUDS;
   const at = (cells: number) => cells * m - TILE_STUDS * METERS_PER_STUD;
   const y = at(50.5);
@@ -180,8 +181,16 @@ test('railway tracks keep both rails apart on their gravel bed (REQ-039)', () =>
     ],
   });
   const tile = generateTile(src, indexSources(src), 0, 0);
-  // Across the track: grass, gravel, rail, gravel, rail, gravel, grass.
-  const column = [47, 48, 49, 50, 51, 52, 53].map((z) => tile.topId[z * TILE_CELLS + 40]);
+  // Across the track: grass, gravel, rail, gravel, grass.
+  const column = [48, 49, 50, 51, 52].map((z) => tile.topId[z * TILE_CELLS + 40]);
   const { grass: g, gravel: b, rail: r } = BLOCK_IDS;
-  assert.deepEqual(column, [g, b, r, b, r, b, g]);
+  assert.deepEqual(column, [g, b, r, b, g]);
+});
+
+test('Duplo cells join into staggered 2 x 4 bricks (REQ-040)', () => {
+  assert.equal(DUPLO_STUDS, 4);
+  assert.deepEqual(duploPartner(4, 7, 0), [5, 7]);
+  assert.deepEqual(duploPartner(5, 7, 0), [4, 7]);
+  assert.deepEqual(duploPartner(4, 7, 1), [4, 6]);
+  assert.deepEqual(duploPartner(4, 6, 1), [4, 7]);
 });

@@ -8,7 +8,16 @@
 import { AIR, isSolid } from '../map/blocks.ts';
 import { chunkAt, CHUNK_SIZE, getBlock, type VoxelWorld } from '../map/model.ts';
 import { PLATE_HEIGHT } from '../map/scale.ts';
-import { FACES, pushQuad, tileU, tileV, type ChunkGeometry } from './chunkMesh.ts';
+import {
+  ATLAS_TILES,
+  FACES,
+  pushQuad,
+  tileU,
+  tileV,
+  type ChunkGeometry,
+  UV_INSET,
+  UV_NO_SEAM,
+} from './chunkMesh.ts';
 
 /**
  * Per column (grid x, z from the minimum corner): the first air layer
@@ -97,6 +106,11 @@ export interface CoarseSource {
   sizeX: number;
   sizeZ: number;
   cell(gx: number, gz: number, factor: number): Cell | null;
+  /**
+   * Edges of a box that lie inside one piece and show no seam (REQ-040):
+   * bit 1 low x, 2 high x, 4 low z, 8 high z. Without it every edge does.
+   */
+  joined?(gx: number, gz: number, factor: number): number;
 }
 
 /** Coarse source of a voxel world's column tops. */
@@ -200,22 +214,33 @@ export function buildCoarseGeometry(
         corner[1] === 1 ? yTop : yLow,
         z0 + corner[2]! * d,
       ];
-      const uv = (id: number, u: number, v: number): [number, number] => [
-        tileU(id, u),
-        tileV(v),
-      ];
+      // Top: u runs along x, v along z; joined edges skip the seam border.
+      const joined = tops.joined?.(gx, gz, factor) ?? 0;
+      const u0 = joined & 1 ? UV_NO_SEAM : UV_INSET;
+      const u1 = 1 - (joined & 2 ? UV_NO_SEAM : UV_INSET);
+      const v0 = joined & 4 ? UV_NO_SEAM : UV_INSET;
+      const v1 = 1 - (joined & 8 ? UV_NO_SEAM : UV_INSET);
+      const su = (id: number, t: number) => (id + t) / ATLAS_TILES;
+      const tu = (t: number) => su(cell.topId, t);
       pushQuad(
         geo,
         top.corners.map((c) => box(c, yTop)),
         top.corners.map(() => top.normal),
-        [uv(cell.topId, 0, 0), uv(cell.topId, 0, 1), uv(cell.topId, 1, 1), uv(cell.topId, 1, 0)],
+        [
+          [tu(u0), v0],
+          [tu(u0), v1],
+          [tu(u1), v1],
+          [tu(u1), v0],
+        ],
       );
       // Sides: +x, -x, +z, -z.
-      for (const [face, di, dj] of [
-        [FACES[0]!, 1, 0],
-        [FACES[1]!, -1, 0],
-        [FACES[4]!, 0, 1],
-        [FACES[5]!, 0, -1],
+      // Each side's u runs along the other axis: the bits of the edges at
+      // u = 0 and u = 1 (low/high x or z) decide its seams.
+      for (const [face, di, dj, bit0, bit1] of [
+        [FACES[0]!, 1, 0, 4, 8],
+        [FACES[1]!, -1, 0, 8, 4],
+        [FACES[4]!, 0, 1, 2, 1],
+        [FACES[5]!, 0, -1, 1, 2],
       ] as const) {
         const ni = i + di;
         const nj = j + dj;
@@ -239,10 +264,10 @@ export function buildCoarseGeometry(
           face.corners.map((c) => box(c, yLow)),
           face.corners.map(() => face.normal),
           [
-            uv(sideId, 0, 0),
-            uv(sideId, 0, v),
-            uv(sideId, 1, v),
-            uv(sideId, 1, 0),
+            [su(sideId, joined & bit0 ? UV_NO_SEAM : UV_INSET), tileV(0)],
+            [su(sideId, joined & bit0 ? UV_NO_SEAM : UV_INSET), tileV(v)],
+            [su(sideId, 1 - (joined & bit1 ? UV_NO_SEAM : UV_INSET)), tileV(v)],
+            [su(sideId, 1 - (joined & bit1 ? UV_NO_SEAM : UV_INSET)), tileV(0)],
           ],
         );
       }

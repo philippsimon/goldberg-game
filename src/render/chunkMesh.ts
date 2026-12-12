@@ -120,12 +120,12 @@ const CORNER_UV: ReadonlyArray<readonly [number, number]> = [
 ];
 
 /** Half a texel inset keeps nearest sampling from bleeding across tiles. */
-const UV_INSET = 0.5 / 16;
+export const UV_INSET = 0.5 / 16;
 /**
  * Inset that skips the tile's one-pixel seam border, used on edges shared
  * with another cell of the same piece (REQ-029).
  */
-const UV_NO_SEAM = 1.5 / 16;
+export const UV_NO_SEAM = 1.5 / 16;
 
 interface FaceAxes {
   /** World axis (0 x, 1 y, 2 z) that u / v run along. */

@@ -25,7 +25,12 @@ import {
   pushStud,
 } from './chunkMesh.ts';
 import { BLOCK_IDS, hasStuds } from '../map/blocks.ts';
-import { DUPLO_PLATES, DUPLO_STUDS, duploTreeLevels } from '../map/surroundings.ts';
+import {
+  DUPLO_PLATES,
+  DUPLO_STUD_PITCH,
+  DUPLO_STUDS,
+  duploTreeLevels,
+} from '../map/surroundings.ts';
 import { PLATE_HEIGHT } from '../map/scale.ts';
 import type { SurroundingsWorld } from '../map/surroundingsWorld.ts';
 import {
@@ -302,18 +307,14 @@ export class WorldRenderer {
       const z = t.gz - sur.halfStuds;
       const { crownBottom, crownTop } = duploTreeLevels(t.plant, t.ground);
       const d = DUPLO_STUDS;
-      // A plus of 5 x 3 and 3 x 5 cells; conifers taper in tiers.
-      const plus = (y0: number, y1: number, wide: number, narrow: number) => {
-        pushBox(geo, leaves, x - wide * d, y0 * h, z - narrow * d, x + (wide + 1) * d, y1 * h, z + (narrow + 1) * d);
-        pushBox(geo, leaves, x - narrow * d, y0 * h, z - wide * d, x + (narrow + 1) * d, y1 * h, z + (wide + 1) * d);
-      };
+      // A crown of 3 x 3 Duplo cells; conifers end in a one-cell tip.
+      const crown = (y0: number, y1: number, r: number) =>
+        pushBox(geo, leaves, x - r * d, y0 * h, z - r * d, x + (r + 1) * d, y1 * h, z + (r + 1) * d);
       if (t.plant.kind === 'conifer') {
-        const step = DUPLO_PLATES;
-        plus(crownBottom, crownBottom + 2 * step, 2, 1);
-        pushBox(geo, leaves, x - d, (crownBottom + 2 * step) * h, z - d, x + 2 * d, (crownTop - step) * h, z + 2 * d);
-        pushBox(geo, leaves, x, (crownTop - step) * h, z, x + d, crownTop * h, z + d);
+        crown(crownBottom, crownTop - DUPLO_PLATES, 1);
+        crown(crownTop - DUPLO_PLATES, crownTop, 0);
       } else {
-        plus(crownBottom, crownTop, 2, 1);
+        crown(crownBottom, crownTop, 1);
       }
     }
   }
@@ -332,11 +333,13 @@ export class WorldRenderer {
       if (this.duploStuds.has(s.key) || !mid.tiles.has(s.key)) continue;
       if (builds-- <= 0) break;
       const geo: ChunkGeometry = { positions: [], normals: [], uvs: [], indices: [] };
-      for (let gz = s.j * MID_TILE; gz < (s.j + 1) * MID_TILE; gz += DUPLO_STUDS) {
-        for (let gx = s.i * MID_TILE; gx < (s.i + 1) * MID_TILE; gx += DUPLO_STUDS) {
+      // Four big studs per 2 x 2 Duplo brick (REQ-040).
+      const p = DUPLO_STUD_PITCH;
+      for (let gz = s.j * MID_TILE; gz < (s.j + 1) * MID_TILE; gz += p) {
+        for (let gx = s.i * MID_TILE; gx < (s.i + 1) * MID_TILE; gx += p) {
           const cell = sur.cellAt(gx, gz);
           if (!cell || !hasStuds(cell.topId)) continue;
-          pushStud(geo, cell.topId, gx - sur.halfStuds, cell.top * PLATE_HEIGHT, gz - sur.halfStuds, DUPLO_STUDS);
+          pushStud(geo, cell.topId, gx - sur.halfStuds, cell.top * PLATE_HEIGHT, gz - sur.halfStuds, p);
         }
       }
       this.duploStuds.set(s.key, meshFrom(`duplo_${s.key}`, geo, this.material, this.scene));

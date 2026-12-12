@@ -106,3 +106,20 @@ test('surroundings water is one Duplo brick deep and can be walked into (REQ-039
   assert.equal(sur.topAt(-300, -300), ground);
   assert.equal(sur.waterAt(-300, -300), false);
 });
+
+test('coarse boxes show seams only between Duplo bricks (REQ-040)', async () => {
+  const { sur, ground } = setup();
+  // Map grid corner of an even cell far from the toy-brick area.
+  const gx = 64;
+  const gz = 64;
+  sur.topAt(gx - sur.halfStuds, gz - sur.halfStuds);
+  await settle();
+  const alongX = (ground / 6 - 1) % 2 === 0;
+  // A 2-stud box inside one cell: its inner edges are joined.
+  assert.equal(sur.joined(gx, gz, 2), 2 | 8);
+  // A whole cell: joined only towards its 2 x 4 partner.
+  assert.equal(sur.joined(gx, gz, 4), alongX ? 2 : 8);
+  assert.equal(sur.joined(gx + 4, gz + 4, 4), alongX ? 1 : 4);
+  // Big boxes keep every seam.
+  assert.equal(sur.joined(gx, gz, 8), 0);
+});

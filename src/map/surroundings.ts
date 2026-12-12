@@ -26,15 +26,30 @@ import {
   TREE_ROW_SPACING,
 } from './vegetation.ts';
 
-/** Studs per Duplo cell edge. */
-export const DUPLO_STUDS = 2;
+/**
+ * Studs per Duplo cell edge: one cell is a 2 x 2 Duplo brick (REQ-040),
+ * each Duplo stud covering 2 x 2 toy-brick studs.
+ */
+export const DUPLO_STUDS = 4;
+/** Toy-brick studs per Duplo stud. */
+export const DUPLO_STUD_PITCH = 2;
 /** Plates per Duplo brick: two toy bricks. */
 export const DUPLO_PLATES = 2 * PLATES_PER_BRICK;
 /** Cells per tile edge (a tile is 512 studs, about 187 m). */
-export const TILE_CELLS = 256;
+export const TILE_CELLS = 128;
 export const TILE_STUDS = TILE_CELLS * DUPLO_STUDS;
 /** Cells per overview block edge (32 studs). */
-export const OVERVIEW_CELLS = 16;
+export const OVERVIEW_CELLS = 8;
+
+/**
+ * The cell a Duplo cell joins with into a 2 x 4 brick at Duplo layer
+ * `layer` (REQ-040), in map cell coordinates: along x on even layers and
+ * along z on odd ones, so bricks stagger like a wall. They join only when
+ * both hold a brick of the same block at that layer.
+ */
+export function duploPartner(cx: number, cz: number, layer: number): [number, number] {
+  return (layer & 1) === 0 ? [cx ^ 1, cz] : [cx, cz ^ 1];
+}
 export const OVERVIEW_STUDS = OVERVIEW_CELLS * DUPLO_STUDS;
 
 /** A building part reduced to what the Duplo area needs, metres. */
@@ -273,13 +288,17 @@ export function generateTile(
         veg[c] = v;
       });
     }
-    if (f.line && f.width) {
+    // Duplo cells are too coarse for two rails (REQ-040): a track is a
+    // gravel bed with one rail strip along its middle.
+    if (f.line && f.width && f.kind !== 'rail') {
       const pts = f.line.map(([x, z]) => [cellX(x), cellZ(z)] as [number, number]);
       // At least one cell wide, so small paths stay connected.
-      // Rails are one cell wide, so both rails of a track stay apart.
-      const r = Math.max(f.kind === 'rail' ? 0.45 : 0.75, f.width / METERS_PER_STUD / DUPLO_STUDS / 2);
+      const r = Math.max(0.6, f.width / METERS_PER_STUD / DUPLO_STUDS / 2);
       for (let k = 0; k + 1 < pts.length; k++) {
         strokeSegment(surface, n, pts[k]!, pts[k + 1]!, r, id, veg);
+        if (f.kind === 'railbed') {
+          strokeSegment(surface, n, pts[k]!, pts[k + 1]!, 0.5, BLOCK_IDS.rail, veg);
+        }
       }
     }
   }
@@ -357,12 +376,10 @@ export interface PlantHeights {
   canopy: Int16Array;
 }
 
-/** Cells of a tree crown around its trunk: 5 x 5 without corners. */
+/** Cells of a tree crown around its trunk: 3 x 3 Duplo cells. */
 export const CROWN_CELLS: ReadonlyArray<readonly [number, number]> = (() => {
   const out: Array<[number, number]> = [];
-  for (let dz = -2; dz <= 2; dz++) {
-    for (let dx = -2; dx <= 2; dx++) if (Math.abs(dx) + Math.abs(dz) < 4) out.push([dx, dz]);
-  }
+  for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) out.push([dx, dz]);
   return out;
 })();
 
@@ -392,18 +409,10 @@ export function plantHeights(tile: SurroundingsTile): PlantHeights {
     const c = p.cz * n + p.cx;
     const ground = tile.top[c]!;
     if (p.kind === 'bush') {
-      // Two by two cells, one Duplo brick high.
-      for (const [dx, dz] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) {
-        const x = p.cx + dx;
-        const z = p.cz + dz;
-        if (x >= n || z >= n || tile.topId[z * n + x] === AIR) continue;
-        const k = z * n + x;
-        const top = tile.top[k]! + DUPLO_PLATES;
-        if (top > h.solid[k]!) {
-          h.solid[k] = top;
-          h.solidId[k] = BLOCK_IDS.leaves;
-        }
-      }
+      // One Duplo brick of leaves.
+      if (tile.topId[c] === AIR) continue;
+      h.solid[c] = Math.max(h.solid[c]!, ground + DUPLO_PLATES);
+      h.solidId[c] = BLOCK_IDS.leaves;
       continue;
     }
     const { trunkTop, crownTop } = duploTreeLevels(p, ground);
