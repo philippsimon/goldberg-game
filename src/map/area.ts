@@ -6,6 +6,7 @@
  */
 
 import { BLOCK_IDS, BLOCK_NAMES, type BlockName, SLOPE_MATERIALS } from './blocks.ts';
+import { GROUND_BLOCK } from './ground.ts';
 import { CHUNK_SIZE, createWorld, getBlock, setBlock, type VoxelWorld } from './model.ts';
 import { applyPieceRecipe, fixSlopeCells, PIECE_STYLES, type PieceStyle } from './pieces.ts';
 import {
@@ -194,6 +195,10 @@ export interface AreaSource {
   features: AreaFeature[];
   /** Building parts to build (REQ-036 steps), from the LoD2 data. */
   buildings?: AreaBuilding[];
+  /** Ground classes from aerial photos on the height grid (REQ-045). */
+  ground?: Uint8Array;
+  /** Tree points from aerial photos, metres [east, north] (REQ-045). */
+  photoTrees?: Array<[number, number]>;
   /**
    * Fences around sports grounds of at least `minArea` square metres
    * (REQ-043): `elements` lattice fence elements, two bricks each, stacked.
@@ -267,9 +272,26 @@ export function rasterizeSurfaces(
   fallback: BlockName = 'grass',
   /** Optional out: vegetation class per column (REQ-039). */
   veg?: Uint8Array,
+  /**
+   * Ground classes from aerial photos (REQ-045) on the 1 m grid: they
+   * give the base surface, and OSM vegetation areas are left out.
+   */
+  ground?: { samples: number; classes: Uint8Array },
 ): Uint8Array {
   const out = new Uint8Array(size * size).fill(BLOCK_IDS[fallback]);
   const half = size / 2;
+  if (ground) {
+    const gh = (ground.samples - 1) / 2;
+    for (let z = 0; z < size; z++) {
+      for (let x = 0; x < size; x++) {
+        const i = Math.round((x + 0.5 - half) * METERS_PER_STUD + gh);
+        const j = Math.round((z + 0.5 - half) * METERS_PER_STUD + gh);
+        if (i < 0 || j < 0 || i >= ground.samples || j >= ground.samples) continue;
+        const block = GROUND_BLOCK[ground.classes[j * ground.samples + i]!];
+        if (block) out[z * size + x] = BLOCK_IDS[block];
+      }
+    }
+  }
   // Metres to grid coordinates (column centres at integer + 0.5).
   const gx = (m: number) => m / METERS_PER_STUD + half;
   const sorted = [...features].sort(
@@ -278,6 +300,7 @@ export function rasterizeSurfaces(
   for (const f of sorted) {
     const block = KIND_BLOCK[f.kind];
     if (!block) continue;
+    if (ground && PHOTO_KINDS.has(f.kind)) continue;
     const id = BLOCK_IDS[block];
     const v = vegOf(f);
     if (f.rings) {
@@ -296,6 +319,33 @@ export function rasterizeSurfaces(
   }
   return out;
 }
+
+/**
+ * The features plus the aerial photo trees (REQ-045) that are not within
+ * 3 m of a mapped single tree.
+ */
+function withPhotoTrees(features: AreaFeature[], trees?: Array<[number, number]>): AreaFeature[] {
+  if (!trees?.length) return features;
+  const mapped = features.filter((f) => f.kind === 'tree').map((f) => f.line![0]!);
+  const extra: AreaFeature[] = [];
+  for (const [e, n] of trees) {
+    if (mapped.some(([x, z]) => (x - e) ** 2 + (z - n) ** 2 < 9)) continue;
+    extra.push({ kind: 'tree', line: [[e, n]] });
+  }
+  return [...features, ...extra];
+}
+
+/** OSM kinds the aerial photo ground (REQ-045) replaces. */
+const PHOTO_KINDS: ReadonlySet<FeatureKind> = new Set<FeatureKind>([
+  'field',
+  'meadow',
+  'forest',
+  'grass',
+  'park',
+  'orchard',
+  'scrub',
+  'flowerbed',
+]);
 
 /** Vegetation class a feature gives its cells (REQ-039). */
 export function vegOf(f: AreaFeature): number {
@@ -848,7 +898,13 @@ export function compileArea(src: AreaSource): VoxelWorld {
   const half = size / 2;
   const plateM = METERS_PER_BRICK / PLATES_PER_BRICK;
   const veg = new Uint8Array(size * size);
-  const surfaces = rasterizeSurfaces(size, src.features, 'grass', veg);
+  const surfaces = rasterizeSurfaces(
+    size,
+    src.features,
+    'grass',
+    veg,
+    src.ground ? { samples: src.samples, classes: src.ground } : undefined,
+  );
   let minH = Infinity;
   let maxH = -Infinity;
   for (const h of src.heights) {
@@ -916,7 +972,7 @@ export function compileArea(src: AreaSource): VoxelWorld {
       }
     }
   }
-  plantAreaTrees(world, src.features, surfaces, veg, tops);
+  plantAreaTrees(world, withPhotoTrees(src.features, src.photoTrees), surfaces, veg, tops);
   if (src.sportFences) stampSportFences(world, src.features, tops, src.sportFences);
   const toPlates = plateLayerOf(src.depth, minH);
   // One roof angle per building, over all its parts (REQ-041).

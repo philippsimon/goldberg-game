@@ -13,6 +13,11 @@ files are not covered by the repository's MIT license:
   heights, roof type, roof surfaces of pitched roofs, building use) from
   the LGL 3D building model LoD2, under the same
   Datenlizenz Deutschland. Attribution: © LGL, www.lgl-bw.de.
+- `ground.bin.gz` and `trees.json` (REQ-045): ground classes on the
+  1 m grid and tree points, derived by `scripts/import-ground.ts` from
+  the LGL digital orthophotos DOP20 RGBI (flight of 2025-11-08) under the
+  same Datenlizenz Deutschland. Attribution: © LGL, www.lgl-bw.de. The
+  photos themselves are not stored here.
 - `features.json`: ground features extracted from OpenStreetMap,
   © OpenStreetMap contributors, available under the Open Database License
   (ODbL) 1.0, https://www.openstreetmap.org/copyright. This file is a

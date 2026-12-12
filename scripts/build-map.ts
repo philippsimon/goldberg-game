@@ -20,6 +20,7 @@ import {
   plateLayerOf,
 } from '../src/map/area.ts';
 import { BLOCK_NAMES } from '../src/map/blocks.ts';
+import { decodeGround } from '../src/map/ground.ts';
 import { METERS_PER_STUD } from '../src/map/scale.ts';
 import {
   addToOverview,
@@ -51,6 +52,9 @@ interface AreaDefinition {
   /** LoD2 building file and the buildings (ids, with all parts) to build. */
   buildingData?: string;
   buildings?: string[];
+  /** Ground classes and tree points from aerial photos (REQ-045). */
+  ground?: string;
+  photoTrees?: string;
   /** Fences around large sports grounds (REQ-043). */
   sportFences?: { minArea: number; elements: number };
   /** Roof details per building or part id (REQ-044). */
@@ -62,6 +66,13 @@ interface AreaDefinition {
     features: string;
     buildings: string;
   };
+}
+
+/** Ground classes of an area, checked against its height grid. */
+function groundOf(path: string, samples: number): Uint8Array {
+  const ground = decodeGround(gunzipSync(readFileSync(path)));
+  if (ground.samples !== samples) throw new Error(`${path}: ground grid does not match the heights`);
+  return ground.classes;
 }
 
 /** Surroundings to generate after the area's voxel map. */
@@ -144,6 +155,13 @@ function compileSource(source: string): { name: string; world: VoxelWorld } {
         features: data.features,
         buildings,
         ...(def.sportFences ? { sportFences: def.sportFences } : {}),
+        ...(def.ground ? { ground: groundOf(`maps/${def.ground}`, grid.samples) } : {}),
+        ...(def.photoTrees
+          ? {
+              photoTrees: (JSON.parse(readFileSync(`maps/${def.photoTrees}`, 'utf8')) as { trees: Array<[number, number]> })
+                .trees,
+            }
+          : {}),
         depth: def.depth,
         headroom: def.headroom,
         ...(datum === undefined ? {} : { datum }),

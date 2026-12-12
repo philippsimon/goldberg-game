@@ -22,6 +22,13 @@ headroom: 30
 heights: goldberg-area/heights.bin.gz
 features: goldberg-area/features.json
 buildingData: goldberg-area/buildings.json
+# Ground types and tree points (REQ-045) from LGL aerial photos DOP20
+# RGBI 2025 (Datenlizenz Deutschland, © LGL, www.lgl-bw.de); they replace
+# the OSM grass, park, meadow, forest, scrub and bed areas. Created with:
+#   npx tsx scripts/import-ground.ts --dop <dir with the 1 km .tif files>
+#     --lat 48.6989 --lon 9.0130 --half 300 --name goldberg-area
+ground: goldberg-area/ground.bin.gz
+photoTrees: goldberg-area/trees.json
 # Buildings are added in reviewed steps (REQ-036): first two, then five
 # per step, nearest to the school first; each entry is a LoD2 building id
 # and includes all of its parts.
