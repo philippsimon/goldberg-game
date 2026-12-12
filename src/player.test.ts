@@ -16,7 +16,9 @@ import {
   type PlayerInput,
   type PlayerState,
   DUPLO_STEP_PLATES,
+  inLeaves,
   inWater,
+  LEAVES_FACTOR,
   STEP_PLATES,
   stepPlayer,
   WALK_SPEED,
@@ -287,4 +289,19 @@ test('the player walks through bushes and crowns but not trunks (REQ-048)', () =
     for (let y = GROUND; y < GROUND + 6 * P; y++) setBlock(world, 12, y, z, BLOCK_IDS.wood);
   }
   assert.ok(run(world, createPlayer(1, FLOOR, 1), east, 4).x < 12);
+});
+
+test('leaves slow the player down (REQ-048)', () => {
+  const world = flatWorld();
+  for (let z = -12; z < 12; z++) {
+    for (let y = GROUND; y < GROUND + 2 * P; y++) setBlock(world, 5, y, z, BLOCK_IDS.leaves);
+  }
+  const east: PlayerInput = { vx: WALK_SPEED, vz: 0, jump: false };
+  const inside = createPlayer(5.5, FLOOR, 1);
+  assert.ok(inLeaves(world, inside));
+  const moved = stepPlayer(world, inside, east, 0.1);
+  assert.ok(Math.abs(moved.x - 5.5 - WALK_SPEED * 0.1 * LEAVES_FACTOR) < 1e-6, 'slowed');
+  const out = createPlayer(9.5, FLOOR, 1);
+  assert.ok(!inLeaves(world, out));
+  assert.ok(Math.abs(stepPlayer(world, out, east, 0.1).x - 9.5 - WALK_SPEED * 0.1) < 1e-6, 'full speed');
 });

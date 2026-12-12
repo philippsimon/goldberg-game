@@ -272,6 +272,23 @@ export function inWater(world: VoxelWorld, s: PlayerState): boolean {
   return getBlock(world, x, Math.floor(s.y / PLATE_HEIGHT + 1e-6), z) === BLOCK_IDS.water;
 }
 
+/** Walking speed factor inside bushes and tree crowns (REQ-048, proposed). */
+export const LEAVES_FACTOR = 0.5;
+
+/** Whether the player's body touches leaf bricks (REQ-048). */
+export function inLeaves(world: VoxelWorld, s: PlayerState): boolean {
+  const b = playerBox(s.x, s.y, s.z);
+  const [x0, x1] = cellRange(b.minX, b.maxX);
+  const [y0, y1] = cellRange(b.minY / PLATE_HEIGHT, b.maxY / PLATE_HEIGHT);
+  const [z0, z1] = cellRange(b.minZ, b.maxZ);
+  for (let y = y0; y <= y1; y++) {
+    for (let z = z0; z <= z1; z++) {
+      for (let x = x0; x <= x1; x++) if (getBlock(world, x, y, z) === BLOCK_IDS.leaves) return true;
+    }
+  }
+  return false;
+}
+
 /** Advance the player by dt seconds; returns a new state. */
 export function stepPlayer(
   world: VoxelWorld,
@@ -280,9 +297,9 @@ export function stepPlayer(
   dt: number,
 ): PlayerState {
   const s = { ...state };
-  if (inWater(world, s)) {
-    input = { ...input, vx: input.vx * WADE_FACTOR, vz: input.vz * WADE_FACTOR };
-  }
+  // Slower when wading (REQ-039) and inside leaves (REQ-048).
+  const slow = (inWater(world, s) ? WADE_FACTOR : 1) * (inLeaves(world, s) ? LEAVES_FACTOR : 1);
+  if (slow < 1) input = { ...input, vx: input.vx * slow, vz: input.vz * slow };
   // Cap huge frame gaps (e.g., a backgrounded tab) to avoid tunneling.
   let remaining = Math.min(dt, 0.25);
   while (remaining > 1e-9) {
