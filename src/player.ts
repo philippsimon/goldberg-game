@@ -52,6 +52,8 @@ export const TERMINAL_SPEED = 60;
  * (60 / 240 = 0.25 < 0.4).
  */
 const MAX_STEP = 1 / 240;
+/** Highest step climbed by walking: two plates (REQ-024). */
+export const STEP_PLATES = 2;
 /** Gap kept between the player and a touched face. */
 const EPSILON = 1e-4;
 
@@ -174,6 +176,36 @@ function moveAxis(
   return true;
 }
 
+/**
+ * After a horizontal move was blocked while standing, try climbing a step
+ * of up to STEP_PLATES plates: lift the body onto the next plate layers
+ * and redo the move. Fails (state unchanged) if the step is higher or the
+ * lifted body would hit anything, e.g. a low ceiling.
+ */
+function tryStepUp(
+  world: VoxelWorld,
+  s: PlayerState,
+  axis: 'x' | 'z',
+  delta: number,
+): boolean {
+  const h = PLATE_HEIGHT;
+  const startY = s.y;
+  const start = s[axis];
+  const base = Math.round(startY / h);
+  for (let k = 1; k <= STEP_PLATES; k++) {
+    const y = (base + k) * h;
+    // Head room above the current spot, then room at the new spot.
+    if (overlapsSolid(world, playerBox(s.x, y, s.z))) return false;
+    s[axis] = start + delta;
+    if (!overlapsSolid(world, playerBox(s.x, y, s.z))) {
+      s.y = y;
+      return true;
+    }
+    s[axis] = start;
+  }
+  return false;
+}
+
 function substep(
   world: VoxelWorld,
   s: PlayerState,
@@ -185,8 +217,16 @@ function substep(
     s.onGround = false;
   }
   s.vy = Math.max(-TERMINAL_SPEED, s.vy - GRAVITY * dt);
-  moveAxis(world, s, 'x', input.vx * dt);
-  moveAxis(world, s, 'z', input.vz * dt);
+  for (const axis of ['x', 'z'] as const) {
+    const delta = (axis === 'x' ? input.vx : input.vz) * dt;
+    const before = s[axis];
+    if (moveAxis(world, s, axis, delta) && s.onGround) {
+      // Undo the flush slide and try climbing a low step instead.
+      const flush = s[axis];
+      s[axis] = before;
+      if (!tryStepUp(world, s, axis, delta)) s[axis] = flush;
+    }
+  }
   const dy = s.vy * dt;
   const hitY = moveAxis(world, s, 'y', dy);
   if (hitY) {

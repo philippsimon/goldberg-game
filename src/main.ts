@@ -393,6 +393,8 @@ function createGame(
   window.addEventListener('blur', () => pressed.clear());
 
   let target: RayHit | null = null;
+  /** Camera offset that smooths step climbs (negative, decays to 0). */
+  let stepLift = 0;
   /** Where the selected piece would go against the targeted face. */
   const planNext = (): Piece | null =>
     target &&
@@ -431,13 +433,19 @@ function createGame(
     // Walk on the horizontal plane relative to the view direction.
     const { vx, vz } = walkVelocity(mx, mz, camera.rotation.y);
 
+    const dt = engine.getDeltaTime() / 1000;
+    const prevY = player.y;
     player = stepPlayer(
       world,
       player,
       { vx, vz, jump: pressed.has('Space') || touch.jump },
-      engine.getDeltaTime() / 1000,
+      dt,
     );
-    camera.position.set(player.x, player.y + EYE_HEIGHT, player.z);
+    // Ease the view up after walking onto a step (REQ-024) instead of
+    // popping: the lift starts below and decays within about 0.2 s.
+    if (player.onGround && player.y - prevY > 0.2) stepLift -= player.y - prevY;
+    stepLift *= Math.exp(-dt * 18);
+    camera.position.set(player.x, player.y + EYE_HEIGHT + stepLift, player.z);
     updateTarget();
     renderer.updateStuds(player.x, player.z);
   });

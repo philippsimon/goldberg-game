@@ -15,6 +15,7 @@ import {
   PLAYER_RADIUS,
   type PlayerInput,
   type PlayerState,
+  STEP_PLATES,
   stepPlayer,
   WALK_SPEED,
 } from './player.ts';
@@ -169,4 +170,60 @@ test('walk velocity: keyboard diagonals are normalized, stick input scales', asy
   const half = walkVelocity(0, 0.5, Math.PI / 2);
   assert.ok(Math.abs(half.vx - WALK_SPEED / 2) < 1e-9);
   assert.deepEqual(walkVelocity(0, 0, 1), { vx: 0, vz: 0 });
+});
+
+/** A raised area of `plates` plate layers on the surface for x >= x0. */
+function stepAt(world: VoxelWorld, x0: number, plates: number): void {
+  for (let x = x0; x < 12; x++) {
+    for (let z = -12; z < 12; z++) {
+      for (let y = GROUND; y < GROUND + plates; y++) {
+        setBlock(world, x, y, z, BLOCK_IDS.grass);
+      }
+    }
+  }
+}
+
+test('walking climbs steps of one and two plates without jumping', () => {
+  assert.equal(STEP_PLATES, 2);
+  const east: PlayerInput = { vx: WALK_SPEED, vz: 0, jump: false };
+  for (const plates of [1, 2]) {
+    const world = flatWorld();
+    stepAt(world, 4, plates);
+    const s = run(world, spawn(world), east, 1);
+    assert.ok(s.x > 6, `plates=${plates} x=${s.x}`);
+    assert.ok(near(s.y, FLOOR + plates * PLATE_HEIGHT), `plates=${plates} y=${s.y}`);
+    assert.ok(s.onGround);
+  }
+});
+
+test('a one-brick step still needs a jump', () => {
+  const world = flatWorld();
+  stepAt(world, 4, P);
+  const s = run(world, spawn(world), { vx: WALK_SPEED, vz: 0, jump: false }, 1);
+  assert.ok(s.x < 4 - PLAYER_RADIUS + 0.01, `x=${s.x}`);
+  assert.ok(near(s.y, FLOOR), `y=${s.y}`);
+});
+
+test('no step-up into a low ceiling', () => {
+  const world = flatWorld();
+  stepAt(world, 4, 1);
+  // A ceiling over the step leaves only the player's height above the floor.
+  const ceiling = GROUND + Math.round(PLAYER_HEIGHT / PLATE_HEIGHT);
+  for (let x = 4; x < 12; x++) {
+    for (let z = -12; z < 12; z++) setBlock(world, x, ceiling, z, BLOCK_IDS.wall);
+  }
+  const s = run(world, spawn(world), { vx: WALK_SPEED, vz: 0, jump: false }, 1);
+  assert.ok(s.x < 4 - PLAYER_RADIUS + 0.01, `x=${s.x}`);
+});
+
+test('walking down a plate step just drops onto it', () => {
+  const world = flatWorld();
+  stepAt(world, -12, 1); // raised everywhere ...
+  for (let x = 4; x < 12; x++) {
+    for (let z = -12; z < 12; z++) setBlock(world, x, GROUND, z, BLOCK_IDS.air);
+  }
+  const start = run(world, createPlayer(1, FLOOR + PLATE_HEIGHT, 1), idle, 0.2);
+  const s = run(world, start, { vx: WALK_SPEED, vz: 0, jump: false }, 1);
+  assert.ok(s.x > 6, `x=${s.x}`);
+  assert.ok(near(s.y, FLOOR), `y=${s.y}`);
 });
