@@ -325,10 +325,15 @@ export function stampAreaBuilding(
     for (let y = base; y < top; y++) setBlock(world, x, y, z, BLOCK_IDS.air);
     for (let y = top; y < base - 1; y++) setBlock(world, x, y, z, gravel);
     setBlock(world, x, base - 1, z, paved);
-    const outX = !hasCol(cx - 1, cz) || !hasCol(cx + 1, cz);
-    const outZ = !hasCol(cx, cz - 1) || !hasCol(cx, cz + 1);
-    const perimeter = outX || outZ;
-    const corner = outX && outZ;
+    const perimeter =
+      !hasCol(cx - 1, cz) || !hasCol(cx + 1, cz) || !hasCol(cx, cz - 1) || !hasCol(cx, cz + 1);
+    // A real corner has most of its eight neighbours outside; the steps of
+    // a slanted wall have only three, so they keep their windows.
+    let outside = 0;
+    for (let dz = -1; dz <= 1; dz++) {
+      for (let dx = -1; dx <= 1; dx++) if ((dx || dz) && !hasCol(cx + dx, cz + dz)) outside++;
+    }
+    const corner = outside >= 5;
     const brick = (row: number, id: number) => {
       for (let p = 0; p < P; p++) setBlock(world, x, base + row * P + p, z, id);
     };
