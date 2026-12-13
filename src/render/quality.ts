@@ -73,63 +73,95 @@ export function qualityFromQuery(search: string): Quality | null {
 }
 
 /**
- * Watches frame times and reports when the device is too slow for high
- * quality (proposed thresholds): average below `startFps` over the start
- * window (after a warm-up for loading and stud building), or below
- * `sustainedFps` over any later `sustainedMs` window.
+ * Automatic quality during the whole game (REQ-031, REQ-070), from the
+ * average frame rate of the last 60 seconds instead of the first seconds,
+ * when loading still lowers the frame rate (owner report 2026-12-13: a
+ * tablet at 40-50 fps on high was switched to low). Proposed rules:
+ * - the first `warmupMs` (loading, first meshes) are not counted, nor are
+ *   pauses over half a second (hidden tab, window drag);
+ * - on high, below `lowFps` averaged over a full window: low;
+ *   much slower (`veryLowFps` over `quickMs`): low at once;
+ * - on low, at least `highFps` averaged over a full window: try high
+ *   again; if that goes back to low, wait `retryMs` (doubled each time)
+ *   before the next try.
+ * The window starts again after every change.
  */
-export class FrameRateMonitor {
+export class AutoQuality {
   private elapsed = 0;
-  private startFrames = 0;
-  private startTime = 0;
-  private window: number[] = [];
-  private windowTime = 0;
-  private tripped = false;
+  /** Frame times of the window, oldest first. */
+  private frames: number[] = [];
+  private head = 0;
+  private time = 0;
+  private retryWait = 0;
+  private lastUp = -Infinity;
+  private retries = 0;
 
   constructor(
+    public quality: Quality,
     private readonly options = {
-      warmupMs: 1000,
-      startMs: 2000,
-      startFps: 40,
-      sustainedMs: 3000,
-      sustainedFps: 30,
+      warmupMs: 5000,
+      windowMs: 60_000,
+      lowFps: 30,
+      quickMs: 10_000,
+      veryLowFps: 20,
+      highFps: 55,
+      retryMs: 5 * 60_000,
     },
   ) {}
 
-  /**
-   * Feed one frame's duration; returns true once, when it is too slow.
-   * Gaps over half a second (tab hidden, debugger, window drag) are pauses,
-   * not slowness, and are ignored.
-   */
-  frame(dtMs: number): boolean {
-    if (this.tripped || dtMs <= 0 || dtMs > 500) return false;
-    const o = this.options;
-    this.elapsed += dtMs;
-    if (this.elapsed <= o.warmupMs) return false;
-    if (this.elapsed <= o.warmupMs + o.startMs) {
-      this.startFrames++;
-      this.startTime += dtMs;
-      if (this.elapsed + dtMs > o.warmupMs + o.startMs) {
-        const fps = (this.startFrames * 1000) / this.startTime;
-        if (fps < o.startFps) return this.trip();
-      }
-      return false;
-    }
-    this.window.push(dtMs);
-    this.windowTime += dtMs;
-    while (this.windowTime - this.window[0]! >= o.sustainedMs) {
-      this.windowTime -= this.window.shift()!;
-    }
-    if (this.windowTime >= o.sustainedMs) {
-      const fps = (this.window.length * 1000) / this.windowTime;
-      if (fps < o.sustainedFps) return this.trip();
-    }
-    return false;
+  /** Average frames per second of the window so far (0 when empty). */
+  averageFps(): number {
+    const n = this.frames.length - this.head;
+    return this.time > 0 ? (n * 1000) / this.time : 0;
   }
 
-  private trip(): boolean {
-    this.tripped = true;
-    return true;
+  /** The quality was changed by hand or by a setting: start again. */
+  set(quality: Quality): void {
+    this.quality = quality;
+    this.restart();
+  }
+
+  /** Feed one frame's duration; returns the new quality when it changes. */
+  frame(dtMs: number): Quality | null {
+    if (dtMs <= 0 || dtMs > 500) return null;
+    const o = this.options;
+    this.elapsed += dtMs;
+    if (this.elapsed <= o.warmupMs) return null;
+    this.retryWait = Math.max(0, this.retryWait - dtMs);
+    this.frames.push(dtMs);
+    this.time += dtMs;
+    while (this.time - this.frames[this.head]! >= o.windowMs) this.time -= this.frames[this.head++]!;
+    if (this.head > 4096) {
+      this.frames = this.frames.slice(this.head);
+      this.head = 0;
+    }
+    const fps = this.averageFps();
+    const full = this.time >= o.windowMs - 1000;
+    if (this.quality === 'high') {
+      if ((full && fps < o.lowFps) || (this.time >= o.quickMs && fps < o.veryLowFps)) {
+        // Going back down soon after trying high: wait longer next time.
+        if (this.elapsed - this.lastUp < o.windowMs * 2) {
+          this.retryWait = o.retryMs * 2 ** this.retries++;
+        }
+        return this.change('low');
+      }
+    } else if (full && fps >= o.highFps && this.retryWait === 0) {
+      this.lastUp = this.elapsed;
+      return this.change('high');
+    }
+    return null;
+  }
+
+  private change(q: Quality): Quality {
+    this.quality = q;
+    this.restart();
+    return q;
+  }
+
+  private restart(): void {
+    this.frames = [];
+    this.head = 0;
+    this.time = 0;
   }
 }
 

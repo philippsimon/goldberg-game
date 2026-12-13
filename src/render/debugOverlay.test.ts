@@ -30,8 +30,9 @@ test('overlay shows the lowest fps of the last minute and the slowest frame (REQ
     studChunks: 3,
     quality: 'low',
     minFps: 31,
+    avgFps: 47.4,
     slowest: 'max 48 ms (meshes 20)',
   });
-  assert.equal(text.split('\n')[0], 'FPS 58 (min 60 s: 31)');
+  assert.equal(text.split('\n')[0], 'FPS 58 (min 60 s: 31, avg 47)');
   assert.equal(text.split('\n')[1], 'max 48 ms (meshes 20)');
 });

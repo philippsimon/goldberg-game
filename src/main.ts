@@ -63,7 +63,7 @@ import { TouchControls } from './touch.ts';
 import { PAD_LOOK_SPEED, readGamepad } from './gamepad.ts';
 import { debugFromQuery, formatDebugStats } from './render/debugOverlay.ts';
 import {
-  FrameRateMonitor,
+  AutoQuality,
   SharpnessTuner,
   sharpScaling,
   ViewDistanceTuner,
@@ -1144,8 +1144,11 @@ async function main(): Promise<void> {
     QUALITY_SETTINGS[quality].viewDistance,
     QUALITY_SETTINGS[quality].maxViewDistance,
   );
+  // Adjusted during the whole game from the last minute (REQ-070).
+  const auto = new AutoQuality(quality);
   const applyQuality = (q: Quality, announce: boolean): void => {
     quality = q;
+    auto.set(q);
     const settings = QUALITY_SETTINGS[q];
     game.renderer.studsEnabled = settings.studs;
     game.renderer.studDistance = settings.studDistance;
@@ -1174,7 +1177,6 @@ async function main(): Promise<void> {
     autoQuality = false;
     applyQuality(quality === 'high' ? 'low' : 'high', true);
   });
-  const monitor = new FrameRateMonitor();
 
   // Fullscreen (REQ-035): button and F key; the whole page goes fullscreen
   // so the overlays stay visible. iPhone Safari cannot, so the button
@@ -1233,6 +1235,7 @@ async function main(): Promise<void> {
       studChunks: stats.studChunks,
       quality,
       minFps: frameStats.minFps(),
+      avgFps: auto.averageFps(),
       slowest: formatSlowest(frameStats.slowest()),
     });
   };
@@ -1274,13 +1277,9 @@ async function main(): Promise<void> {
     game.scene.render();
     frameStats.add('frame', performance.now() - t0);
     frameStats.frame(engine.getDeltaTime());
-    if (
-      autoQuality &&
-      quality === 'high' &&
-      !document.hidden &&
-      monitor.frame(engine.getDeltaTime())
-    ) {
-      applyQuality('low', true);
+    if (autoQuality && !document.hidden) {
+      const next = auto.frame(engine.getDeltaTime());
+      if (next) applyQuality(next, true);
     }
     if (!document.hidden && quality === 'high') {
       const scaling = sharpness.frame(engine.getDeltaTime());

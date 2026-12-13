@@ -8,6 +8,8 @@ export interface DebugStats {
   quality: string;
   /** Lowest frames per second in the last 60 seconds (null: not yet). */
   minFps?: number | null;
+  /** Average frames per second the automatic quality judges (REQ-070). */
+  avgFps?: number | null;
   /** The slowest frame of the last 60 seconds and its biggest parts. */
   slowest?: string;
 }
@@ -25,7 +27,9 @@ export function formatDebugStats(s: DebugStats): string {
       ? `${Math.round(s.drawnTriangles / 1000)}k`
       : String(Math.round(s.drawnTriangles));
   return [
-    `FPS ${Math.round(s.fps)}` + (s.minFps === undefined ? '' : ` (min 60 s: ${s.minFps ?? '–'})`),
+    `FPS ${Math.round(s.fps)}` +
+      (s.minFps === undefined ? '' : ` (min 60 s: ${s.minFps ?? '–'}` +
+        (s.avgFps ? `, avg ${Math.round(s.avgFps)}` : '') + ')'),
     ...(s.slowest ? [s.slowest] : []),
     `${s.frameMs.toFixed(1)} ms`,
     `${tris} tris`,

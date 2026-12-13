@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
-  FrameRateMonitor,
+  AutoQuality,
+  type Quality,
   QUALITY_SETTINGS,
   qualityFromQuery,
   startQuality,
@@ -11,40 +12,47 @@ import {
   ViewDistanceTuner,
 } from './quality.ts';
 
-/** Feed `seconds` of frames at a steady rate; true if it tripped. */
-function run(m: FrameRateMonitor, fps: number, seconds: number): boolean {
-  let tripped = false;
-  for (let t = 0; t < seconds * 1000; t += 1000 / fps) {
-    if (m.frame(1000 / fps)) tripped = true;
-  }
-  return tripped;
+/** Feed `seconds` of frames at a steady rate; the last change, if any. */
+function run(a: AutoQuality, fps: number, seconds: number): Quality | null {
+  let changed: Quality | null = null;
+  for (let t = 0; t < seconds * 1000; t += 1000 / fps) changed = a.frame(1000 / fps) ?? changed;
+  return changed;
 }
 
-test('fast devices stay on high quality', () => {
-  const m = new FrameRateMonitor();
-  assert.equal(run(m, 60, 20), false);
+test('a tablet at 40-50 fps stays on high despite a slow loading start (REQ-070)', () => {
+  const a = new AutoQuality('high');
+  assert.equal(run(a, 8, 5), null); // loading
+  assert.equal(run(a, 25, 8), null); // first meshes
+  assert.equal(run(a, 45, 120), null);
+  assert.equal(a.quality, 'high');
 });
 
-test('a slow start switches to low quality once', () => {
-  const m = new FrameRateMonitor();
-  assert.equal(run(m, 25, 3.5), true);
-  assert.equal(run(m, 10, 10), false); // reports only once
+test('a device slow for a whole minute goes low; a very slow one at once', () => {
+  const slow = new AutoQuality('high');
+  run(slow, 60, 6);
+  assert.equal(run(slow, 26, 30), null);
+  assert.equal(run(slow, 26, 31), 'low');
+  const verySlow = new AutoQuality('high');
+  run(verySlow, 60, 6);
+  assert.equal(run(verySlow, 12, 11), 'low');
 });
 
-test('a slow loading warm-up alone does not switch', () => {
-  const m = new FrameRateMonitor();
-  assert.equal(run(m, 5, 0.9), false);
-  assert.equal(run(m, 60, 10), false);
+test('low goes back to high when there is room, and waits after a failed try', () => {
+  const a = new AutoQuality('low');
+  run(a, 60, 6);
+  assert.equal(run(a, 60, 61), 'high');
+  // High is too slow: back to low, then no new try for a while.
+  assert.equal(run(a, 25, 61), 'low');
+  assert.equal(run(a, 60, 120), null);
+  assert.equal(a.quality, 'low');
+  assert.equal(run(a, 60, 240), 'high');
 });
 
-test('a later sustained slowdown switches, a short dip does not', () => {
-  const dip = new FrameRateMonitor();
-  run(dip, 60, 5);
-  assert.equal(run(dip, 20, 1), false);
-  assert.equal(run(dip, 60, 5), false);
-  const slow = new FrameRateMonitor();
-  run(slow, 60, 5);
-  assert.equal(run(slow, 20, 4), true);
+test('pauses such as a hidden tab are not counted as slowness', () => {
+  const a = new AutoQuality('high');
+  run(a, 60, 6);
+  for (let i = 0; i < 200; i++) assert.equal(a.frame(2000), null);
+  assert.equal(run(a, 60, 70), null);
 });
 
 test('quality can be forced from the address; low drops studs', () => {
@@ -56,12 +64,6 @@ test('quality can be forced from the address; low drops studs', () => {
   assert.ok(QUALITY_SETTINGS.low.hardwareScaling > 1);
 });
 
-test('pauses such as a hidden tab are not counted as slowness', () => {
-  const m = new FrameRateMonitor();
-  run(m, 60, 5);
-  for (let i = 0; i < 20; i++) assert.equal(m.frame(1000), false);
-  assert.equal(run(m, 60, 5), false);
-});
 
 test('the view distance grows while frames are fast and shrinks when slow', () => {
   const tuner = new ViewDistanceTuner(1000, 1000, 2000);
