@@ -83,6 +83,13 @@ top ([REQ-075](docs/requirements/REQ-075.md)).
 `?season=summer` or `?season=winter` picks the season by hand (winter
 also preselects the snowball battle).
 
+Six gingerbread men roam the school yard
+([REQ-087](docs/requirements/REQ-087.md)): they walk to the nearest
+player, hold them for five seconds and then go for the next one. Five
+hits with snowballs or water bombs break one; a new one comes after 30
+seconds. In group games the host runs them for everyone.
+`?gingerbread=0` turns them off.
+
 The gear button in the start menu opens the settings
 ([REQ-067](docs/requirements/REQ-067.md)): language (German or English),
 the debug display with the frame rate, the graphics quality
