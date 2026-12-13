@@ -44,6 +44,9 @@ Routine task steps do not need a record.
 - [Local WebSocket test server](multiplayer-local-test-server.md) -
   Accepted: multiplayer is tested with a small Node.js WebSocket server
   without new packages, data in memory only (REQ-060).
+- [Render free plan for the multiplayer test server](multiplayer-render-test-hosting.md) -
+  Accepted: the test server runs on Render's free plan for tests over the
+  internet with the Pages copy (REQ-084); real use still needs review.
 - [No Minecraft Bedrock export](product-no-minecraft-export.md) - Accepted:
   the owner dropped the export on 2026-12-12; the game stays with toy
   bricks (REQ-013, REQ-017, REQ-018 rejected).
