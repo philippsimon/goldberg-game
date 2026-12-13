@@ -156,3 +156,24 @@ test('joining needs the same app version as the creator (REQ-074)', () => {
   assert.deepEqual(rooms.handle(3, { t: 'join', code })[0]!.msg, { t: 'error', reason: 'version' });
   assert.equal(rooms.handle(4, { t: 'join', code, version: '0.1.0' })[0]!.msg.t, 'joined');
 });
+
+test('the host runs the gingerbread men; hits go to the host, holds to the player (REQ-087)', () => {
+  const rooms = new Rooms(() => 0);
+  const code = joinedCode(rooms.handle(1, { t: 'create', maxPlayers: 3, minutes: 5, season: 'winter' }));
+  rooms.handle(2, { t: 'join', code });
+  const mob = { id: -1, x: 1, y: 2, z: 3, yaw: 0, speed: 1, alive: true, holding: false, hits: 2 };
+  // Nothing before the round starts.
+  assert.deepEqual(rooms.handle(1, { t: 'mobs', mobs: [mob] }), []);
+  rooms.handle(1, { t: 'start' });
+  assert.deepEqual(rooms.handle(1, { t: 'mobs', mobs: [mob] }), [{ to: 2, msg: { t: 'mobs', mobs: [mob] } }]);
+  assert.deepEqual(rooms.handle(2, { t: 'mobs', mobs: [mob] }), [], 'only from the host');
+  // Only numbers and flags are passed on.
+  const odd = { ...mob, x: 'text', extra: 'no' } as unknown as typeof mob;
+  const cleaned = rooms.handle(1, { t: 'mobs', mobs: [odd] })[0]!.msg;
+  assert.deepEqual(cleaned, { t: 'mobs', mobs: [{ ...mob, x: 0 }] });
+  assert.deepEqual(rooms.handle(2, { t: 'mobhit', mob: -1 }), [{ to: 1, msg: { t: 'mobhit', mob: -1 } }]);
+  assert.deepEqual(rooms.handle(2, { t: 'mobhit', mob: 2 }), [], 'players are not gingerbread men');
+  assert.deepEqual(rooms.handle(1, { t: 'hold', target: 2, seconds: 5 }), [{ to: 2, msg: { t: 'hold', seconds: 5 } }]);
+  assert.deepEqual(rooms.handle(2, { t: 'hold', target: 1, seconds: 5 }), [], 'only the host');
+  assert.deepEqual(rooms.handle(1, { t: 'hold', target: 2, seconds: 99 })[0]!.msg, { t: 'hold', seconds: 10 });
+});

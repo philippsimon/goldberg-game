@@ -294,6 +294,7 @@
       .hidden,
       #menu.hidden,
       #hud.hidden,
+      #held.hidden,
       #soak.hidden {
         display: none;
       }
@@ -496,6 +497,20 @@
         pointer-events: none;
       }
       /* A hit: a short flash (REQ-062). */
+      /* Held by a gingerbread man (REQ-087). */
+      #held {
+        position: absolute;
+        left: 50%;
+        bottom: calc(90px + env(safe-area-inset-bottom));
+        transform: translateX(-50%);
+        padding: 8px 16px;
+        border-radius: 10px;
+        background: rgba(120, 60, 20, 0.8);
+        color: #fff;
+        font: 700 18px system-ui, sans-serif;
+        text-align: center;
+        pointer-events: none;
+      }
       #soak {
         position: absolute;
         inset: 0;
@@ -642,6 +657,7 @@
     <div id="crosshair" class="hidden"></div>
     <div id="hud" class="hidden" aria-live="polite"></div>
     <div id="soak" class="hidden" aria-live="assertive"></div>
+    <div id="held" class="hidden" aria-live="assertive"></div>
     <div id="menu" class="hidden"></div>
     <button
       id="fullscreen"

@@ -4,6 +4,7 @@
  * names are generated, there is no chat (REQ-059).
  */
 
+import type { MobState } from '../gingerbread.ts';
 import type { Piece } from '../map/pieces.ts';
 import type { Season } from '../season.ts';
 
@@ -87,6 +88,12 @@ export type ClientMessage =
   | { t: 'edit'; edit: Edit }
   | { t: 'throw'; throw: Throw }
   | { t: 'hit'; target: number }
+  /** Gingerbread men (REQ-087): the host runs them and sends their states. */
+  | { t: 'mobs'; mobs: MobState[] }
+  /** An own throw hit gingerbread man `mob`; the host counts it. */
+  | { t: 'mobhit'; mob: number }
+  /** The host: a gingerbread man holds player `target`. */
+  | { t: 'hold'; target: number; seconds: number }
   | { t: 'leave' };
 
 export type JoinError = 'unknown' | 'full' | 'started' | 'invalid' | 'version';
@@ -116,7 +123,10 @@ export type ServerMessage =
   | { t: 'throw'; id: number; throw: Throw }
   | { t: 'hit'; by: number; target: number; hits: number }
   | { t: 'ended'; ranking: Array<{ id: number; slot: number; hits: number }> }
-  | { t: 'left'; id: number };
+  | { t: 'left'; id: number }
+  | { t: 'mobs'; mobs: MobState[] }
+  | { t: 'mobhit'; mob: number }
+  | { t: 'hold'; seconds: number };
 
 /** A random six-digit code not in use (REQ-059). */
 export function newCode(taken: (code: string) => boolean, random: () => number = Math.random): string {

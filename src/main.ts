@@ -81,6 +81,8 @@ import {
   startQuality,
 } from './render/quality.ts';
 import { WorldRenderer } from './render/worldRenderer.ts';
+import { Horde, type MobEvent, type MobPlayer, type MobState } from './gingerbread.ts';
+import { GingerbreadView } from './render/gingerbread.ts';
 import { BLOCK_SWATCH } from './render/textures.ts';
 
 const MAX_PITCH = Math.PI / 2 - 0.01;
@@ -129,6 +131,20 @@ interface Game {
   setFur: (rgb: readonly [number, number, number]) => void;
   /** Hooks for multiplayer (REQ-060, REQ-062); no-ops in single player. */
   hooks: GameHooks;
+  /** Gingerbread men (REQ-087) as group games need them. */
+  mobs: {
+    /** Let them walk in single player (REQ-087). */
+    start: () => void;
+    /** States from the host, shown as they are. */
+    setStates: (states: MobState[]) => void;
+    /** Take over the host's last states when becoming host. */
+    load: (states: MobState[]) => void;
+    /** Another player's throw hit one (only the host counts it). */
+    hit: (id: number) => void;
+    /** A gingerbread man holds this player for some seconds. */
+    hold: (seconds: number) => void;
+    states: () => MobState[];
+  };
 }
 
 /** What the multiplayer part plugs into the game. */
@@ -143,6 +159,19 @@ interface GameHooks {
   onEdit: (e: Edit) => void;
   /** Every frame, after the player moved. */
   frame: (dt: number) => void;
+  /**
+   * Gingerbread men (REQ-087): run here ('local'), shown from the host
+   * ('remote') or none, e.g. in the waiting room ('off').
+   */
+  mobMode: () => 'local' | 'remote' | 'off';
+  /** This player's id for the gingerbread men (0 in single player). */
+  selfId: () => number;
+  /** The other players the gingerbread men can go for. */
+  mobPlayers: () => MobPlayer[];
+  /** What the local gingerbread men did this frame, and their states. */
+  onMobEvents: (events: MobEvent[], states: MobState[]) => void;
+  /** An own throw hit a gingerbread man run elsewhere. */
+  onMobHit: (id: number) => void;
 }
 
 /** Materials the player can place: every map block (REQ-030). */
@@ -528,6 +557,54 @@ function createGame(
     onHit: () => undefined,
     onEdit: () => undefined,
     frame: () => undefined,
+    mobMode: () => (gingerbreadOn && mobsActive ? 'local' : 'off'),
+    selfId: () => 0,
+    mobPlayers: () => [],
+    onMobEvents: () => undefined,
+    onMobHit: (id) => mobHit(id),
+  };
+  // Gingerbread men at the school (REQ-087), around the start point.
+  const gingerbreadOn = new URLSearchParams(window.location.search).get('gingerbread') !== '0';
+  const horde = new Horde(world, { x: 0, y: floorY, z: 0 });
+  const gingerView = new GingerbreadView(scene);
+  let mobStates: MobState[] = [];
+  /** Single player: on once the game starts (not behind the menu). */
+  let mobsActive = false;
+  /** Seconds the player is still held by a gingerbread man. */
+  let heldFor = 0;
+  const heldNote = document.getElementById('held');
+  const holdSelf = (seconds: number): void => {
+    heldFor = Math.max(heldFor, seconds);
+  };
+  const mobHit = (id: number): void => {
+    horde.hit(id);
+  };
+  const mobTargets = (): Target[] =>
+    hooks.mobMode() === 'local'
+      ? horde.targets()
+      : hooks.mobMode() === 'remote'
+        ? mobStates.filter((m) => m.alive).map((m) => ({ id: m.id, x: m.x, y: m.y, z: m.z }))
+        : [];
+  const updateMobs = (dt: number): void => {
+    const mode = hooks.mobMode();
+    if (mode === 'local') {
+      const self: MobPlayer = { id: hooks.selfId(), x: player.x, y: player.y, z: player.z };
+      const events = horde.step(dt, [self, ...hooks.mobPlayers()]);
+      for (const e of events) if (e.kind === 'hold' && e.player === self.id) holdSelf(e.seconds);
+      mobStates = horde.states();
+      hooks.onMobEvents(events, mobStates);
+    }
+    gingerView.setVisible(mode !== 'off');
+    if (mode !== 'off') gingerView.update(mobStates, dt);
+    heldFor = Math.max(0, heldFor - dt);
+    if (heldNote) {
+      heldNote.classList.toggle('hidden', heldFor <= 0);
+      if (heldFor > 0) {
+        heldNote.textContent = tr(
+          `Ein Lebkuchenmann hält dich fest! ${Math.ceil(heldFor)} / A gingerbread man is holding you! ${Math.ceil(heldFor)}`,
+        );
+      }
+    }
   };
   /** Motion of the player for the animation, every frame (REQ-056). */
   let motion = { speed: 0, onGround: true, vy: 0 };
@@ -542,7 +619,7 @@ function createGame(
     throwTimer.update(dt);
     throwFx.update(dt);
     if (flying.length === 0) return;
-    const targets = hooks.targets();
+    const targets = [...hooks.targets(), ...mobTargets()];
     for (let i = flying.length - 1; i >= 0; i--) {
       const f = flying[i]!;
       // Others' throws only show; their thrower decides hits.
@@ -550,7 +627,11 @@ function createGame(
       f.mesh.position.set(f.p.x, f.p.y, f.p.z);
       if (!burst) continue;
       if (burst.kind !== 'gone') throwFx.burst(f.kind, burst.x, burst.y, burst.z);
-      if (burst.kind === 'player') hooks.onHit(burst.id);
+      // Negative ids are gingerbread men (REQ-087).
+      if (burst.kind === 'player' && burst.id < 0) {
+        if (hooks.mobMode() === 'local') mobHit(burst.id);
+        else hooks.onMobHit(burst.id);
+      } else if (burst.kind === 'player') hooks.onHit(burst.id);
       // Own throws leave a snow or water tile (REQ-066); others' tiles
       // come as their thrower's edit.
       if (burst.kind !== 'gone' && f.own) {
@@ -626,7 +707,13 @@ function createGame(
     // Walk on the horizontal plane relative to the view direction; Shift
     // runs, sticks run at full push (REQ-046).
     const run = pressed.has('ShiftLeft') || pressed.has('ShiftRight');
-    const { vx, vz } = walkVelocity(mx, mz, camera.rotation.y, topSpeed(!keys, run));
+    let { vx, vz } = walkVelocity(mx, mz, camera.rotation.y, topSpeed(!keys, run));
+    // Held by a gingerbread man (REQ-087): no walking or jumping.
+    const held = heldFor > 0;
+    if (held) {
+      vx = 0;
+      vz = 0;
+    }
 
     const prevY = player.y;
     const prevX = player.x;
@@ -646,7 +733,7 @@ function createGame(
       player = stepPlayer(
         world,
         player,
-        { vx, vz, jump: pressed.has('Space') || touch.jump || (pad?.jump ?? false) },
+        { vx, vz, jump: !held && (pressed.has('Space') || touch.jump || (pad?.jump ?? false)) },
         dt,
       );
     }
@@ -707,6 +794,7 @@ function createGame(
       placeTeddy(teddy, player.x, player.y + stepLift, player.z, camera.rotation.y);
       teddy.pose(teddyPose(motion, walkPhase, clock));
     }
+    frameStats.time('mobs', () => updateMobs(dt));
     frameStats.time('throws', () => updateFlying(dt));
     hooks.frame(dt);
     updateTarget();
@@ -893,6 +981,18 @@ function createGame(
     }),
     setFur: (rgb) => teddy.setFur(rgb),
     hooks,
+    mobs: {
+      start: () => {
+        mobsActive = true;
+      },
+      setStates: (states) => {
+        mobStates = states;
+      },
+      load: (states) => horde.load(states),
+      hit: mobHit,
+      hold: holdSelf,
+      states: () => mobStates,
+    },
   };
 }
 
@@ -972,6 +1072,7 @@ function startMenu(game: Game, season: Season, settings: Settings, onSettings: (
   const handlers = {
     single: (battle: Season) => {
       game.setSeason(battle);
+      game.mobs.start();
       menu.hide();
     },
     // The same app version for everyone in a game (REQ-074).
@@ -1438,6 +1539,7 @@ async function main(): Promise<void> {
 
   // Diagnostics hook for smoke tests and support.
   (window as unknown as Record<string, unknown>)['__goldbergDebug'] = {
+    getMobs: () => game.mobs.states(),
     getPlayerState: () => ({
       ...game.getPlayer(),
       rotX: game.camera.rotation.x,

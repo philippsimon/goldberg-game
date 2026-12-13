@@ -4,6 +4,7 @@
  * Pure logic: the server passes messages in and gets messages out.
  */
 
+import type { MobState } from '../gingerbread.ts';
 import { clampSnow, SNOW_SHARE } from '../map/snow.ts';
 import {
   type ClientMessage,
@@ -140,6 +141,25 @@ export class Rooms {
         by.hits++;
         return this.all(game, { t: 'hit', by: client, target: target.id, hits: by.hits });
       }
+      // Gingerbread men (REQ-087): the host runs them during a round; the
+      // server passes on numbers only.
+      case 'mobs': {
+        if (!game || game.endsAt === null || !this.isHost(game, client) || !Array.isArray(msg.mobs)) return [];
+        const mobs = msg.mobs.slice(0, MAX_MOBS).map(cleanMob);
+        return this.others(game, client, { t: 'mobs', mobs });
+      }
+      case 'mobhit': {
+        if (!game || game.endsAt === null || !Number.isInteger(msg.mob) || msg.mob >= 0) return [];
+        const host = game.players.find((p) => p.host);
+        if (!host || host.id === client) return [];
+        return [{ to: host.id, msg: { t: 'mobhit', mob: msg.mob } }];
+      }
+      case 'hold': {
+        if (!game || game.endsAt === null || !this.isHost(game, client)) return [];
+        if (!game.players.some((p) => p.id === msg.target && p.id !== client)) return [];
+        const seconds = clamp(Number(msg.seconds), 0, MAX_HOLD);
+        return [{ to: msg.target, msg: { t: 'hold', seconds } }];
+      }
       case 'leave': {
         if (!game) return [];
         this.gameOf.delete(client);
@@ -241,6 +261,10 @@ export class Rooms {
     };
   }
 
+  private isHost(g: Game, client: number): boolean {
+    return g.players.some((p) => p.id === client && p.host);
+  }
+
   private all(g: Game, msg: ServerMessage): Outgoing[] {
     return g.players.map((p) => ({ to: p.id, msg }));
   }
@@ -248,6 +272,26 @@ export class Rooms {
   private others(g: Game, client: number, msg: ServerMessage): Outgoing[] {
     return g.players.filter((p) => p.id !== client).map((p) => ({ to: p.id, msg }));
   }
+}
+
+/** Most gingerbread men passed on, and the longest hold (REQ-087). */
+const MAX_MOBS = 16;
+const MAX_HOLD = 10;
+
+/** A gingerbread man's state with numbers and flags only. */
+function cleanMob(m: MobState): MobState {
+  const n = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+  return {
+    id: n(m?.id),
+    x: n(m?.x),
+    y: n(m?.y),
+    z: n(m?.z),
+    yaw: n(m?.yaw),
+    speed: n(m?.speed),
+    alive: m?.alive === true,
+    holding: m?.holding === true,
+    hits: n(m?.hits),
+  };
 }
 
 function clamp(v: number, lo: number, hi: number): number {

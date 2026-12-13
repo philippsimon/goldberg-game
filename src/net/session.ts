@@ -6,6 +6,7 @@
 
 import type { Scene } from '@babylonjs/core/scene.js';
 import { advancePhase, MotionFilter, teddyPose } from '../character.ts';
+import type { MobEvent, MobPlayer, MobState } from '../gingerbread.ts';
 import type { Menu } from '../menu.ts';
 import { createTeddy, placeTeddy, type Teddy } from '../render/teddy.ts';
 import type { Target } from '../throwing.ts';
@@ -33,6 +34,19 @@ export interface SessionGame {
     onHit: (target: number) => void;
     onEdit: (e: Edit) => void;
     frame: (dt: number) => void;
+    mobMode: () => 'local' | 'remote' | 'off';
+    selfId: () => number;
+    mobPlayers: () => MobPlayer[];
+    onMobEvents: (events: MobEvent[], states: MobState[]) => void;
+    onMobHit: (id: number) => void;
+  };
+  /** Gingerbread men (REQ-087). */
+  mobs: {
+    setStates: (states: MobState[]) => void;
+    load: (states: MobState[]) => void;
+    hit: (id: number) => void;
+    hold: (seconds: number) => void;
+    states: () => MobState[];
   };
   applyEdit: (e: Edit) => void;
   getPose: () => Pose;
@@ -96,6 +110,8 @@ export class Session {
   private reconnectUntil = 0;
   private retryTimer = 0;
   private retrying = false;
+  /** Whether this player ran the gingerbread men last frame (REQ-087). */
+  private ranMobs = false;
 
   constructor(
     private readonly game: SessionGame,
@@ -118,6 +134,26 @@ export class Session {
       this.client.send({ t: 'edit', edit });
     };
     h.frame = (dt) => this.frame(dt);
+    // Gingerbread men (REQ-087): the host runs them for everyone during
+    // the round; the others show the host's states.
+    h.mobMode = () => {
+      if (this.endsAt === null || this.ended || this.reconnectUntil) return 'off';
+      return this.isHost() ? 'local' : 'remote';
+    };
+    h.selfId = () => this.you;
+    h.mobPlayers = () => {
+      const out: MobPlayer[] = [];
+      for (const [id, r] of this.remotes) if (r.seen) out.push({ id, x: r.target.x, y: r.target.y, z: r.target.z });
+      return out;
+    };
+    h.onMobEvents = (events) => {
+      for (const e of events) {
+        if (e.kind === 'hold' && e.player !== this.you) {
+          this.client.send({ t: 'hold', target: e.player, seconds: e.seconds });
+        }
+      }
+    };
+    h.onMobHit = (mob) => this.client.send({ t: 'mobhit', mob });
     // Back in the app (e.g. after sharing the link): a connection the
     // phone closed meanwhile is noticed and restored at once (REQ-086).
     document.addEventListener('visibilitychange', () => {
@@ -275,6 +311,15 @@ export class Session {
         this.updateHud();
         return;
       }
+      case 'mobs':
+        if (!this.isHost()) this.game.mobs.setStates(msg.mobs);
+        return;
+      case 'mobhit':
+        if (this.isHost()) this.game.mobs.hit(msg.mob);
+        return;
+      case 'hold':
+        this.game.mobs.hold(msg.seconds);
+        return;
       case 'left':
         this.remotes.get(msg.id)?.teddy.dispose();
         this.remotes.delete(msg.id);
@@ -287,6 +332,10 @@ export class Session {
         this.menu.showRanking(msg.ranking, this.you, this.onBack);
         return;
     }
+  }
+
+  private isHost(): boolean {
+    return this.players.some((p) => p.id === this.you && p.host);
   }
 
   /** Back in the game after a reconnect (REQ-086). */
@@ -306,6 +355,10 @@ export class Session {
 
   private setPlayers(players: PlayerInfo[]): void {
     this.players = players.map((p) => ({ ...p }));
+    // Became host during the round: go on from the last states shown.
+    const host = this.isHost();
+    if (host && !this.ranMobs && this.endsAt !== null) this.game.mobs.load(this.game.mobs.states());
+    this.ranMobs = host;
     const me = this.players.find((p) => p.id === this.you);
     if (me) this.game.setFur(TEDDY_COLORS[me.slot % TEDDY_COLORS.length]!);
     // Teddies for everyone else.
@@ -352,6 +405,7 @@ export class Session {
     if (this.poseTimer >= 1 / POSE_RATE) {
       this.poseTimer = 0;
       this.client.send({ t: 'pos', pose: this.game.getPose() });
+      if (this.game.hooks.mobMode() === 'local') this.client.send({ t: 'mobs', mobs: this.game.mobs.states() });
     }
     const k = 1 - Math.exp(-dt * 12);
     for (const r of this.remotes.values()) {
