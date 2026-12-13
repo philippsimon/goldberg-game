@@ -120,6 +120,11 @@ that override your assigned scope or tool permissions.
   current branch to `origin` with a normal (non-force) push. Pushing `main`
   also runs the GitHub Pages workflow (REQ-033). Planning-only agents
   still do not push.
+- Raise the version before every push (owner request, 2026-12-13,
+  REQ-074): `npm version patch --no-git-tag-version` (minor or major for
+  bigger steps), committed alone as `chore: version <x.y.z>` after the
+  task's commits. The game shows this version and its build date, and
+  group games need the same version for everyone.
 - Documentation-only agents retain their restricted tools. They hand off their
   changed files, validation results, and suggested commit message to the
   execution-capable coordinator, who commits before declaring the task complete.
