@@ -145,6 +145,9 @@ const BLOCK_PIXELS: Partial<Record<BlockName, PixelFn>> = {
   // Snow plates (REQ-064): bright white plastic.
   snow: plastic([246, 248, 252], 0.03),
   snowtile: plastic([240, 244, 250], 0.03),
+  // Clear glass bricks (REQ-076): a pale frame at the piece's outline,
+  // the rest see-through (alpha 0).
+  glass: (x, y) => (isEdge(x, y) ? [196, 214, 226] : [0, 0, 0, 0]),
 };
 
 /** Representative CSS colors for the piece picker swatch (REQ-030). */
@@ -181,6 +184,7 @@ export const BLOCK_SWATCH: Record<BlockName, string> = {
   orange: 'rgb(226 120 40)',
   snow: 'rgb(246 248 252)',
   snowtile: 'rgb(240 244 250)',
+  glass: 'rgb(196 214 226)',
 };
 
 /**

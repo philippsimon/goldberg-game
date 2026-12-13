@@ -2,8 +2,9 @@
  * The Goldberg water tower (REQ-075), the area's landmark, built from
  * toy bricks instead of its rough LoD2 block: a round shaft with a door
  * and a spiral staircase inside, a cup-shaped water tank on top, the
- * former restaurant floor with a ring of windows, and above it a terrace
- * with a railing under a round roof on posts, a small dome and antennas.
+ * former restaurant floor with a ring of clear glass bricks (REQ-076),
+ * and above it a terrace with a railing under a round roof on posts, a
+ * small dome and antennas.
  *
  * Proportions follow the owner's photo and the article's 51 m height
  * (de.wikipedia.org "Goldbergturm (Sindelfingen)", read 2026-12-13);
@@ -130,7 +131,7 @@ export function stampWaterTower(
             if (row >= e.from && row < e.from + DOOR_ROWS && inDoor(stepAngle(e.step, start))) id = ids.air;
           }
           // Small windows up the shaft (the photo's dark slits).
-          if (row < shaftTop && row % 12 === 8 && inDoor(door + Math.PI)) id = ids.window;
+          if (row < shaftTop && row % 12 === 8 && inDoor(door + Math.PI)) id = ids.glass;
         } else if (row < shaftTop) {
           continue;
         } else if (row < tankTop) {
@@ -148,7 +149,7 @@ export function stampWaterTower(
           if (d <= BOWL_R - 1) id = ids.air;
           else if (d <= BOWL_R) {
             const mullion = Math.abs(((a / (2 * Math.PI)) * 24 + 240) % 1 - 0.5) > 0.45;
-            id = row === restaurant || row === terrace - 2 || mullion ? ids.wall : ids.window;
+            id = row === restaurant || row === terrace - 2 || mullion ? ids.wall : ids.glass;
           }
         } else if (row === terrace - 1) {
           // The restaurant's ceiling and the terrace floor.
@@ -158,7 +159,7 @@ export function stampWaterTower(
           // posts holding the roof (clear of the stair door), the rest open.
           const post = d > 9.6 && d <= 11 && Math.abs(((((a - stepAngle(terrace, start)) / (2 * Math.PI)) * 8 + 80.5) % 1) - 0.5) > 0.44;
           if (d > BOWL_R - 0.5 && d <= BOWL_R + 0.5) {
-            id = row === terrace ? ids.wall : row === terrace + 1 ? ids.window : ids.air;
+            id = row === terrace ? ids.wall : row === terrace + 1 ? ids.glass : ids.air;
           } else if (post) id = ids.wall;
           else id = ids.air;
         } else if (row === roof) {

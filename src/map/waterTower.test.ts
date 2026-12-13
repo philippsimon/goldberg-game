@@ -49,7 +49,7 @@ test('the water tower is round, as tall as the real one, with a door (REQ-075)',
   // Restaurant windows and the door in the south.
   let windows = 0;
   for (let x = -16; x <= 16; x++) {
-    for (let z = -16; z <= 16; z++) if (getBlock(world, x, layers(TOWER.restaurant + 2), z) === BLOCK_IDS.window) windows++;
+    for (let z = -16; z <= 16; z++) if (getBlock(world, x, layers(TOWER.restaurant + 2), z) === BLOCK_IDS.glass) windows++;
   }
   assert.ok(windows > 50, `${windows}`);
   assert.equal(getBlock(world, Math.round(7 * Math.cos(DOOR)), layers(1), Math.round(7 * Math.sin(DOOR))), BLOCK_IDS.air);

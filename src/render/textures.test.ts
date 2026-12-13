@@ -25,6 +25,12 @@ test('plain atlas tiles have no seam lines, see-through texels stay (anti-aliasi
   let holes = 0;
   for (let y = 1; y < SIZE - 1; y++) for (let x = 1; x < SIZE - 1; x++) if (px(plain, fence, x, y)[3] === 0) holes++;
   assert.ok(holes > 50, `${holes} holes`);
+  // Glass bricks (REQ-076): an opaque frame, a clear middle.
+  const glass = BLOCK_IDS.glass;
+  for (const data of [detailed, plain]) {
+    assert.equal(px(data, glass, 0, 5)[3], 255);
+    assert.equal(px(data, glass, 12, 12)[3], 0);
+  }
 });
 
 test('padded atlas cells repeat their own tile edges, so mipmaps never mix tiles (REQ-031)', () => {

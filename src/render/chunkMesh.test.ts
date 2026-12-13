@@ -119,3 +119,15 @@ test('chunk distance measures to the nearest chunk edge', () => {
   assert.equal(chunkDistance(world, 2, 2, 19, 20), 5);
   assert.equal(chunkDistance(world, 0, 0, 0, 0), Math.hypot(16, 16));
 });
+
+test('glass bricks hide only glass faces, so walls behind them show (REQ-076)', () => {
+  const world = createWorld(32, 32, 8, 0);
+  setBlock(world, 2, 3, 2, BLOCK_IDS.glass);
+  setBlock(world, 3, 3, 2, BLOCK_IDS.glass);
+  // Two glass bricks side by side: the faces between them are left out.
+  assert.equal(faces(buildChunkGeometry(world, 1, 1)), 10);
+  // A wall next to the glass keeps its face behind the glass (the glass
+  // face against the wall goes).
+  setBlock(world, 4, 3, 2, BLOCK_IDS.wall);
+  assert.equal(faces(buildChunkGeometry(world, 1, 1)), 10 - 1 + 6);
+});

@@ -184,8 +184,9 @@ export function hidesFace(
   if (y < 0 || x < -h || x >= h || z < -hz || z >= hz) return true;
   const id = getBlock(world, x, y, z);
   if (!isSolid(id)) return false;
-  // A see-through fence (REQ-043) hides only fence faces.
-  if (id === BLOCK_IDS.fence) return viewer === BLOCK_IDS.fence;
+  // A see-through fence (REQ-043) or glass brick (REQ-076) hides only
+  // faces of its own kind.
+  if (id === BLOCK_IDS.fence || id === BLOCK_IDS.glass) return viewer === id;
   if (!isSlope(id) || isSlopeTop(id)) return true;
   if (!d) return false;
   if (d[1] === 1) return true;
@@ -540,7 +541,8 @@ export function buildChunkGeometry(
         for (let fi = 0; fi < FACES.length; fi++) {
           const face = FACES[fi]!;
           const [nx, ny, nz] = face.normal;
-          if (hidesFace(world, x + nx, y + ny, z + nz, face.normal, id === BLOCK_IDS.fence ? id : -1)) continue;
+          const seeThrough = id === BLOCK_IDS.fence || id === BLOCK_IDS.glass;
+          if (hidesFace(world, x + nx, y + ny, z + nz, face.normal, seeThrough ? id : -1)) continue;
           // Texture coordinates per edge: the seam border shows only where
           // the neighbor cell belongs to another piece (REQ-029), and a
           // brick's side spans its layers with one tile (REQ-028).

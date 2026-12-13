@@ -173,6 +173,7 @@ const MATERIAL_LABELS: Record<BlockName, string> = {
   orange: 'Orange Fassade / orange panel',
   snow: 'Schnee / snow',
   snowtile: 'Schneefliese / snow tile',
+  glass: 'Glasstein / glass brick',
 };
 
 /** One entry of the size picker. */

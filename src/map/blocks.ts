@@ -49,6 +49,8 @@ export const BLOCK_IDS = {
   snow: 30,
   // Snow tile left by a snowball (REQ-066): a 1x1 tile without studs.
   snowtile: 31,
+  // Clear glass bricks for buildings that can be entered (REQ-076).
+  glass: 32,
 } as const;
 
 export type BlockName = keyof typeof BLOCK_IDS;
@@ -87,6 +89,7 @@ export const BLOCK_NAMES: readonly BlockName[] = [
   'orange',
   'snow',
   'snowtile',
+  'glass',
 ];
 
 /**
