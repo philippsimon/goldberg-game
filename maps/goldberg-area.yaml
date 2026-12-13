@@ -30,7 +30,8 @@ type: area
 # Diggable ground below the lowest point and free space above the
 # highest point, metres.
 depth: 10
-headroom: 30
+# 55 m: room for the 51 m water tower and its antennas (REQ-075).
+headroom: 55
 heights: goldberg-area/heights.bin.gz
 region: goldberg-area/region.bin.gz
 features: goldberg-area/features.json
@@ -109,6 +110,15 @@ canopies:
 # (DOP20, 2025, Datenlizenz Deutschland, © LGL, www.lgl-bw.de); two
 # storeys like the neighbouring school building spBvm (7.9 m, LoD2), a
 # flat roof with solar panels as on the photo.
+# The Goldberg water tower (REQ-075), the area's landmark, built from
+# bricks in place of its rough LoD2 block: shaft centre from its
+# OpenStreetMap outline (metres east and north of the centre), door
+# facing the street in the south (degrees, 0 east).
+waterTower:
+  replaces: DEBW_001000spKLu
+  east: 251.3
+  north: 200.3
+  door: -90
 extraBuildings:
   - id: school-south
     use: '31001_3021'

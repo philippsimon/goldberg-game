@@ -32,6 +32,7 @@ import {
 } from './roofs.ts';
 import { METERS_PER_BRICK, METERS_PER_STUD, PLATES_PER_BRICK } from './scale.ts';
 import { slopeId, TOP_FORM } from './slopes.ts';
+import { stampWaterTower } from './waterTower.ts';
 
 export type FeatureKind =
   | 'grass'
@@ -199,6 +200,18 @@ const STYLES: Partial<Record<BlockName, PieceStyle>> = {
 /** Seed of the piece layout (REQ-029). */
 const AREA_PIECE_SEED = 7;
 
+/**
+ * Where the water tower stands (REQ-075): its LoD2 building id, replaced
+ * by the brick tower, the shaft's centre in metres and the door's
+ * direction in degrees (0 east, -90 south).
+ */
+export interface WaterTowerSite {
+  replaces: string;
+  east: number;
+  north: number;
+  door: number;
+}
+
 export interface AreaSource {
   name: string;
   /** Half the side of the square area, metres. */
@@ -238,6 +251,8 @@ export interface AreaSource {
    * ALKIS use for its colours and an optional look.
    */
   extraBuildings?: ExtraBuilding[];
+  /** The water tower built from bricks (REQ-075). */
+  waterTower?: WaterTowerSite;
   /**
    * Toy-brick region (REQ-047): only chunks touching it are built; the
    * rest of the grid is left to the Duplo surroundings.
@@ -1324,7 +1339,9 @@ export function compileArea(src: AreaSource): VoxelWorld {
     ...(src.extraBuildings ?? []).map(added),
   ];
   // Canopies first: a building that overlaps one keeps its own bricks.
-  const buildings = [...extra, ...(src.buildings ?? [])].sort(
+  const tower = src.waterTower;
+  const lod2 = (src.buildings ?? []).filter((b) => !tower || b.id.split('#')[0] !== tower.replaces);
+  const buildings = [...extra, ...lod2].sort(
     (a, b) => Number(isCanopy(b)) - Number(isCanopy(a)),
   );
   for (const b of buildings) {
@@ -1343,6 +1360,18 @@ export function compileArea(src: AreaSource): VoxelWorld {
   };
   for (const b of buildings) {
     stampAreaBuilding(world, b, toPlates, runs.get(b.id.split('#')[0]!), canopies);
+  }
+  if (tower) {
+    // The shaft stands on its lowest ground, on a brick boundary.
+    const cx = Math.floor(tower.east / METERS_PER_STUD);
+    const cz = Math.floor(tower.north / METERS_PER_STUD);
+    let ground = Infinity;
+    for (let i = 0; i < 8; i++) {
+      const r = 2.7;
+      ground = Math.min(ground, sampleHeight(src, tower.east + r * Math.cos(i), tower.north + r * Math.sin(i)));
+    }
+    const base = Math.ceil(toPlates(ground) / PLATES_PER_BRICK) * PLATES_PER_BRICK;
+    stampWaterTower(world, cx, cz, base, (tower.door / 180) * Math.PI);
   }
   world.pieceRecipe = {
     seed: AREA_PIECE_SEED,
