@@ -15,6 +15,19 @@ import { latLonToUtm32 } from '../src/map/geo.ts';
 export interface OsmOptions {
   /** Also import forests and fields (REQ-038 surroundings). */
   surroundings?: boolean;
+  /** Keep the names of streets and paths (REQ-072). */
+  names?: boolean;
+}
+
+/** Text of an XML attribute value. */
+export function unescapeXml(s: string): string {
+  return s
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&#(\d+);/g, (_, n: string) => String.fromCodePoint(Number(n)))
+    .replace(/&amp;/g, '&');
 }
 
 export function parseOsmFeatures(
@@ -172,10 +185,13 @@ export function parseOsmFeatures(
       continue;
     }
     if (!t.highway || t.tunnel === 'yes' || t.area === 'yes') continue;
+    // Street names (REQ-072) only when asked, so the ground features stay
+    // as they were imported.
+    const named = opts.names && t.name ? { name: unescapeXml(t.name) } : {};
     if (t.highway in ROAD_WIDTH) {
-      features.push({ kind: 'street', width: width > 0 ? width : ROAD_WIDTH[t.highway]!, line: pts });
+      features.push({ kind: 'street', width: width > 0 ? width : ROAD_WIDTH[t.highway]!, line: pts, ...named });
     } else if (t.highway in PATH_WIDTH) {
-      features.push({ kind: 'path', width: width > 0 ? width : PATH_WIDTH[t.highway]!, line: pts });
+      features.push({ kind: 'path', width: width > 0 ? width : PATH_WIDTH[t.highway]!, line: pts, ...named });
     }
   }
 

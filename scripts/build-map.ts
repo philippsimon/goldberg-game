@@ -65,6 +65,8 @@ interface AreaDefinition {
   sportFences?: { minArea: number; elements: number };
   /** Raised planting beds, metres [west, south, east, north] (REQ-051). */
   beds?: Array<[number, number, number, number]>;
+  /** Named streets and paths shown while walking on them (REQ-072). */
+  streets?: string;
   /** Covered walkways missing from LoD2 (REQ-052). */
   canopies?: Array<{ ring: Array<[number, number]>; height: number }>;
   /** Buildings missing from LoD2 (REQ-053). */
@@ -349,7 +351,7 @@ function generateSurroundings(p: PendingSurroundings): void {
   const started = Date.now();
   // Replace the surroundings files; the toy-brick tiles stay (REQ-047).
   mkdirSync(dir, { recursive: true });
-  for (const f of readdirSync(dir)) if (f !== 'lego') rmSync(`${dir}/${f}`, { recursive: true, force: true });
+  for (const f of readdirSync(dir)) if (f !== 'lego' && f !== 'streets.json') rmSync(`${dir}/${f}`, { recursive: true, force: true });
   const index = indexSources(src);
   const n = tilesPerSide(src.halfStuds);
   const overview = createOverview(src.halfStuds);
@@ -383,3 +385,21 @@ function generateSurroundings(p: PendingSurroundings): void {
 }
 
 for (const p of pending) generateSurroundings(p);
+
+// Street names (REQ-072): copied as they are for the game to load.
+for (const file of readdirSync('maps').filter((f) => f.endsWith('.yaml')).sort()) {
+  const def = parse(readFileSync(`maps/${file}`, 'utf8')) as Partial<AreaDefinition>;
+  if (!def?.streets || !def.name) continue;
+  const bytes = readFileSync(`maps/${def.streets}`);
+  const out = `${OUT_DIR}/${def.name}/streets.json`;
+  if (check) {
+    if (!existsSync(out) || Buffer.compare(readFileSync(out), bytes) !== 0) {
+      throw new Error(`${out}: missing or stale; run npm run map:generate`);
+    }
+    console.log(`${out} is up to date.`);
+  } else {
+    mkdirSync(`${OUT_DIR}/${def.name}`, { recursive: true });
+    writeFileSync(out, bytes);
+    console.log(`Copied maps/${def.streets} -> ${out}`);
+  }
+}

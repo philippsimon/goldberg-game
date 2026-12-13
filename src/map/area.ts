@@ -70,6 +70,8 @@ export interface AreaFeature {
   width?: number;
   /** Needle-leaved trees (forests and single trees, REQ-039). */
   conifer?: boolean;
+  /** Name of a street or path from OpenStreetMap (REQ-072). */
+  name?: string;
 }
 
 /**

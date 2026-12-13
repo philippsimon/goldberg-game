@@ -24,6 +24,11 @@ files are not covered by the repository's MIT license:
   contributors, ODbL 1.0; a derived database offered under the ODbL as
   well). Heights, features, buildings and photo classes are kept only
   near this region.
+- `streets.json` (REQ-072): centre lines, widths and names of named
+  streets and paths near the toy-brick region, extracted by
+  `scripts/import-streets.ts` from the same OpenStreetMap extracts,
+  © OpenStreetMap contributors, ODbL 1.0 (a derived database offered
+  under the ODbL as well).
 - `features.json`: ground features extracted from OpenStreetMap,
   © OpenStreetMap contributors, available under the Open Database License
   (ODbL) 1.0, https://www.openstreetmap.org/copyright. This file is a

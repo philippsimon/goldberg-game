@@ -34,6 +34,12 @@ headroom: 30
 heights: goldberg-area/heights.bin.gz
 region: goldberg-area/region.bin.gz
 features: goldberg-area/features.json
+# Named streets and paths (REQ-072) from the same OpenStreetMap extracts
+# (© OpenStreetMap contributors, ODbL 1.0), made with
+#   npx tsx scripts/import-streets.ts --osm <osm-big>,<osm-extra>,<map.osm>
+#     --lat 48.6989 --lon 9.0130 --half 1980
+#     --region maps/goldberg-area/region.bin.gz --name goldberg-area
+streets: goldberg-area/streets.json
 buildingData: goldberg-area/buildings.json
 # Ground types and tree points (REQ-045) from LGL aerial photos DOP20
 # RGBI 2025 (Datenlizenz Deutschland, © LGL, www.lgl-bw.de); they replace
