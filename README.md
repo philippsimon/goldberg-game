@@ -69,6 +69,8 @@ a water bomb, as chosen in the start menu
 [REQ-063](docs/requirements/REQ-063.md)); where it lands a snow or water
 tile stays ([REQ-066](docs/requirements/REQ-066.md)). In winter white snow plates lie
 on lawns, trees and flat roofs ([REQ-064](docs/requirements/REQ-064.md));
+you wade through them, slower than through water
+([REQ-078](docs/requirements/REQ-078.md));
 `?snow=` sets how much (0 to 3: a share of the studs, above 1 stacked
 plates; default 1/6), and in group games the server sets it for everyone,
 for example `SNOW=1.5 npm run server`
