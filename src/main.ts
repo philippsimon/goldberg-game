@@ -37,7 +37,9 @@ import { Session } from './net/session.ts';
 import { decodeOverview, type SurroundingsMeta, TILE_STUDS } from './map/surroundings.ts';
 import { DuploChunks } from './map/duploChunks.ts';
 import { SurroundingsWorld } from './map/surroundingsWorld.ts';
+import { type NamedStreet, StreetNames } from './map/streets.ts';
 import {
+  METERS_PER_STUD,
   metersToStuds,
   PLATE_HEIGHT,
   PLATES_PER_BRICK,
@@ -1286,6 +1288,29 @@ async function main(): Promise<void> {
     e.preventDefault(); // F3 is "find next" in some browsers
     showDebug(!debugOn);
   });
+
+  // The name of the street underfoot (REQ-072), shown while on it. The
+  // street file is optional; without it nothing shows.
+  const streetBox = document.getElementById('street');
+  if (streetBox) {
+    void fetch(`maps/${mapName}/streets.json`)
+      .then((r) => (r.ok ? (r.json() as Promise<{ streets: NamedStreet[] }>) : null))
+      .then((data) => {
+        if (!data) return;
+        const names = new StreetNames(data.streets);
+        let shown: string | null = null;
+        window.setInterval(() => {
+          const p = game.getPlayer();
+          const name = names.nameAt(p.x * METERS_PER_STUD, p.z * METERS_PER_STUD);
+          if (name === shown) return;
+          shown = name;
+          // Keep the last name while it fades out.
+          if (name) streetBox.textContent = name;
+          streetBox.classList.toggle('off', name === null);
+        }, 250);
+      })
+      .catch(() => {});
+  }
 
   // Start menu with the gear settings (REQ-061, REQ-067).
   startMenu(game, winter ? 'winter' : 'summer', settings, (next) => {

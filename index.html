@@ -116,6 +116,25 @@
         font-size: 14px;
         pointer-events: none;
       }
+      /* Name of the street underfoot (REQ-072). */
+      #street {
+        position: absolute;
+        bottom: 72px;
+        left: 50%;
+        transform: translateX(-50%);
+        padding: 6px 14px;
+        border-radius: 6px;
+        background: rgba(0, 0, 0, 0.55);
+        color: #fff;
+        font-family: system-ui, sans-serif;
+        font-size: 16px;
+        font-weight: 600;
+        pointer-events: none;
+        transition: opacity 0.3s;
+      }
+      #street.off {
+        opacity: 0;
+      }
       /* Map data attribution (REQ-036). */
       #attribution {
         position: absolute;
@@ -558,6 +577,7 @@
     </div>
     <div id="picker"></div>
     <div id="toast" class="hidden"></div>
+    <div id="street" class="off" aria-live="polite"></div>
     <div id="attribution" class="hidden">
       <span data-lang="de">Höhen, Gebäude, Luftbild: © LGL, www.lgl-bw.de · Karte: © OpenStreetMap-Mitwirkende</span>
       <span data-lang="en">Heights, buildings, aerial photos: © LGL, www.lgl-bw.de · Map: © OpenStreetMap contributors</span>
