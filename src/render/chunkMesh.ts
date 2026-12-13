@@ -60,6 +60,8 @@ export interface ChunkGeometry {
   lift?: number[];
   /** Vertex colours RGBA: corner shading of chunk faces (REQ-077). */
   colors?: number[];
+  /** Water faces, drawn half see-through in their own mesh (REQ-083). */
+  water?: ChunkGeometry;
 }
 
 export interface Face {
@@ -191,7 +193,8 @@ export function hidesFace(
   if (!isSolid(id)) return false;
   // A see-through fence (REQ-043) or glass brick (REQ-076) hides only
   // faces of its own kind.
-  if (id === BLOCK_IDS.fence || id === BLOCK_IDS.glass) return viewer === id;
+  // Water (REQ-083) is half see-through: it hides only water faces.
+  if (id === BLOCK_IDS.fence || id === BLOCK_IDS.glass || id === BLOCK_IDS.water) return viewer === id;
   if (!isSlope(id) || isSlopeTop(id)) return true;
   if (!d) return false;
   if (d[1] === 1) return true;
@@ -338,7 +341,13 @@ function occludes(world: VoxelWorld, x: number, y: number, z: number): boolean {
 
 /** Whether a block hides any face next to it: solid, opaque, whole. */
 function coversFully(id: number): boolean {
-  return isSolid(id) && id !== BLOCK_IDS.fence && id !== BLOCK_IDS.glass && (!isSlope(id) || isSlopeTop(id));
+  return (
+    isSolid(id) &&
+    id !== BLOCK_IDS.fence &&
+    id !== BLOCK_IDS.glass &&
+    id !== BLOCK_IDS.water &&
+    (!isSlope(id) || isSlopeTop(id))
+  );
 }
 
 /**
@@ -749,7 +758,7 @@ export function buildChunkGeometry(
         for (let fi = 0; fi < FACES.length; fi++) {
           const face = FACES[fi]!;
           const [nx, ny, nz] = face.normal;
-          const seeThrough = id === BLOCK_IDS.fence || id === BLOCK_IDS.glass;
+          const seeThrough = id === BLOCK_IDS.fence || id === BLOCK_IDS.glass || id === BLOCK_IDS.water;
           if (ids!.covers(x + nx, y + ny, z + nz)) continue;
           if (hidesFace(world, x + nx, y + ny, z + nz, face.normal, seeThrough ? id : -1)) continue;
           // Texture coordinates per edge: the seam border shows only where
@@ -785,8 +794,10 @@ export function buildChunkGeometry(
             }
             return t === 0 ? edge(axis, low) : 1 - edge(axis, -low);
           };
+          const isWater = id === BLOCK_IDS.water;
+          if (isWater) geo.water ??= { positions: [], normals: [], uvs: [], indices: [] };
           pushQuad(
-            geo,
+            isWater ? geo.water! : geo,
             face.corners.map(
               ([ox, oy, oz]) => [x + ox, (y + oy) * h, z + oz] as const,
             ),
@@ -798,7 +809,7 @@ export function buildChunkGeometry(
                   along(axes.vAxis, axes.vLow, v),
                 ] as const,
             ),
-            ao ? faceShade(world, x, y, z, fi, solid) : undefined,
+            ao && !isWater ? faceShade(world, x, y, z, fi, solid) : undefined,
           );
           if (studs && ny === 1 && hasStuds(id)) studAt(geo, id, shape, x, (y + 1) * h, z);
         }

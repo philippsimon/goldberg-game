@@ -11,7 +11,8 @@
  * coarser one covers it again, so no holes open while walking.
  */
 
-import type { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial.js';
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial.js';
+import { Color3 } from '@babylonjs/core/Maths/math.color.js';
 import { Mesh } from '@babylonjs/core/Meshes/mesh.js';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData.js';
 import type { Scene } from '@babylonjs/core/scene.js';
@@ -61,14 +62,41 @@ import { AtlasPlugin, STUD_LIFT_ATTRIBUTE } from './atlasPlugin.ts';
 import { createAtlasMaterial } from './textures.ts';
 import { createTowerModel } from './towerModel.ts';
 
-/** Upload geometry into a new mesh, or return null if empty. */
+/**
+ * Half see-through blue water (REQ-083), drawn from both sides so it
+ * also shows from under the surface.
+ */
+export function createWaterMaterial(scene: Scene): StandardMaterial {
+  const m = new StandardMaterial('waterMat', scene);
+  m.diffuseColor = new Color3(0.2, 0.5, 0.9);
+  m.emissiveColor = new Color3(0.03, 0.08, 0.16);
+  m.specularColor = new Color3(0.5, 0.5, 0.5);
+  m.specularPower = 64;
+  m.alpha = 0.55;
+  m.backFaceCulling = false;
+  m.freeze();
+  return m;
+}
+
+/**
+ * Upload geometry into a new mesh, or return null if empty. Water faces
+ * (REQ-083) go into a child mesh with `waterMaterial`.
+ */
 export function meshFrom(
   name: string,
   geo: ChunkGeometry,
   material: StandardMaterial,
   scene: Scene,
+  waterMaterial?: StandardMaterial,
 ): Mesh | null {
-  if (geo.indices.length === 0) return null;
+  const water = geo.water && geo.water.indices.length > 0 && waterMaterial ? geo.water : null;
+  if (geo.indices.length === 0) return water ? plainMeshFrom(`${name}_water`, water, waterMaterial!, scene) : null;
+  const mesh = plainMeshFrom(name, geo, material, scene);
+  if (water) plainMeshFrom(`${name}_water`, water, waterMaterial!, scene).parent = mesh;
+  return mesh;
+}
+
+function plainMeshFrom(name: string, geo: ChunkGeometry, material: StandardMaterial, scene: Scene): Mesh {
   const mesh = new Mesh(name, scene);
   const data = new VertexData();
   data.positions = geo.positions;
@@ -198,6 +226,8 @@ export class WorldRenderer {
   /** Offset of the voxel world in the map grid, studs. */
   private readonly offset: number;
   private readonly material: StandardMaterial;
+  /** Half see-through water of near chunks (REQ-083). */
+  private readonly waterMaterial: StandardMaterial;
   /** Plain colours without seam lines, for the coarse levels. */
   private readonly plainMaterial: StandardMaterial;
   /** Studs that sink into their top faces with distance (REQ-031). */
@@ -229,6 +259,7 @@ export class WorldRenderer {
     this.material = createAtlasMaterial(scene).material;
     // The atlas material never changes: skip per-frame shader checks.
     this.material.freeze();
+    this.waterMaterial = createWaterMaterial(scene);
     this.plainMaterial = createAtlasMaterial(scene, true).material;
     this.plainMaterial.freeze();
     // Not frozen: the stud fade follows the player every frame.
@@ -347,7 +378,7 @@ export class WorldRenderer {
       if (builds < perFrame - 1 && late()) break;
       this.near.set(
         s.key,
-        meshFrom(`chunk_${s.key}`, buildChunkGeometry(world, s.i, s.j), this.material, this.scene),
+        meshFrom(`chunk_${s.key}`, buildChunkGeometry(world, s.i, s.j), this.material, this.scene, this.waterMaterial),
       );
     }
 
@@ -359,7 +390,7 @@ export class WorldRenderer {
       if (!this.near.has(key)) continue;
       const [cx, cz] = key.split(',').map(Number) as [number, number];
       this.near.get(key)?.dispose();
-      this.near.set(key, meshFrom(`chunk_${key}`, buildChunkGeometry(world, cx, cz), this.material, this.scene));
+      this.near.set(key, meshFrom(`chunk_${key}`, buildChunkGeometry(world, cx, cz), this.material, this.scene, this.waterMaterial));
     }
 
     // The tower's model shows until all its chunks are drawn near.
@@ -653,7 +684,7 @@ export class WorldRenderer {
           this.near.get(key)?.dispose();
           this.near.set(
             key,
-            meshFrom(`chunk_${key}`, buildChunkGeometry(this.world, c.cx, c.cz), this.material, this.scene),
+            meshFrom(`chunk_${key}`, buildChunkGeometry(this.world, c.cx, c.cz), this.material, this.scene, this.waterMaterial),
           );
           // Studs of a changed chunk are rebuilt when next shown.
           this.studs.get(key)?.dispose();
