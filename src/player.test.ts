@@ -20,7 +20,6 @@ import {
   inWater,
   LEAVES_FACTOR,
   SNOW_FACTOR,
-  WADE_FACTOR,
   liftOutOfBlocks,
   STEP_PLATES,
   stepPlayer,
@@ -350,12 +349,12 @@ test('a player inside bricks that appear where it stands is lifted on top (REQ-0
   assert.ok(next.y >= lifted.y - 1e-6);
 });
 
-test('snow plates are walked through, slower than wading (REQ-078)', () => {
+test('snow plates are walked through, a little slower (REQ-078)', () => {
   const world = flatWorld();
   for (let x = -12; x < 12; x++) {
     for (let z = -12; z < 12; z++) for (let y = GROUND; y < GROUND + 3; y++) setBlock(world, x, y, z, BLOCK_IDS.snow);
   }
-  assert.ok(SNOW_FACTOR < WADE_FACTOR);
+  assert.equal(SNOW_FACTOR, 0.75);
   let p = createPlayer(-8.5, FLOOR, 0.5);
   for (let i = 0; i < 60; i++) p = stepPlayer(world, p, { vx: WALK_SPEED, vz: 0, jump: false }, 1 / 60);
   // On the ground under the snow, moved at the snow speed.

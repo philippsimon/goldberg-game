@@ -317,10 +317,11 @@ export function inWater(world: VoxelWorld, s: PlayerState): boolean {
 export const LEAVES_FACTOR = 0.5;
 
 /**
- * Walking speed factor in snow plates (REQ-078, proposed): slower than
- * wading through water.
+ * Walking speed factor in snow plates (REQ-078, proposed): a little
+ * slower than open ground (owner request 2026-12-13: snow slowed too
+ * much at 0.35).
  */
-export const SNOW_FACTOR = 0.35;
+export const SNOW_FACTOR = 0.75;
 
 /** Whether the player's body touches leaf bricks (REQ-048). */
 export function inLeaves(world: VoxelWorld, s: PlayerState): boolean {
