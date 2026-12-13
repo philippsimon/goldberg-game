@@ -114,6 +114,20 @@ There is no chat. A tablet in the same network can join a test server on
 the developer's computer through the game's address there, or with
 `?server=ws://<address>:8787`.
 
+For tests over the internet the server can run on Render's free plan
+([REQ-084](docs/requirements/REQ-084.md),
+[decision](docs/decisions/multiplayer-render-test-hosting.md)):
+
+1. In the Render dashboard choose **New → Blueprint** and this
+   repository; [render.yaml](render.yaml) sets up the free web service
+   (only the GitHub Pages copy may connect, `ALLOWED_ORIGINS`).
+2. Copy the service's address and enter it as `wss://<name>.onrender.com`
+   in the GitHub repository under Settings → Secrets and variables →
+   Actions → **Variables** as `GAME_SERVER`.
+3. Push or rerun the Pages workflow. The Pages copy then connects to that
+   server; `?server=` still overrides it. A sleeping free server takes
+   about a minute to wake, and the game says so.
+
 A GitHub Actions workflow ([.github/workflows/pages.yml](.github/workflows/pages.yml),
 [REQ-033](docs/requirements/REQ-033.md)) runs all checks and publishes the
 build as a GitHub Pages test site on every push to `main`. To turn it on,
