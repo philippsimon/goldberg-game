@@ -55,6 +55,22 @@ export const GRAVITY = 28 / METERS_PER_STUD;
 export const JUMP_HEIGHT = 1.4 * BRICK_HEIGHT;
 /** Initial upward speed reaching JUMP_HEIGHT. */
 export const JUMP_SPEED = Math.sqrt(2 * GRAVITY * JUMP_HEIGHT);
+/**
+ * Running jump peak (REQ-081, owner request 2026-12-13): clears a wall
+ * two bricks high but not three (proposed 2.4 bricks).
+ */
+export const RUN_JUMP_HEIGHT = 2.4 * BRICK_HEIGHT;
+export const RUN_JUMP_SPEED = Math.sqrt(2 * GRAVITY * RUN_JUMP_HEIGHT);
+/**
+ * Horizontal speed from which a jump counts as running: clearly above
+ * walking (Shift, or a stick pushed far), REQ-081.
+ */
+export const RUN_JUMP_FROM = 1.25 * WALK_SPEED;
+
+/** Jump speed for the horizontal speed at take-off (REQ-081). */
+export function jumpSpeed(vx: number, vz: number): number {
+  return Math.hypot(vx, vz) >= RUN_JUMP_FROM ? RUN_JUMP_SPEED : JUMP_SPEED;
+}
 /** Maximum falling speed in studs per second. */
 export const TERMINAL_SPEED = 60;
 /**
@@ -262,7 +278,7 @@ function substep(
   dt: number,
 ): void {
   if (input.jump && s.onGround) {
-    s.vy = JUMP_SPEED;
+    s.vy = jumpSpeed(input.vx, input.vz);
     s.onGround = false;
   }
   s.vy = Math.max(-TERMINAL_SPEED, s.vy - GRAVITY * dt);

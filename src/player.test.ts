@@ -25,6 +25,8 @@ import {
   STEP_PLATES,
   stepPlayer,
   WALK_SPEED,
+  jumpSpeed,
+  RUN_SPEED,
 } from './player.ts';
 
 /** Ground plate layers (4 bricks); the walking surface is at 4.8. */
@@ -116,6 +118,26 @@ test('a jump clears one brick but not two', () => {
   const top = jumpPeak(world, spawn(world)) - FLOOR;
   assert.ok(top > H, `jump peak ${top}`);
   assert.ok(top < 2 * H, `jump peak ${top}`);
+});
+
+test('a running jump reaches a two-brick wall top but not three (REQ-081)', () => {
+  const world = flatWorld();
+  for (let x = 4; x < 12; x++) wallAt(world, x, 2);
+  const sprint: PlayerInput = { vx: RUN_SPEED, vz: 0, jump: true };
+  // Jump off a few studs before the wall, then keep running until landed.
+  let up = run(world, spawn(world), { ...sprint, jump: false }, 0.05);
+  up = run(world, up, sprint, 1 / 60);
+  for (let i = 0; i < 120 && !(up.onGround && up.x > 4); i++) up = run(world, up, { ...sprint, jump: false }, 1 / 60);
+  assert.ok(near(up.y, FLOOR + 2 * H), `y=${up.y} x=${up.x}`);
+  // Walking it does not.
+  const walked = run(world, spawn(world), { vx: WALK_SPEED, vz: 0, jump: true }, 1.5);
+  assert.ok(walked.x < 4 - PLAYER_RADIUS + 0.01, `x=${walked.x}`);
+  // Three bricks stop even a running jump.
+  const high = flatWorld();
+  wallAt(high, 4, 3);
+  const blocked = run(high, spawn(high), sprint, 1.5);
+  assert.ok(blocked.x < 4 - PLAYER_RADIUS + 0.01, `x=${blocked.x}`);
+  assert.ok(jumpSpeed(RUN_SPEED, 0) > jumpSpeed(WALK_SPEED, 0));
 });
 
 test('jumping onto a one-brick ledge works, a two-brick wall blocks', () => {

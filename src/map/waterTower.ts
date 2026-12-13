@@ -163,11 +163,12 @@ export function stampWaterTower(
           // The restaurant's ceiling and the terrace floor.
           id = d <= BOWL_R + 0.5 ? (d <= BOWL_R - 1 ? ids.tile : ids.wall) : null;
         } else if (row < roof) {
-          // The terrace: a railing two bricks high (not climbable),
+          // The terrace: a railing three bricks high, as even a running
+          // jump (REQ-081) clears only two,
           // posts holding the roof (clear of the stair door), the rest open.
           const post = d > 9.6 && d <= 11 && Math.abs(((((a - stepAngle(terrace, start)) / (2 * Math.PI)) * 8 + 80.5) % 1) - 0.5) > 0.44;
           if (d > BOWL_R - 0.5 && d <= BOWL_R + 0.5) {
-            id = row === terrace ? ids.wall : row === terrace + 1 ? ids.glass : ids.air;
+            id = row === terrace ? ids.wall : row <= terrace + 2 ? ids.glass : ids.air;
           } else if (post) id = ids.wall;
           else id = ids.air;
         } else if (row === roof) {
