@@ -60,7 +60,15 @@ buildings: all
 # 2026-12-12): five lattice fence elements (3185, two bricks each, about
 # 4.4 m) stacked on the outline of sports areas of at least 1500 m²
 # (only the large ground west of the sports hall).
-sportFences: { minArea: 1500, elements: 5 }
+# Gates (REQ-088, owner 2026-12-13), about 2 m wide, centred on the
+# outline (metres east, north of the centre): in the middle of the south
+# side, and on the south and north sides 4 m west of the east corners
+# (south corners (-55.7, -5.4) to (-1.9, 4.4), north corners (-63.1, 35.2)
+# to (-9.3, 45.1), OpenStreetMap outline).
+sportFences:
+  minArea: 1500
+  elements: 5
+  gates: [[-28.8, -0.5], [-5.83, 3.68], [-13.23, 44.38]]
 # Roof details of the school (REQ-044), from aerial photos the owner
 # provided as a visual reference on 2026-12-12 (not stored, not traced;
 # outlines and heights stay LGL LoD2): a planted roof with skylights on

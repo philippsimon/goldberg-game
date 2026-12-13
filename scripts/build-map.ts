@@ -63,7 +63,7 @@ interface AreaDefinition {
   region?: string;
   photoTrees?: string;
   /** Fences around large sports grounds (REQ-043). */
-  sportFences?: { minArea: number; elements: number };
+  sportFences?: { minArea: number; elements: number; gates?: Array<[number, number]>; gateWidth?: number };
   /** Raised planting beds, metres [west, south, east, north] (REQ-051). */
   beds?: Array<[number, number, number, number]>;
   /** Named streets and paths shown while walking on them (REQ-072). */

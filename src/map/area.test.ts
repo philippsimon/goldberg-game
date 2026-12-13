@@ -431,6 +431,43 @@ test('a high lattice fence stands around a large sports ground (REQ-043)', () =>
   assert.equal(column(0, 0), 0);
 });
 
+test('gates leave openings in the sports ground fence (REQ-088)', () => {
+  const half = 30;
+  const n = 2 * half + 1;
+  const ring: Array<[number, number]> = [
+    [-10, -10],
+    [10, -10],
+    [10, 10],
+    [-10, 10],
+  ];
+  const world = compileArea({
+    name: 't',
+    halfSize: half,
+    samples: n,
+    heights: new Float32Array(n * n).fill(450),
+    features: [{ kind: 'sport', rings: [ring] }],
+    // In the middle of the south side and 4 m from the east end.
+    sportFences: { minArea: 300, elements: 5, gates: [[0, -10], [6, -10]] },
+    depth: 2,
+    headroom: 12,
+  });
+  const fenceAt = (xm: number) => {
+    const x = Math.floor(xm / METERS_PER_STUD);
+    for (let z = -40; z < 0; z++) {
+      for (let y = 0; y < world.height; y++) if (getBlock(world, x, y, z) === BLOCK_IDS.fence) return true;
+    }
+    return false;
+  };
+  assert.ok(!fenceAt(0), 'open in the middle');
+  assert.ok(!fenceAt(6), 'open 4 m from the end');
+  assert.ok(!fenceAt(-0.8) && !fenceAt(0.8), 'about 2 m wide');
+  assert.ok(fenceAt(-3) && fenceAt(3) && fenceAt(8.5), 'fence between and beside the gates');
+  // The north side stays closed.
+  let north = false;
+  for (let z = 0; z < 40; z++) for (let y = 0; y < world.height; y++) if (getBlock(world, 0, y, z) === BLOCK_IDS.fence) north = true;
+  assert.ok(north);
+});
+
 test('more school details: accent row under the windows, raised beds (REQ-051)', () => {
   const half = 20;
   const n = 2 * half + 1;

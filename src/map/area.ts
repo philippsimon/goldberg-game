@@ -212,6 +212,17 @@ export interface WaterTowerSite {
   door: number;
 }
 
+/** Fences around large sports grounds (REQ-043) with gates (REQ-088). */
+export interface SportFences {
+  minArea: number;
+  elements: number;
+  gates?: Array<[number, number]>;
+  gateWidth?: number;
+}
+
+/** Width of a gate in a sports ground fence, metres (REQ-088, proposed). */
+export const GATE_WIDTH = 2;
+
 export interface AreaSource {
   name: string;
   /** Half the side of the square area, metres. */
@@ -232,8 +243,10 @@ export interface AreaSource {
   /**
    * Fences around sports grounds of at least `minArea` square metres
    * (REQ-043): `elements` lattice fence elements, two bricks each, stacked.
+   * `gates`: openings (REQ-088), centre points in metres [east, north]
+   * on the outline, each `gateWidth` metres wide.
    */
-  sportFences?: { minArea: number; elements: number };
+  sportFences?: SportFences;
   /**
    * Raised planting beds (REQ-051), metres [west, south, east, north]: a
    * wooden border one brick high around a flower bed at the same height.
@@ -931,11 +944,15 @@ function stampSportFences(
   world: VoxelWorld,
   features: AreaFeature[],
   tops: ArrayLike<number>,
-  options: { minArea: number; elements: number },
+  options: SportFences,
 ): void {
   const size = world.sizeX;
   const half = size / 2;
   const gx = (m: number) => m / METERS_PER_STUD + half;
+  // Gates (REQ-088): no fence within half a gate width of a gate point.
+  const gateR = (options.gateWidth ?? GATE_WIDTH) / 2 / METERS_PER_STUD;
+  const gates = (options.gates ?? []).map(([e, n]) => [gx(e), gx(n)] as const);
+  const inGate = (cx: number, cz: number) => gates.some(([gxm, gzm]) => Math.hypot(cx + 0.5 - gxm, cz + 0.5 - gzm) <= gateR);
   const height = options.elements * 2 * PLATES_PER_BRICK;
   for (const f of features) {
     if (f.kind !== 'sport' || !f.rings?.length) continue;
@@ -953,7 +970,7 @@ function stampSportFences(
       const cx = c % size;
       const cz = Math.floor(c / size);
       const edge = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dz]) => !inside.has((cz + dz!) * size + cx + dx!));
-      if (!edge) continue;
+      if (!edge || inGate(cx, cz)) continue;
       const base = tops[c]!;
       for (let y = base; y < base + height && y < world.height; y++) {
         if (getBlock(world, cx - half, y, cz - half) !== BLOCK_IDS.air) break;
