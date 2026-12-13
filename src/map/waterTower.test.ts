@@ -5,7 +5,7 @@ import { createPlayer, type PlayerState, stepPlayer, WALK_SPEED } from '../playe
 import { BLOCK_IDS } from './blocks.ts';
 import { createWorld, getBlock, setBlock, type VoxelWorld } from './model.ts';
 import { PLATE_HEIGHT, PLATES_PER_BRICK as P } from './scale.ts';
-import { stampWaterTower, stepAngle, TOWER } from './waterTower.ts';
+import { stampWaterTower, stepAngle, TANK_ROOM, TOWER } from './waterTower.ts';
 
 const BASE = 3 * P;
 const DOOR = (-140 / 180) * Math.PI;
@@ -94,4 +94,45 @@ test('the spiral staircase leads up to the restaurant and the terrace (REQ-075)'
     q = walkTo(world, q, 0.5 + 11 * Math.cos(a), 0.5 + 11 * Math.sin(a));
   }
   assert.ok(Math.abs(q.y - (BASE + TOWER.restaurant * P) * PLATE_HEIGHT) < 1e-6, `${q.y}`);
+});
+
+test('the tank holds a room half full of water, with a gallery and steps out (REQ-083)', () => {
+  const world = towerWorld();
+  const layer = (row: number) => BASE + row * P;
+  const { floor, waterTop } = TANK_ROOM;
+  // Water from the floor to the water line, air above up to the tank's top.
+  const waterRows = [];
+  const airRows = [];
+  for (let row = floor + 1; row < TOWER.tankTop; row++) {
+    const id = getBlock(world, 12, layer(row), -1);
+    if (id === BLOCK_IDS.water) waterRows.push(row);
+    if (id === BLOCK_IDS.air) airRows.push(row);
+  }
+  const room = TOWER.tankTop - floor - 1;
+  assert.ok(Math.abs(waterRows.length - room / 2) <= 1.5, `${waterRows.length} of ${room}`);
+  // Above the water line the room is open up to the tank's top.
+  assert.equal(airRows.length, TOWER.tankTop - waterTop);
+  // From the stairs through the doorway onto the gallery and round it.
+  let p = createPlayer(...[onStep(waterTop + 1)[0], (BASE + (waterTop + 1) * P) * PLATE_HEIGHT, onStep(waterTop + 1)[1]] as [number, number, number]);
+  p = stepPlayer(world, p, { vx: 0, vz: 0, jump: false }, 1 / 60);
+  const out = stepAngle(waterTop + 1, START);
+  p = walkTo(world, p, 0.5 + 8.8 * Math.cos(out), 0.5 + 8.8 * Math.sin(out));
+  for (let i = 1; i <= 12; i++) {
+    const a = out + (i / 12) * 2 * Math.PI;
+    p = walkTo(world, p, 0.5 + 8.8 * Math.cos(a), 0.5 + 8.8 * Math.sin(a));
+  }
+  const gallery = (BASE + (waterTop + 1) * P) * PLATE_HEIGHT;
+  assert.ok(Math.abs(p.y - gallery) < 1e-6, `${p.y}`);
+  // Down into the water at the bottom of the steps, then up the steps.
+  const stepsFrom = out + Math.PI;
+  const at = (k: number, r = 11.3): [number, number] => {
+    const a = stepsFrom + ((k - 0.5) / 180) * 14 * Math.PI;
+    return [0.5 + r * Math.cos(a), 0.5 + r * Math.sin(a)];
+  };
+  let q = createPlayer(...[at(0, 12)[0], (BASE + (floor + 1) * P) * PLATE_HEIGHT, at(0, 12)[1]] as [number, number, number]);
+  for (let i = 0; i < 120; i++) q = stepPlayer(world, q, { vx: 0, vz: 0, jump: false }, 1 / 60);
+  assert.ok(Math.abs(q.y - (BASE + (floor + 1) * P) * PLATE_HEIGHT) < 1e-6, `on the tank floor ${q.y}`);
+  for (let k = 1; k <= waterTop - floor; k++) q = walkTo(world, q, ...at(k));
+  q = walkTo(world, q, 0.5 + 8.8 * Math.cos(stepsFrom + 0.7), 0.5 + 8.8 * Math.sin(stepsFrom + 0.7));
+  assert.ok(Math.abs(q.y - gallery) < 1e-6, `back on the gallery ${q.y}`);
 });

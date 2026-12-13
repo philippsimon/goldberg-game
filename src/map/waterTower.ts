@@ -51,6 +51,23 @@ const UNDERSIDE = [9, 10.5, 12, 13, 13.6];
 const DOOR_ROWS = 5;
 
 /**
+ * The water room inside the tank (REQ-083): its floor row (the tank's
+ * first row above the underside), water in the rows up to WATER_TOP - 1,
+ * about half its height, and a wooden gallery round the shaft at
+ * WATER_TOP, reached by a doorway from the stairs. Steps lead out of the
+ * water up to the gallery.
+ */
+export const TANK_ROOM = {
+  floor: TOWER.shaftTop + UNDERSIDE.length,
+  waterTop: TOWER.shaftTop + UNDERSIDE.length + 10,
+  /** The gallery's outer radius; the steps out of the water lie beyond. */
+  gallery: 10,
+  steps: 12.5,
+} as const;
+/** Angle of one step out of the water, radians (14 degrees). */
+const WATER_STEP = (14 / 180) * Math.PI;
+
+/**
  * Stair step (1 ..) whose top is at row `n` for a cell at angle `a`
  * (radians) in the given turn, measured from the start angle.
  */
@@ -86,7 +103,9 @@ export function stampWaterTower(
   // last steps of the first turn.
   const start = door + (25 / 180) * Math.PI;
   const lastStep = terrace;
+  const { floor, waterTop } = TANK_ROOM;
   const exits = [
+    { step: waterTop + 1, from: waterTop + 1 },
     { step: restaurant, from: restaurant },
     { step: terrace, from: terrace },
   ];
@@ -148,6 +167,14 @@ export function stampWaterTower(
           const r = u < UNDERSIDE.length ? UNDERSIDE[u]! : BOWL_R - 1 + (u - UNDERSIDE.length) / 20;
           if (d > r) continue;
           id = d > r - 1 ? (u < UNDERSIDE.length || rib ? ids.wall : ids.snowtile) : ids.concrete;
+          if (row > floor && d <= r - 1) {
+            // The water room (REQ-083): half full, a gallery at the water
+            // line, and steps up out of the water opposite the doorway.
+            const k = Math.floor(((((a - stepAngle(waterTop + 1, start) - Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) / WATER_STEP) + 1;
+            if (row === waterTop && d <= TANK_ROOM.gallery) id = ids.wood;
+            else if (d > TANK_ROOM.gallery && d <= TANK_ROOM.steps && k <= waterTop - floor && row <= floor + k) id = ids.wall;
+            else id = row < waterTop ? ids.water : ids.air;
+          }
         } else if (row < restaurant) {
           // A band, then the restaurant's floor.
           id = d <= BOWL_R ? ids.wall : null;

@@ -105,7 +105,8 @@ interface Game {
   placeTarget: (hit?: RayHit) => boolean;
   picker: PiecePicker;
   /** Move the player onto the ground at (x, z) (debug, REQ-037 checks). */
-  teleport: (x: number, z: number) => void;
+  /** Move the player; without `y` they land on the ground there. */
+  teleport: (x: number, z: number, y?: number) => void;
   /** Fog distance over the surroundings (REQ-038), studs. */
   setViewDistance: (view: number) => void;
   /** Switch first person / behind the character (REQ-057). */
@@ -827,10 +828,10 @@ function createGame(
       renderer.rebuildNear(player.x, player.z);
     },
     getPlayer: () => player,
-    teleport: (x: number, z: number) => {
+    teleport: (x: number, z: number, y?: number) => {
       // Landing happens in the frame loop once the ground there is known.
-      player = createPlayer(x, player.y, z);
-      dropPending = true;
+      player = createPlayer(x, y ?? player.y, z);
+      dropPending = y === undefined;
     },
     setViewDistance,
     getTarget: () => target,
@@ -1423,7 +1424,7 @@ async function main(): Promise<void> {
       rotX: game.camera.rotation.x,
       rotY: game.camera.rotation.y,
     }),
-    teleport: (x: number, z: number) => game.teleport(x, z),
+    teleport: (x: number, z: number, y?: number) => game.teleport(x, z, y),
     toggleCamera: () => game.toggleCamera(),
     throwBall: () => game.throwBall(),
     /** Frame statistics: lowest fps and the slowest frame (REQ-032). */
