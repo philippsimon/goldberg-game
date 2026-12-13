@@ -263,6 +263,26 @@
         touch-action: none;
         cursor: pointer;
       }
+      /* Back to the main menu (REQ-074), beside the fullscreen button. */
+      #home {
+        position: absolute;
+        left: calc(58px + env(safe-area-inset-left));
+        top: calc(10px + env(safe-area-inset-top));
+        width: 40px;
+        height: 40px;
+        border-radius: 8px;
+        border: 2px solid rgba(255, 255, 255, 0.7);
+        background: rgba(0, 0, 0, 0.45);
+        color: #fff;
+        font-size: 20px;
+        line-height: 1;
+        padding: 0;
+        touch-action: none;
+        cursor: pointer;
+      }
+      body.inMenu #home {
+        display: none;
+      }
       .menuBox p.version {
         margin: 12px 0 0;
         font-size: 12px;
@@ -618,6 +638,14 @@
       title="Vollbild / fullscreen (F)"
     >
       ⛶
+    </button>
+    <button
+      id="home"
+      type="button"
+      aria-label="Hauptmenü / main menu"
+      title="Hauptmenü / main menu"
+    >
+      ⌂
     </button>
     <div id="loading" role="status" aria-live="polite">
       <h1>Goldberg</h1>

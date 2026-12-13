@@ -931,6 +931,12 @@ function startMenu(game: Game, season: Season, settings: Settings, onSettings: (
     if (newer) window.location.replace(reloadUrl(window.location.href, newer));
     else window.location.reload();
   };
+  // Back to the main menu from the game (REQ-074): the page loads anew,
+  // which also leaves a group game.
+  document.getElementById('home')?.addEventListener('click', () => {
+    document.exitPointerLock?.();
+    back();
+  });
   const handlers = {
     single: (battle: Season) => {
       game.setSeason(battle);
