@@ -1,0 +1,18 @@
+# Multiplayer test server on Render's free plan (REQ-084, decision
+# docs/decisions/multiplayer-render-test-hosting.md). Create it in the
+# Render dashboard with "New" → "Blueprint" and this repository.
+services:
+  - type: web
+    name: goldberg-game-server
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci
+    startCommand: npm run server
+    healthCheckPath: /
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      # Only the GitHub Pages copy of the game may connect.
+      - key: ALLOWED_ORIGINS
+        value: https://philippsimon.github.io

@@ -7,6 +7,7 @@
  *   npm run server            # ws://localhost:8787
  *   PORT=9000 npm run server
  *   SNOW=0.5 npm run server   # snow amount of new games (REQ-071)
+ *   ALLOWED_ORIGINS=https://user.github.io npm run server  # hosted (REQ-084)
  */
 
 import { createHash } from 'node:crypto';
@@ -18,6 +19,15 @@ import { SNOW_SHARE } from '../src/map/snow.ts';
 import { decodeFrames, encodeFrame, encodeText, OP_CLOSE, OP_PING, OP_PONG, OP_TEXT } from '../src/net/wsframe.ts';
 
 const PORT = Number(process.env.PORT ?? 8787);
+/**
+ * Pages allowed to connect (REQ-084), comma separated, e.g.
+ * ALLOWED_ORIGINS=https://user.github.io on a hosted server; unset: any
+ * (local tests).
+ */
+const ALLOWED = (process.env.ALLOWED_ORIGINS ?? '')
+  .split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
 const GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 
 // Snow amount of new games (REQ-071): SNOW=0.5 npm run server; default 1/6.
@@ -51,6 +61,10 @@ server.on('upgrade', (req, socket: Socket) => {
   const key = req.headers['sec-websocket-key'];
   if (typeof key !== 'string' || req.headers.upgrade?.toLowerCase() !== 'websocket') {
     socket.destroy();
+    return;
+  }
+  if (ALLOWED.length > 0 && !ALLOWED.includes(String(req.headers.origin ?? ''))) {
+    socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
     return;
   }
   const accept = createHash('sha1').update(key + GUID).digest('base64');

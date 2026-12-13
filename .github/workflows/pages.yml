@@ -42,6 +42,10 @@ jobs:
       # site works under /<repo>/.
       - name: Build
         run: npm run build -- --base=./
+        env:
+          # The hosted multiplayer test server (REQ-084): repository
+          # variable GAME_SERVER, e.g. wss://….onrender.com; may be empty.
+          GAME_SERVER: ${{ vars.GAME_SERVER }}
 
       - uses: actions/configure-pages@v5
 

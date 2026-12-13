@@ -982,21 +982,31 @@ function startMenu(game: Game, season: Season, settings: Settings, onSettings: (
   };
   const connect = async (first: ClientMessage): Promise<void> => {
     menu.showMessage('Verbinde … / Connecting …', () => menu.showStart(handlers));
+    const url = serverUrl(window.location.search, window.location.hostname, window.location.protocol === 'https:');
+    // A sleeping hosted server takes about a minute to wake (REQ-084).
+    const waking = window.setTimeout(() => {
+      menu.showMessage(
+        'Der Server startet, das kann bis zu einer Minute dauern … / The server is starting, this can take up to a minute …',
+        () => menu.showStart(handlers),
+      );
+    }, 5000);
     let session: Session | null = null;
     let client: NetClient;
     try {
       client = await NetClient.connect(
-        serverUrl(window.location.search, window.location.hostname),
+        url,
         (msg) => session?.handle(msg),
         () => session?.lost(),
       );
     } catch {
+      window.clearTimeout(waking);
       menu.showStart(
         handlers,
         'Der Spiele-Server ist nicht erreichbar (npm run server). / The game server cannot be reached (npm run server).',
       );
       return;
     }
+    window.clearTimeout(waking);
     session = new Session(game, menu, client, (message) => menu.showStart(handlers, message), back);
     client.send(first);
   };
