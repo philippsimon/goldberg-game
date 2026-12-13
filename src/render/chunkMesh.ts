@@ -11,6 +11,7 @@ import {
   CHUNK_SIZE,
   chunkAt,
   chunkLayerRange,
+  columnBlocks,
   DUPLO_BIT,
   getBlock,
   ensureTiled,
@@ -40,6 +41,8 @@ export interface MeshOptions {
    * separately with buildStudGeometry so they can be hidden (REQ-031).
    */
   studs?: boolean;
+  /** Corner shading (REQ-077); on unless switched off. */
+  ao?: boolean;
 }
 
 /** Sides of the low-poly stud cylinder. */
@@ -55,6 +58,8 @@ export interface ChunkGeometry {
    * can sink smoothly with distance (REQ-031).
    */
   lift?: number[];
+  /** Vertex colours RGBA: corner shading of chunk faces (REQ-077). */
+  colors?: number[];
 }
 
 export interface Face {
@@ -277,15 +282,130 @@ export function pushQuad(
   corners: ReadonlyArray<readonly [number, number, number]>,
   normals: ReadonlyArray<readonly [number, number, number]>,
   uvs: ReadonlyArray<readonly [number, number]>,
+  /** Corner brightness (REQ-077); geo.colors must exist when given. */
+  shade?: readonly [number, number, number, number],
 ): void {
   const base = geo.positions.length / 3;
   for (let i = 0; i < 4; i++) {
     geo.positions.push(...corners[i]!);
     geo.normals.push(...normals[i]!);
     geo.uvs.push(...uvs[i]!);
+    if (geo.colors) {
+      const b = shade ? shade[i]! : 1;
+      geo.colors.push(b, b, b, 1);
+    }
   }
-  // Babylon treats clockwise as front-facing, so reverse the order.
-  geo.indices.push(base, base + 2, base + 1, base, base + 3, base + 2);
+  // Babylon treats clockwise as front-facing, so reverse the order. A
+  // shaded quad is split along the diagonal that keeps the shading even.
+  if (shade && shade[0] + shade[2] < shade[1] + shade[3]) {
+    geo.indices.push(base, base + 3, base + 1, base + 1, base + 3, base + 2);
+  } else {
+    geo.indices.push(base, base + 2, base + 1, base, base + 3, base + 2);
+  }
+}
+
+/**
+ * Corner shading (REQ-077, ambient occlusion): a face corner gets darker
+ * for each solid cell next to it in front of the face, so edges, corners
+ * and gaps between bricks read as shaded. Brightness by how many of the
+ * two side cells and the diagonal cell are solid.
+ */
+export const AO_LEVELS = [1, 0.8, 0.66, 0.54] as const;
+let aoEnabled = true;
+/** Switch corner shading for new chunk meshes (debug and comparisons). */
+export function setAmbientOcclusion(on: boolean): void {
+  aoEnabled = on;
+}
+
+/** Whether a block shades the faces next to it (see-through ones do not). */
+function shades(id: number): boolean {
+  return isSolid(id) && id !== BLOCK_IDS.glass && id !== BLOCK_IDS.fence && id !== BLOCK_IDS.water;
+}
+
+/** Whether a cell shades the faces next to it. */
+function occludes(world: VoxelWorld, x: number, y: number, z: number): boolean {
+  if (y < 0 || y >= world.height) return false;
+  return shades(getBlock(world, x, y, z));
+}
+
+/**
+ * Which cells shade, read once for a chunk and its one-cell border over
+ * the layers [y0, y1): faster than reading every neighbour per corner.
+ */
+export function occluderGrid(
+  world: VoxelWorld,
+  x0: number,
+  z0: number,
+  x1: number,
+  z1: number,
+  y0: number,
+  y1: number,
+): (x: number, y: number, z: number) => boolean {
+  const ox = x0 - 1;
+  const oz = z0 - 1;
+  const oy = y0 - 1;
+  const w = x1 - x0 + 2;
+  const d = z1 - z0 + 2;
+  const h = y1 - y0 + 2;
+  const grid = new Uint8Array(w * d * h);
+  for (let z = 0; z < d; z++) {
+    for (let x = 0; x < w; x++) {
+      const block = columnBlocks(world, ox + x, oz + z);
+      for (let y = 0; y < h; y++) {
+        if (shades(block(oy + y))) grid[(y * d + z) * w + x] = 1;
+      }
+    }
+  }
+  return (x, y, z) => {
+    const gx = x - ox;
+    const gy = y - oy;
+    const gz = z - oz;
+    if (gx < 0 || gz < 0 || gy < 0 || gx >= w || gz >= d || gy >= h) return occludes(world, x, y, z);
+    return grid[(gy * d + gz) * w + gx] === 1;
+  };
+}
+
+/**
+ * Per face and corner: offsets of the two side cells and the diagonal
+ * cell in front of the face that shade the corner (REQ-077).
+ */
+const FACE_AO: ReadonlyArray<ReadonlyArray<readonly number[]>> = FACES.map((face) => {
+  const [nx, ny, nz] = face.normal;
+  const axis = nx !== 0 ? 0 : ny !== 0 ? 1 : 2;
+  const a = axis === 0 ? 1 : 0;
+  const b = axis === 2 ? 1 : 2;
+  return face.corners.map((c) => {
+    const da = [0, 0, 0];
+    const db = [0, 0, 0];
+    da[a] = c[a] ? 1 : -1;
+    db[b] = c[b] ? 1 : -1;
+    const n = [nx, ny, nz];
+    return [0, 1, 2].flatMap((k) => [n[k]! + da[k]!]).concat(
+      [0, 1, 2].map((k) => n[k]! + db[k]!),
+      [0, 1, 2].map((k) => n[k]! + da[k]! + db[k]!),
+    );
+  });
+});
+
+/** Brightness of the four corners of face `fi` of cell (x, y, z). */
+export function faceShade(
+  world: VoxelWorld,
+  x: number,
+  y: number,
+  z: number,
+  fi: number,
+  solid: (x: number, y: number, z: number) => boolean = (a, b, c) => occludes(world, a, b, c),
+): [number, number, number, number] {
+  const corners = FACE_AO[fi]!;
+  const out: [number, number, number, number] = [1, 1, 1, 1];
+  for (let i = 0; i < 4; i++) {
+    const o = corners[i]!;
+    const s1 = solid(x + o[0]!, y + o[1]!, z + o[2]!);
+    const s2 = solid(x + o[3]!, y + o[4]!, z + o[5]!);
+    const level = s1 && s2 ? 3 : Number(s1) + Number(s2) + Number(solid(x + o[6]!, y + o[7]!, z + o[8]!));
+    out[i] = AO_LEVELS[level]!;
+  }
+  return out;
 }
 
 /**
@@ -341,6 +461,7 @@ export function pushStud(
     geo.normals.push(0, 1, 0);
     geo.uvs.push(tileU(id, 0.5 + c * 0.3), tileV(0.5 + sn * 0.3));
     geo.lift?.push(y1 - top);
+    geo.colors?.push(1, 1, 1, 1);
   }
   for (let k = 1; k < STUD_SEGMENTS - 1; k++) {
     geo.indices.push(base, base + k + 1, base + k);
@@ -381,6 +502,7 @@ function pushPolygon(
     geo.positions.push(...pts[i]!);
     geo.normals.push(n[0]! / len, n[1]! / len, n[2]! / len);
     geo.uvs.push(...uvs[i]!);
+    geo.colors?.push(1, 1, 1, 1);
   }
   // Babylon treats clockwise as front-facing: reversed fan.
   for (let k = 1; k < pts.length - 1; k++) geo.indices.push(base, base + k + 1, base + k);
@@ -517,6 +639,8 @@ export function buildChunkGeometry(
   const n = options.platesPerBrick ?? PLATES_PER_BRICK;
   const studs = options.studs ?? false;
   const geo: ChunkGeometry = { positions: [], normals: [], uvs: [], indices: [] };
+  const ao = options.ao ?? aoEnabled;
+  if (ao) geo.colors = [];
   // Lay out the pieces (and what comes with them, such as snow) before
   // the layer range is read.
   ensureTiled(world, cx, cz);
@@ -525,6 +649,7 @@ export function buildChunkGeometry(
   const x1 = Math.min(x0 + CHUNK_SIZE, chunkEnd(world, 'x'));
   const z1 = Math.min(z0 + CHUNK_SIZE, chunkEnd(world, 'z'));
   const [yFrom, yTo] = chunkLayerRange(world, cx, cz);
+  const solid = ao && yTo > yFrom ? occluderGrid(world, x0, z0, x1, z1, yFrom, yTo) : undefined;
   for (let y = yFrom; y < yTo; y++) {
     for (let z = z0; z < z1; z++) {
       for (let x = x0; x < x1; x++) {
@@ -578,6 +703,7 @@ export function buildChunkGeometry(
                   along(axes.vAxis, axes.vLow, v),
                 ] as const,
             ),
+            ao ? faceShade(world, x, y, z, fi, solid) : undefined,
           );
           if (studs && ny === 1 && hasStuds(id)) studAt(geo, id, shape, x, (y + 1) * h, z);
         }

@@ -75,6 +75,8 @@ export function meshFrom(
   data.normals = geo.normals;
   data.uvs = geo.uvs;
   data.indices = geo.indices;
+  // Corner shading (REQ-077) as vertex colours.
+  if (geo.colors) data.colors = geo.colors;
   data.applyToMesh(mesh);
   if (geo.lift) mesh.setVerticesData(STUD_LIFT_ATTRIBUTE, geo.lift, false, 1);
   mesh.material = material;

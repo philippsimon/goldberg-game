@@ -38,6 +38,7 @@ import { decodeOverview, type SurroundingsMeta, TILE_STUDS } from './map/surroun
 import { DuploChunks } from './map/duploChunks.ts';
 import { SurroundingsWorld } from './map/surroundingsWorld.ts';
 import { type NamedStreet, StreetNames } from './map/streets.ts';
+import { setAmbientOcclusion } from './render/chunkMesh.ts';
 import { APP_VERSION, isNewer, publishedVersion, reloadUrl } from './version.ts';
 import {
   METERS_PER_STUD,
@@ -1002,6 +1003,8 @@ async function main(): Promise<void> {
   // The real Goldberg area (REQ-036) by default; ?map=goldberg loads the
   // earlier hand-made map.
   const mapName = mapFromQuery(window.location.search);
+  // ?ao=0 switches corner shading off, for comparisons (REQ-077).
+  if (new URLSearchParams(window.location.search).get('ao') === '0') setAmbientOcclusion(false);
   // Phones start with low quality and fewer bricks (REQ-054).
   // A quality chosen in the settings (REQ-067) unless the address sets one.
   const firstQuality: Quality =
@@ -1406,6 +1409,8 @@ async function main(): Promise<void> {
       game.camera.rotation.y = rotY;
     },
     getTarget: () => game.getTarget(),
+    /** Place or break a piece directly (debug, screenshot checks). */
+    applyEdit: (e: Edit) => game.applyEdit(e),
     breakTarget: () => game.breakTarget(),
     placeTarget: () => game.placeTarget(),
     setEyeLift: (units: number) => game.setEyeLift(units),

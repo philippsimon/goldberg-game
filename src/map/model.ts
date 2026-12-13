@@ -305,6 +305,24 @@ export function getBlock(
   return chunk.data[layer * AREA + column] ?? AIR;
 }
 
+/**
+ * The blocks of column (x, z) by layer, looking the chunk up once:
+ * faster than getBlock for many layers of one column (REQ-077).
+ */
+export function columnBlocks(world: VoxelWorld, x: number, z: number): (y: number) => number {
+  const at = inBounds(world, x, 0, z) ? locate(world, x, z) : null;
+  if (!at) return () => AIR;
+  const { chunk, column } = at;
+  const height = world.height;
+  return (y) => {
+    if (y < 0 || y >= height) return AIR;
+    if (y < chunk.base) return chunk.fill;
+    const layer = y - chunk.base;
+    if (layer >= chunk.layers) return AIR;
+    return chunk.data[layer * AREA + column] ?? AIR;
+  };
+}
+
 export function setBlock(
   world: VoxelWorld,
   x: number,

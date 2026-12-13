@@ -8,6 +8,9 @@ import {
   buildChunkGeometry as build,
   buildStudGeometry,
   chunkDistance,
+  AO_LEVELS,
+  faceShade,
+  FACES,
   CHUNK_SIZE,
   type MeshOptions,
   STUD_SEGMENTS,
@@ -130,4 +133,25 @@ test('glass bricks hide only glass faces, so walls behind them show (REQ-076)', 
   // face against the wall goes).
   setBlock(world, 4, 3, 2, BLOCK_IDS.wall);
   assert.equal(faces(buildChunkGeometry(world, 1, 1)), 10 - 1 + 6);
+});
+
+test('corner shading darkens corners next to solid cells, also after edits (REQ-077)', () => {
+  const world = createWorld(32, 32, 8, 0);
+  for (let x = -4; x < 4; x++) for (let z = -4; z < 4; z++) setBlock(world, x, 0, z, BLOCK_IDS.grass);
+  const top = FACES.findIndex((f) => f.normal[1] === 1);
+  // Open ground: all corners bright.
+  assert.deepEqual(faceShade(world, 0, 0, 0, top), [1, 1, 1, 1]);
+  // A wall to the +x side darkens the two corners on that side.
+  setBlock(world, 1, 1, 0, BLOCK_IDS.wall);
+  const shade = faceShade(world, 0, 0, 0, top);
+  assert.equal(shade.filter((b) => b < 1).length, 2);
+  assert.ok(shade.every((b) => b === 1 || b === AO_LEVELS[1]));
+  // Removing it again (as a player would) brightens them.
+  setBlock(world, 1, 1, 0, BLOCK_IDS.air);
+  assert.deepEqual(faceShade(world, 0, 0, 0, top), [1, 1, 1, 1]);
+  // Glass does not shade; the mesh carries one colour per vertex.
+  setBlock(world, 1, 1, 0, BLOCK_IDS.glass);
+  assert.deepEqual(faceShade(world, 0, 0, 0, top), [1, 1, 1, 1]);
+  const geo = build(world, 0, 0, { ...cubic, ao: true });
+  assert.equal(geo.colors!.length / 4, geo.positions.length / 3);
 });
