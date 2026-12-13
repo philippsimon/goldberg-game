@@ -8,7 +8,7 @@ import { PLATE_HEIGHT, PLATES_PER_BRICK as P } from './scale.ts';
 import { stampWaterTower, stepAngle, TOWER } from './waterTower.ts';
 
 const BASE = 3 * P;
-const DOOR = -Math.PI / 2;
+const DOOR = (-140 / 180) * Math.PI;
 const START = DOOR + (25 / 180) * Math.PI;
 
 function towerWorld(): VoxelWorld {
@@ -52,7 +52,7 @@ test('the water tower is round, as tall as the real one, with a door (REQ-075)',
     for (let z = -16; z <= 16; z++) if (getBlock(world, x, layers(TOWER.restaurant + 2), z) === BLOCK_IDS.window) windows++;
   }
   assert.ok(windows > 50, `${windows}`);
-  assert.equal(getBlock(world, 0, layers(1), -7), BLOCK_IDS.air);
+  assert.equal(getBlock(world, Math.round(7 * Math.cos(DOOR)), layers(1), Math.round(7 * Math.sin(DOOR))), BLOCK_IDS.air);
   // About 49 m to the roof's top (51 m with the antennas' base).
   const m = ((TOWER.roof + 1) * P * PLATE_HEIGHT * 0.3645) / 1;
   assert.ok(m > 47 && m < 51, `${m}`);
@@ -61,10 +61,11 @@ test('the water tower is round, as tall as the real one, with a door (REQ-075)',
 test('the spiral staircase leads up to the restaurant and the terrace (REQ-075)', () => {
   const world = towerWorld();
   // In through the door from the south.
-  let p = createPlayer(0.5, BASE * PLATE_HEIGHT, -12);
+  const at = (r: number): [number, number] => [0.5 + r * Math.cos(DOOR), 0.5 + r * Math.sin(DOOR)];
+  let p = createPlayer(...[at(12)[0], BASE * PLATE_HEIGHT, at(12)[1]] as [number, number, number]);
   p = stepPlayer(world, p, { vx: 0, vz: 0, jump: false }, 1 / 60);
-  p = walkTo(world, p, 0.5, -10);
-  p = walkTo(world, p, 0.5, -3);
+  p = walkTo(world, p, ...at(10));
+  p = walkTo(world, p, ...at(3));
   // Up the steps, one sector after another.
   let restaurant: PlayerState | null = null;
   for (let n = 1; n <= TOWER.terrace; n++) {

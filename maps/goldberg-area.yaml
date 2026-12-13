@@ -113,12 +113,13 @@ canopies:
 # The Goldberg water tower (REQ-075), the area's landmark, built from
 # bricks in place of its rough LoD2 block: shaft centre from its
 # OpenStreetMap outline (metres east and north of the centre), door
-# facing the street in the south (degrees, 0 east).
+# facing the canopy in the south-west, where the real entrance is (owner,
+# 2026-12-13; degrees, 0 east).
 waterTower:
   replaces: DEBW_001000spKLu
   east: 251.3
   north: 200.3
-  door: -90
+  door: -140
 extraBuildings:
   - id: school-south
     use: '31001_3021'
