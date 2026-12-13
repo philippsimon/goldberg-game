@@ -19,6 +19,8 @@ import {
   inLeaves,
   inWater,
   LEAVES_FACTOR,
+  SNOW_FACTOR,
+  WADE_FACTOR,
   liftOutOfBlocks,
   STEP_PLATES,
   stepPlayer,
@@ -307,14 +309,14 @@ test('leaves slow the player down (REQ-048)', () => {
   assert.ok(Math.abs(stepPlayer(world, out, east, 0.1).x - 9.5 - WALK_SPEED * 0.1) < 1e-6, 'full speed');
 });
 
-test('a player in snow plates laid where it stands is lifted on top (REQ-071)', () => {
+test('a player inside bricks that appear where it stands is lifted on top (REQ-071)', () => {
   const world = flatWorld();
   const p = createPlayer(0.5, FLOOR, 0.5);
   assert.equal(liftOutOfBlocks(world, p), p, 'free feet stay');
-  for (let y = GROUND; y < GROUND + 3; y++) setBlock(world, 0, y, 0, BLOCK_IDS.snow);
+  for (let y = GROUND; y < GROUND + 3; y++) setBlock(world, 0, y, 0, BLOCK_IDS.wall);
   const lifted = liftOutOfBlocks(world, p);
   assert.ok(near(lifted.y, FLOOR + 3 * PLATE_HEIGHT), `${lifted.y}`);
-  // Snow only under the edge of the body counts too.
+  // Bricks only under the edge of the body counts too.
   const q = createPlayer(1.5, FLOOR, 1.5);
   assert.ok(near(liftOutOfBlocks(world, q).y, FLOOR + 3 * PLATE_HEIGHT));
   // Standing right beside a wall does not lift.
@@ -324,4 +326,17 @@ test('a player in snow plates laid where it stands is lifted on top (REQ-071)', 
   // And it can walk on from there.
   const next = stepPlayer(world, lifted, { vx: 0, vz: 0, jump: false }, 1 / 60);
   assert.ok(next.y >= lifted.y - 1e-6);
+});
+
+test('snow plates are walked through, slower than wading (REQ-078)', () => {
+  const world = flatWorld();
+  for (let x = -12; x < 12; x++) {
+    for (let z = -12; z < 12; z++) for (let y = GROUND; y < GROUND + 3; y++) setBlock(world, x, y, z, BLOCK_IDS.snow);
+  }
+  assert.ok(SNOW_FACTOR < WADE_FACTOR);
+  let p = createPlayer(-8.5, FLOOR, 0.5);
+  for (let i = 0; i < 60; i++) p = stepPlayer(world, p, { vx: WALK_SPEED, vz: 0, jump: false }, 1 / 60);
+  // On the ground under the snow, moved at the snow speed.
+  assert.ok(near(p.y, FLOOR), `${p.y}`);
+  assert.ok(Math.abs(p.x - (-8.5 + WALK_SPEED * SNOW_FACTOR)) < 0.2, `${p.x}`);
 });

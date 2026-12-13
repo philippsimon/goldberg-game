@@ -154,8 +154,8 @@ export function hasStuds(id: number): boolean {
 /** Whether a block stops the player; water can be walked into (REQ-039). */
 export function blocksMovement(id: number): boolean {
   // Water is waded through (REQ-039); bushes and tree crowns are walked
-  // through (REQ-048).
-  return id !== AIR && id !== BLOCK_IDS.water && id !== BLOCK_IDS.leaves;
+  // through (REQ-048), and so are snow plates, slowly (REQ-078).
+  return id !== AIR && id !== BLOCK_IDS.water && id !== BLOCK_IDS.leaves && id !== BLOCK_IDS.snow;
 }
 
 /**

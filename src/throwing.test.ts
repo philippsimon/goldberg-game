@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { BLOCK_IDS } from './map/blocks.ts';
 import { createWorld, getBlock, setBlock } from './map/model.ts';
 import { PLATE_HEIGHT } from './map/scale.ts';
-import { type Burst, launch, stepProjectile, THROW_COOLDOWN, ThrowTimer, tileCell } from './throwing.ts';
+import { type Burst, launch, stepProjectile, THROW_COOLDOWN, stopsThrow, ThrowTimer, tileCell } from './throwing.ts';
 
 function fly(world = createWorld(64, 64, 60, 1), targets: Array<{ id: number; x: number; y: number; z: number }> = [], forward = [0, 0, 1]): Burst {
   const p = launch([0, 20, 0], forward);
@@ -140,4 +140,10 @@ test('a hit on a teddy leaves its tile on the ground at its feet (REQ-066)', () 
   assert.ok(b && b.kind === 'player');
   const c = tileCell(world, [b.x, b.y, b.z], 'summer');
   assert.ok(c && c[1] === 1 && Math.abs(c[2] - 10) <= 2, JSON.stringify(c));
+});
+
+test('snow plates stop throws though players walk through them (REQ-078)', () => {
+  assert.ok(stopsThrow(BLOCK_IDS.snow));
+  assert.ok(stopsThrow(BLOCK_IDS.leaves));
+  assert.ok(!stopsThrow(BLOCK_IDS.water));
 });

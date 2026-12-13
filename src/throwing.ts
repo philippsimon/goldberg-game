@@ -115,7 +115,8 @@ function drop(world: VoxelWorld, x: number, y: number, z: number): [number, numb
  * tree crowns too (owner request 2026-12-13); water lets it through.
  */
 export function stopsThrow(id: number): boolean {
-  return blocksMovement(id) || id === BLOCK_IDS.leaves;
+  // Leaves and snow plates are walked through but stop throws.
+  return blocksMovement(id) || id === BLOCK_IDS.leaves || id === BLOCK_IDS.snow;
 }
 
 /** Whether a tile can lie on this block: a flat top, leaves included. */
