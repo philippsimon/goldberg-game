@@ -34,8 +34,10 @@ click places the piece shown in the picker bar
 real slope bricks of 45°, 25° and 18° and the ridge bricks of the
 [parts list](docs/parts.md), which fall towards you),
 `Q`/`E` or the mouse wheel the material, and `R` rotates it. A white line frame previews where it will go.
-Studs are drawn only near the player; slow devices switch to a low graphics
-level without studs automatically, and `G` (or `?quality=low` in the
+Studs are drawn only near the player; the graphics quality follows the
+average frame rate of the last minute, going to a low level without studs
+on slow devices and back up when there is room
+([REQ-070](docs/requirements/REQ-070.md)), and `G` (or `?quality=low` in the
 address) switches it by hand ([REQ-031](docs/requirements/REQ-031.md)).
 On phones and tablets a touch overlay appears instead
 ([REQ-034](docs/requirements/REQ-034.md)): the stick at the bottom left
