@@ -71,8 +71,9 @@ export interface Throw {
 }
 
 export type ClientMessage =
-  | { t: 'create'; maxPlayers: number; minutes: number; season: Season }
-  | { t: 'join'; code: string }
+  /** `version`: the app version (REQ-074); everyone in a game has the same. */
+  | { t: 'create'; maxPlayers: number; minutes: number; season: Season; version?: string }
+  | { t: 'join'; code: string; version?: string }
   | { t: 'start' }
   | { t: 'pos'; pose: Pose }
   | { t: 'edit'; edit: Edit }
@@ -80,7 +81,7 @@ export type ClientMessage =
   | { t: 'hit'; target: number }
   | { t: 'leave' };
 
-export type JoinError = 'unknown' | 'full' | 'started' | 'invalid';
+export type JoinError = 'unknown' | 'full' | 'started' | 'invalid' | 'version';
 
 export type ServerMessage =
   | {

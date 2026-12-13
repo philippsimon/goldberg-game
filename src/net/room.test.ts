@@ -103,3 +103,11 @@ test('every player of a game gets the same snow amount (REQ-071)', () => {
   const other = rooms.handle(3, { t: 'create', maxPlayers: 2, minutes: 5, season: 'winter' })[0]!.msg;
   assert.ok(other.t === 'joined' && other.snow === 3, 'kept within the limit');
 });
+
+test('joining needs the same app version as the creator (REQ-074)', () => {
+  const rooms = new Rooms(() => 0);
+  const code = joinedCode(rooms.handle(1, { t: 'create', maxPlayers: 4, minutes: 5, season: 'summer', version: '0.1.0' }));
+  assert.deepEqual(rooms.handle(2, { t: 'join', code, version: '0.0.9' })[0]!.msg, { t: 'error', reason: 'version' });
+  assert.deepEqual(rooms.handle(3, { t: 'join', code })[0]!.msg, { t: 'error', reason: 'version' });
+  assert.equal(rooms.handle(4, { t: 'join', code, version: '0.1.0' })[0]!.msg.t, 'joined');
+});

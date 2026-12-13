@@ -38,6 +38,7 @@ import { decodeOverview, type SurroundingsMeta, TILE_STUDS } from './map/surroun
 import { DuploChunks } from './map/duploChunks.ts';
 import { SurroundingsWorld } from './map/surroundingsWorld.ts';
 import { type NamedStreet, StreetNames } from './map/streets.ts';
+import { APP_VERSION, isNewer, publishedVersion, reloadUrl } from './version.ts';
 import {
   METERS_PER_STUD,
   metersToStuds,
@@ -915,15 +916,30 @@ function showHintError(message: string): void {
 function startMenu(game: Game, season: Season, settings: Settings, onSettings: (s: Settings) => void): void {
   // Snowball or water bomb battle (REQ-063); winter preselects snowballs.
   const menu = new Menu(season, settings);
-  const back = (): void => window.location.reload();
+  // A newer published version (REQ-074): the menu offers it, and going
+  // back to the menu loads it. Checked now and every few minutes.
+  let newer: string | null = null;
+  const checkVersion = async (): Promise<void> => {
+    const published = await publishedVersion();
+    if (!published || !isNewer(APP_VERSION, published.version) || published.version === newer) return;
+    newer = published.version;
+    menu.setUpdate(newer);
+  };
+  void checkVersion();
+  window.setInterval(() => void checkVersion(), 5 * 60_000);
+  const back = (): void => {
+    if (newer) window.location.replace(reloadUrl(window.location.href, newer));
+    else window.location.reload();
+  };
   const handlers = {
     single: (battle: Season) => {
       game.setSeason(battle);
       menu.hide();
     },
+    // The same app version for everyone in a game (REQ-074).
     create: (maxPlayers: number, minutes: number, battle: Season) =>
-      void connect({ t: 'create', maxPlayers, minutes, season: battle }),
-    join: (code: string) => void connect({ t: 'join', code }),
+      void connect({ t: 'create', maxPlayers, minutes, season: battle, version: APP_VERSION }),
+    join: (code: string) => void connect({ t: 'join', code, version: APP_VERSION }),
     settings: onSettings,
   };
   const connect = async (first: ClientMessage): Promise<void> => {

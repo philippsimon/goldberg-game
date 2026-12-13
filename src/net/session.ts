@@ -53,6 +53,8 @@ const JOIN_ERRORS: Record<JoinError, string> = {
   full: 'Das Spiel ist schon voll. / The game is full.',
   started: 'Die Runde hat schon begonnen. / The round has already started.',
   invalid: 'Der Code hat 6 Ziffern. / The code has six digits.',
+  version:
+    'Dieses Spiel läuft mit einer anderen Version. Ladet alle das Spiel neu (Knopf oben links). / This game runs a different version. Everyone please reload the game (button at the top left).',
 };
 
 interface Remote {

@@ -32,6 +32,8 @@ interface Game {
   minutes: number;
   season: Season;
   snow: number;
+  /** App version of the creator (REQ-074); joining needs the same. */
+  version: string;
   players: PlayerInfo[];
   edits: Edit[];
   /** Round end time (ms) once started. */
@@ -68,7 +70,8 @@ export class Rooms {
         const season: Season = msg.season === 'winter' ? 'winter' : 'summer';
         const code = newCode((c) => this.games.has(c), this.random);
         const snow = clampSnow(this.snow());
-        const g: Game = { code, maxPlayers, minutes, season, snow, players: [], edits: [], endsAt: null };
+        const version = typeof msg.version === 'string' ? msg.version.slice(0, 32) : '';
+        const g: Game = { code, maxPlayers, minutes, season, snow, version, players: [], edits: [], endsAt: null };
         this.games.set(code, g);
         return this.add(g, client, true);
       }
@@ -77,6 +80,7 @@ export class Rooms {
         if (!validCode(msg.code)) return [{ to: client, msg: { t: 'error', reason: 'invalid' } }];
         const g = this.games.get(msg.code);
         if (!g) return [{ to: client, msg: { t: 'error', reason: 'unknown' } }];
+        if ((msg.version ?? '') !== g.version) return [{ to: client, msg: { t: 'error', reason: 'version' } }];
         if (g.endsAt !== null) return [{ to: client, msg: { t: 'error', reason: 'started' } }];
         if (g.players.length >= g.maxPlayers) return [{ to: client, msg: { t: 'error', reason: 'full' } }];
         return this.add(g, client, false);

@@ -15,7 +15,8 @@ import {
   type Season,
   validCode,
 } from './net/protocol.ts';
-import { type Lang, type QualityChoice, type Settings, t, tr } from './settings.ts';
+import { currentLang, type Lang, type QualityChoice, type Settings, t, tr } from './settings.ts';
+import { APP_BUILT, APP_VERSION, reloadUrl, versionLabel } from './version.ts';
 
 export interface MenuHandlers {
   single: (battle: Season) => void;
@@ -75,6 +76,10 @@ export class Menu {
   private readonly root: HTMLElement;
   private readonly hud: HTMLElement;
   private readonly soak: HTMLElement;
+  /** A newer published version (REQ-074), once known. */
+  private newVersion: string | null = null;
+  /** The start screen's handlers while it is shown, to redraw it. */
+  private start: { h: MenuHandlers; message: string } | null = null;
 
   /** The chosen battle; winter preselects snowballs (REQ-063). */
   constructor(
@@ -90,6 +95,7 @@ export class Menu {
   }
 
   private panel(title: string): HTMLElement {
+    this.start = null;
     this.root.replaceChildren();
     this.root.classList.remove('hidden');
     document.body.classList.add('inMenu');
@@ -100,6 +106,7 @@ export class Menu {
   }
 
   hide(): void {
+    this.start = null;
     this.root.classList.add('hidden');
     document.body.classList.remove('inMenu');
   }
@@ -130,6 +137,25 @@ export class Menu {
     box.append(button('Einzelspieler / single player', () => h.single(this.battle), 'big'));
     box.append(button('Gruppenspiel erstellen / create group game', () => this.showCreate(h), 'big'));
     box.append(button('Mit Code beitreten / join with code', () => this.showJoin(h), 'big'));
+    // Version and build date; a newer one can be loaded (REQ-074).
+    if (this.newVersion) {
+      const v = this.newVersion;
+      box.append(
+        button(
+          t(`Neue Version ${v} – jetzt laden`, `New version ${v} – load now`),
+          () => window.location.replace(reloadUrl(window.location.href, v)),
+          'update',
+        ),
+      );
+    }
+    box.append(el('p', 'version', versionLabel(APP_VERSION, APP_BUILT, currentLang())));
+    this.start = { h, message };
+  }
+
+  /** A newer version was published (REQ-074): offer it on the start screen. */
+  setUpdate(version: string): void {
+    this.newVersion = version;
+    if (this.start) this.showStart(this.start.h, this.start.message);
   }
 
   private showCreate(h: MenuHandlers): void {
