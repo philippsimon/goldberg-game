@@ -8,6 +8,7 @@
 import { AIR, BLOCK_IDS, isSlope, isSolid, materialOf } from '../map/blocks.ts';
 import { CHUNK_SIZE, getBlock, gridChunk, type VoxelWorld } from '../map/model.ts';
 import { PLATE_HEIGHT } from '../map/scale.ts';
+import { inTowerReach } from '../map/waterTower.ts';
 import {
   ATLAS_TILES,
   FACES,
@@ -154,7 +155,11 @@ export function updateColumnTops(
       const x = gx - hx;
       const z = gz - hz;
       let top = 0;
-      for (let y = chunk.base + chunk.layers - 1; y >= 0; y--) {
+      // The water tower is drawn as a model from afar (REQ-079): its
+      // columns show the ground under it.
+      const tower = world.waterTower && inTowerReach(world.waterTower, x, z);
+      const from = tower ? Math.min(chunk.base + chunk.layers, world.waterTower!.base) : chunk.base + chunk.layers;
+      for (let y = from - 1; y >= 0; y--) {
         const id = getBlock(world, x, y, z);
         // A roof overhang (REQ-041) floats over air: a height field
         // cannot show it, so the column goes on below it.

@@ -15,8 +15,10 @@ import type { StandardMaterial } from '@babylonjs/core/Materials/standardMateria
 import { Mesh } from '@babylonjs/core/Meshes/mesh.js';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData.js';
 import type { Scene } from '@babylonjs/core/scene.js';
+import type { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 
 import { chunkAt, CHUNK_SIZE, type VoxelWorld } from '../map/model.ts';
+import { TOWER_REACH } from '../map/waterTower.ts';
 import {
   affectedChunks,
   buildChunkGeometry,
@@ -57,6 +59,7 @@ import {
 import { combinedSource } from './surroundingsSource.ts';
 import { AtlasPlugin, STUD_LIFT_ATTRIBUTE } from './atlasPlugin.ts';
 import { createAtlasMaterial } from './textures.ts';
+import { createTowerModel } from './towerModel.ts';
 
 /** Upload geometry into a new mesh, or return null if empty. */
 export function meshFrom(
@@ -125,6 +128,8 @@ export interface SurroundingsDistances {
 
 export class WorldRenderer {
   private readonly near = new Map<string, Mesh | null>();
+  /** The water tower's model from afar and its chunks (REQ-079). */
+  private readonly tower: { model: TransformNode; keys: Square[]; x: number; z: number } | null;
   private readonly studs = new Map<string, Mesh | null>();
   /** Duplo studs on surroundings cells near the player, per mid tile. */
   private readonly duploStuds = new Map<string, { mesh: Mesh | null; signature: string }>();
@@ -183,6 +188,18 @@ export class WorldRenderer {
     this.studMaterial = studs.material;
     this.studPlugin = studs.plugin;
     this.tops = createColumnTops(world);
+    const t = world.waterTower;
+    if (t) {
+      const keys: Square[] = [];
+      const ci = (x: number) => Math.floor((x + world.sizeX / 2) / CHUNK_SIZE);
+      const cj = (z: number) => Math.floor((z + world.sizeZ / 2) / CHUNK_SIZE);
+      for (let j = cj(t.z - TOWER_REACH); j <= cj(t.z + TOWER_REACH); j++) {
+        for (let i = ci(t.x - TOWER_REACH); i <= ci(t.x + TOWER_REACH); i++) keys.push({ i, j, key: `${i},${j}`, distance: 0 });
+      }
+      this.tower = { model: createTowerModel(scene, t), keys, x: t.x, z: t.z };
+    } else {
+      this.tower = null;
+    }
     const sur = options.surroundings;
     this.surroundings = sur ?? null;
     this.source = sur ? combinedSource(this.tops, sur, world) : columnSource(this.tops, world);
@@ -249,6 +266,14 @@ export class WorldRenderer {
     const start = this.now();
     const late = () => !unlimited && this.now() - start > FRAME_BUILD_MS;
     const nearWanted = this.chunksWithin(x, z, this.distances.near);
+    // The water tower's chunks go near together, so it is never drawn
+    // half as bricks and half as columns (REQ-079).
+    const tower = this.tower;
+    const towerNear = tower !== null && Math.hypot(x - tower.x, z - tower.z) <= this.distances.near + TOWER_REACH;
+    if (tower && towerNear) {
+      const have = new Set(nearWanted.map((s) => s.key));
+      for (const s of tower.keys) if (!have.has(s.key)) nearWanted.push(s);
+    }
     const nearSet = new Set(nearWanted.map((s) => s.key));
     const wantedLists = this.levels.map((L) =>
       squaresWithin(this.extent, this.extent, L.tile, x, z, L.radius()),
@@ -268,6 +293,12 @@ export class WorldRenderer {
         s.key,
         meshFrom(`chunk_${s.key}`, buildChunkGeometry(world, s.i, s.j), this.material, this.scene),
       );
+    }
+
+    // The tower's model shows until all its chunks are drawn near.
+    if (tower) {
+      const bricks = towerNear && tower.keys.every((s) => this.near.has(s.key));
+      tower.model.setEnabled(!bricks);
     }
 
     // Column tops of arrived chunks, a few per frame.

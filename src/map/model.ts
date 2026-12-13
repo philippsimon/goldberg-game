@@ -37,6 +37,14 @@ export interface Chunk {
   tiled: boolean;
 }
 
+/** Where the water tower stands (REQ-075, REQ-079). */
+export interface TowerPlace {
+  x: number;
+  z: number;
+  base: number;
+  door: number;
+}
+
 export interface VoxelWorld {
   sizeX: number;
   sizeZ: number;
@@ -61,6 +69,12 @@ export interface VoxelWorld {
    * instead of every cell's shape, and replayed when loading.
    */
   pieceRecipe?: { seed: number; styles: Uint8Array };
+  /**
+   * The water tower (REQ-075): its centre cell, floor layer and door
+   * angle. Distance levels leave it out and draw a model of it
+   * instead (REQ-079).
+   */
+  waterTower?: TowerPlace;
   /**
    * Lays out one chunk's pieces on first access (REQ-029, REQ-037), so a
    * large map does not tile every chunk when it loads. Pieces never cross

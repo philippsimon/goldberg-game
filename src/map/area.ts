@@ -1371,7 +1371,9 @@ export function compileArea(src: AreaSource): VoxelWorld {
       ground = Math.min(ground, sampleHeight(src, tower.east + r * Math.cos(i), tower.north + r * Math.sin(i)));
     }
     const base = Math.ceil(toPlates(ground) / PLATES_PER_BRICK) * PLATES_PER_BRICK;
-    stampWaterTower(world, cx, cz, base, (tower.door / 180) * Math.PI);
+    const door = (tower.door / 180) * Math.PI;
+    stampWaterTower(world, cx, cz, base, door);
+    world.waterTower = { x: cx, z: cz, base, door };
   }
   world.pieceRecipe = {
     seed: AREA_PIECE_SEED,

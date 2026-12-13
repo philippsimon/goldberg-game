@@ -32,6 +32,14 @@ export const TOWER = {
   stepsPerTurn: 12,
 } as const;
 
+/** Studs from the centre cell within which the tower stands (REQ-079). */
+export const TOWER_REACH = 16;
+
+/** Whether column (x, z) lies within the tower's reach (REQ-079). */
+export function inTowerReach(t: { x: number; z: number }, x: number, z: number): boolean {
+  return Math.hypot(x - t.x, z - t.z) <= TOWER_REACH;
+}
+
 /** Radii in studs, measured between cell centres. */
 const SHAFT_R = 7.5;
 const SHAFT_IN = 6.4;

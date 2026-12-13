@@ -112,7 +112,7 @@ interface PendingSurroundings {
   toPlates: (h: number) => number;
   hashInput: string;
   grid: ReturnType<typeof decodeHeightGrid>;
-  /** Drawn round, as wide as its tank, instead of its LoD2 block (REQ-075). */
+  /** Left out: a model stands for it from afar (REQ-079). */
   tower?: WaterTowerSite;
 }
 const pending: PendingSurroundings[] = [];
@@ -325,20 +325,6 @@ for (const file of readdirSync('maps').filter((f) => f.endsWith('.yaml')).sort()
 }
 
 /**
- * The water tower in the Duplo surroundings (REQ-075): a round, flat
- * topped block as wide as its tank (11 m) in place of the LoD2 block.
- */
-function towerBlock(b: SurroundingsBuilding, t: WaterTowerSite): SurroundingsBuilding {
-  const ring: Array<[number, number]> = [];
-  for (let i = 0; i <= 24; i++) {
-    const a = (i / 24) * 2 * Math.PI;
-    ring.push([t.east + 5.5 * Math.cos(a), t.north + 5.5 * Math.sin(a)]);
-  }
-  const { p: _roofs, ...rest } = b;
-  return { ...rest, r: [ring] };
-}
-
-/**
  * Generate the Duplo surroundings tiles, overview and meta file (REQ-038).
  * Skipped when the meta file already names the same source hash.
  */
@@ -362,8 +348,9 @@ function generateSurroundings(p: PendingSurroundings): void {
     innerHalfStuds: p.innerHalfStuds,
     grid: p.grid,
     features: read<{ features: AreaFeature[] }>(p.def.features).features,
-    buildings: read<{ buildings: SurroundingsBuilding[] }>(p.def.buildings).buildings.map((b) =>
-      p.tower && b.i === p.tower.replaces ? towerBlock(b, p.tower) : b,
+    // The water tower is drawn as a model from afar (REQ-079).
+    buildings: read<{ buildings: SurroundingsBuilding[] }>(p.def.buildings).buildings.filter(
+      (b) => !p.tower || b.i !== p.tower.replaces,
     ),
     toPlates: p.toPlates,
   };

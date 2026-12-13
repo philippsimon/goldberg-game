@@ -156,3 +156,15 @@ test('single windows keep window rows on coarse walls (REQ-055)', () => {
   assert.ok(windows >= 3 && windows <= 5, `${windows} of 8 cells show a window`);
   assert.equal(at(0, 2), BLOCK_IDS.plaster, 'no window below');
 });
+
+test('distance levels leave out the water tower, its model stands in (REQ-079)', () => {
+  const world = createWorld(64, 64, 120, 3);
+  for (let x = -32; x < 32; x++) for (let z = -32; z < 32; z++) for (let y = 0; y < 3; y++) setBlock(world, x, y, z, BLOCK_IDS.grass);
+  for (let y = 3; y < 100; y++) setBlock(world, 0, y, 0, BLOCK_IDS.wall);
+  for (let y = 3; y < 100; y++) setBlock(world, 20, y, 20, BLOCK_IDS.wall);
+  world.waterTower = { x: 0, z: 0, base: 3, door: 0 };
+  const tops = createColumnTops(world);
+  // Grid (32, 32) is world (0, 0).
+  assert.equal(tops.top(32, 32), 3);
+  assert.equal(tops.top(52, 52), 100, 'other columns keep their height');
+});

@@ -12,7 +12,7 @@
  * Piece shapes are not stored: they are replayed from the recipe.
  */
 
-import { CHUNK_SIZE, createWorld, isLegoChunk, newChunk, type VoxelWorld } from './model.ts';
+import { CHUNK_SIZE, createWorld, isLegoChunk, newChunk, type TowerPlace, type VoxelWorld } from './model.ts';
 import { applyPieceRecipe } from './pieces.ts';
 import { PLATES_PER_BRICK } from './scale.ts';
 import { frameStats } from '../render/frameStats.ts';
@@ -42,6 +42,8 @@ export interface LegoMeta {
   tiles: string[];
   /** Hash of the sources, to skip unchanged rebuilds. */
   hash?: string;
+  /** The water tower, drawn as a model from afar (REQ-079). */
+  waterTower?: TowerPlace;
 }
 
 /** Run lengths of a 0/1 mask, starting with a (possibly empty) 0 run. */
@@ -110,6 +112,7 @@ export function legoMetaOf(world: VoxelWorld): LegoMeta {
     styles: [...(world.pieceRecipe?.styles ?? [])],
     mask: maskRuns(mask),
     tiles: legoTilesOf(world).map(([i, j]) => `${i}_${j}`),
+    ...(world.waterTower ? { waterTower: world.waterTower } : {}),
   };
 }
 
@@ -121,6 +124,7 @@ export function worldFromMeta(meta: LegoMeta): VoxelWorld {
   const mask = maskFromRuns(meta.mask, chunksX * chunksZ);
   const world = createWorld(meta.sizeX, meta.sizeZ, meta.height, meta.groundTop, mask);
   world.chunks.fill(undefined);
+  if (meta.waterTower) world.waterTower = meta.waterTower;
   if (meta.styles.length > 0) {
     world.pieceRecipe = { seed: meta.seed, styles: Uint8Array.from(meta.styles) };
     applyPieceRecipe(world, PLATES_PER_BRICK);
