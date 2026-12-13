@@ -4,6 +4,7 @@
  * Pure logic: the server passes messages in and gets messages out.
  */
 
+import { clampSnow, SNOW_SHARE } from '../map/snow.ts';
 import {
   type ClientMessage,
   type Edit,
@@ -30,6 +31,7 @@ interface Game {
   maxPlayers: number;
   minutes: number;
   season: Season;
+  snow: number;
   players: PlayerInfo[];
   edits: Edit[];
   /** Round end time (ms) once started. */
@@ -47,6 +49,8 @@ export class Rooms {
   constructor(
     private now: () => number = Date.now,
     private random: () => number = Math.random,
+    /** Snow amount for new games (REQ-071), e.g. from the weather later. */
+    private snow: () => number = () => SNOW_SHARE,
   ) {}
 
   get gameCount(): number {
@@ -63,7 +67,8 @@ export class Rooms {
         const minutes = clamp(Math.round(msg.minutes), MIN_MINUTES, MAX_MINUTES);
         const season: Season = msg.season === 'winter' ? 'winter' : 'summer';
         const code = newCode((c) => this.games.has(c), this.random);
-        const g: Game = { code, maxPlayers, minutes, season, players: [], edits: [], endsAt: null };
+        const snow = clampSnow(this.snow());
+        const g: Game = { code, maxPlayers, minutes, season, snow, players: [], edits: [], endsAt: null };
         this.games.set(code, g);
         return this.add(g, client, true);
       }
@@ -156,6 +161,7 @@ export class Rooms {
           maxPlayers: g.maxPlayers,
           minutes: g.minutes,
           season: g.season,
+          snow: g.snow,
           players: g.players,
           edits: g.edits,
           remaining: g.endsAt === null ? null : Math.max(0, g.endsAt - this.now()),

@@ -38,6 +38,8 @@ export interface SessionGame {
   showThrow: (t: Throw) => void;
   burstAt: (x: number, y: number, z: number) => void;
   setSeason: (s: Season) => void;
+  /** Snow amount of the round (REQ-071). */
+  setSnow: (amount: number) => void;
   setFur: (rgb: readonly [number, number, number]) => void;
 }
 
@@ -133,6 +135,8 @@ export class Session {
         this.minutes = msg.minutes;
         this.battle = msg.season;
         this.game.setSeason(msg.season);
+        // The round's snow before its edits (REQ-071).
+        this.game.setSnow(msg.snow);
         // Bricks built and broken earlier in the round (REQ-060).
         for (const e of msg.edits) this.game.applyEdit(e);
         this.setPlayers(msg.players);

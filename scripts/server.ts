@@ -6,6 +6,7 @@
  *
  *   npm run server            # ws://localhost:8787
  *   PORT=9000 npm run server
+ *   SNOW=0.5 npm run server   # snow amount of new games (REQ-071)
  */
 
 import { createHash } from 'node:crypto';
@@ -13,12 +14,15 @@ import { createServer } from 'node:http';
 import type { Socket } from 'node:net';
 import type { ClientMessage } from '../src/net/protocol.ts';
 import { type Outgoing, Rooms } from '../src/net/room.ts';
+import { SNOW_SHARE } from '../src/map/snow.ts';
 import { decodeFrames, encodeFrame, encodeText, OP_CLOSE, OP_PING, OP_PONG, OP_TEXT } from '../src/net/wsframe.ts';
 
 const PORT = Number(process.env.PORT ?? 8787);
 const GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 
-const rooms = new Rooms();
+// Snow amount of new games (REQ-071): SNOW=0.5 npm run server; default 1/6.
+const SNOW = process.env.SNOW === undefined ? null : Number(process.env.SNOW);
+const rooms = new Rooms(Date.now, Math.random, () => SNOW ?? SNOW_SHARE);
 const sockets = new Map<number, Socket>();
 let nextId = 1;
 

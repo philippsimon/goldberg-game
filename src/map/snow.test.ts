@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { seasonFor } from '../season.ts';
 import { AIR, BLOCK_IDS, blockShape } from './blocks.ts';
 import { createWorld, ensureTiled, getBlock, setBlock } from './model.ts';
-import { scatterSnow, snowWhenTiled } from './snow.ts';
+import { MAX_SNOW_PLATES, rescatterSnow, scatterSnow, snowFromQuery, snowPlates, snowWhenTiled } from './snow.ts';
 
 test('snow plates lie on grass and flat roofs, not on streets (REQ-064)', () => {
   const world = createWorld(16, 16, 20, 1);
@@ -60,4 +60,36 @@ test('snow is laid when a chunk is laid out, not before (REQ-064)', () => {
   // Only once.
   ensureTiled(world, 0, 0);
   assert.equal(tiled, 1);
+});
+
+test('more snow only adds plates and stacks them; it can be laid again (REQ-071)', () => {
+  assert.equal(snowPlates(0.1, 1 / 6), 1);
+  assert.equal(snowPlates(0.5, 1 / 6), 0);
+  assert.equal(snowPlates(0.5, 1), 1);
+  assert.equal(snowPlates(0.3, 1.5), 2);
+  assert.equal(snowPlates(0, 10), MAX_SNOW_PLATES);
+  assert.equal(snowFromQuery('?snow=0.5'), 0.5);
+  assert.equal(snowFromQuery('?snow=9'), MAX_SNOW_PLATES);
+  assert.equal(snowFromQuery('?snow=x'), null);
+  assert.equal(snowFromQuery(''), null);
+  const world = createWorld(16, 16, 20, 1);
+  for (let x = -8; x < 8; x++) for (let z = -8; z < 8; z++) setBlock(world, x, 0, z, BLOCK_IDS.grass);
+  const count = (y: number) => {
+    let n = 0;
+    for (let x = -8; x < 8; x++) for (let z = -8; z < 8; z++) if (getBlock(world, x, y, z) === BLOCK_IDS.snow) n++;
+    return n;
+  };
+  scatterSnow(world, 0, 0, 0.25);
+  const few = count(1);
+  assert.ok(few > 30 && few < 100, `${few}`);
+  // More snow: every stud covered, some stacked.
+  rescatterSnow(world, 0, 0, 1.5);
+  assert.equal(count(1), 256);
+  assert.ok(count(2) > 64 && count(3) === 0);
+  // Less again: back to the same few studs.
+  rescatterSnow(world, 0, 0, 0.25);
+  assert.equal(count(1), few);
+  assert.equal(count(2), 0);
+  rescatterSnow(world, 0, 0, 0);
+  assert.equal(count(1), 0);
 });

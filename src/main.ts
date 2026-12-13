@@ -22,7 +22,7 @@ import { CHUNK_SIZE, getBlock, hasColumn, inGrid, type VoxelWorld } from './map/
 import { raycastBlock, type RayHit, REACH as RAYCAST_REACH } from './map/raycast.ts';
 import { advancePhase, behindCamera, type CameraMode, MotionFilter, nextCameraMode, teddyPose } from './character.ts';
 import { createTeddy, placeTeddy } from './render/teddy.ts';
-import { scatterSnow, snowWhenTiled } from './map/snow.ts';
+import { clampSnow, rescatterSnow, scatterSnow, SNOW_SHARE, snowFromQuery, snowWhenTiled } from './map/snow.ts';
 import { type Season, seasonFor } from './season.ts';
 import { createThrowFx } from './render/splash.ts';
 import { launch, type Projectile, stepProjectile, type Target, ThrowTimer, tileCell } from './throwing.ts';
@@ -107,6 +107,8 @@ interface Game {
   burstAt: (x: number, y: number, z: number) => void;
   /** Water bombs or snowballs for this game (REQ-063). */
   setSeason: (s: Season) => void;
+  /** Snow amount (REQ-071): lays the snow again on loaded chunks. */
+  setSnow: (amount: number) => void;
   /** Apply another player's edit (REQ-060); waits until its area loads. */
   applyEdit: (e: Edit) => void;
   /** Position, facing and motion for the other players (REQ-060). */
@@ -383,6 +385,8 @@ function createGame(
   firstQuality: Quality,
   /** Snow plates on arriving toy-brick chunks (REQ-064). */
   snowy: boolean,
+  /** Snow amount, shared with the piece layout (REQ-071); on: winter. */
+  snow: { amount: number; on: boolean },
   /** Water bombs in summer, snowballs in winter (REQ-063). */
   initialSeason: Season,
 ): Game {
@@ -637,7 +641,7 @@ function createGame(
         frameStats.time('evict', () => lt.evict(player.x, player.z, radius + LEGO_SLACK, topsRadius + TILE_SPAN));
       }
       const { arrived, thinned, left } = legoTiles.takeChanges();
-      if (snowy) frameStats.time('snow', () => arrived.forEach(([cx, cz]) => scatterSnow(world, cx, cz)));
+      if (snowy) frameStats.time('snow', () => arrived.forEach(([cx, cz]) => scatterSnow(world, cx, cz, snow.amount)));
       if (arrived.length > 0 && pendingEdits.length > 0) {
         const waiting = pendingEdits;
         pendingEdits = [];
@@ -819,6 +823,26 @@ function createGame(
     burstAt: (x: number, y: number, z: number) => throwFx.burst(season, x, y, z),
     setSeason: (s: Season) => {
       season = s;
+    },
+    setSnow: (amount: number) => {
+      const next = clampSnow(amount);
+      if (next === snow.amount) return;
+      snow.amount = next;
+      if (!snow.on) return;
+      // Chunks laid out already get the new amount now; the others when
+      // they are laid out.
+      const hx = world.sizeX / 2;
+      const hz = world.sizeZ / 2;
+      for (let cz = 0; cz < world.chunksZ; cz++) {
+        for (let cx = 0; cx < world.chunksX; cx++) {
+          const chunk = world.chunks[cz * world.chunksX + cx];
+          if (!chunk || (!chunk.tiled && !snowy)) continue;
+          rescatterSnow(world, cx, cz, next);
+          const x0 = cx * CHUNK_SIZE - hx;
+          const z0 = cz * CHUNK_SIZE - hz;
+          renderer.areaChanged(x0, z0, x0 + CHUNK_SIZE - 1, z0 + CHUNK_SIZE - 1);
+        }
+      }
     },
     applyEdit,
     getPose: () => ({
@@ -1006,6 +1030,9 @@ async function main(): Promise<void> {
   // Snow plates (REQ-064) go on with the piece layout when the world has
   // one; otherwise on each chunk as it arrives.
   let snowOnArrival = false;
+  // How much snow (REQ-071): ?snow= for one player, the server's amount in
+  // a group game.
+  const snow = { amount: snowFromQuery(window.location.search) ?? SNOW_SHARE, on: winter };
   if (legoMeta) {
     const keepAll = !surroundings || surroundings.innerHalfStuds > 0;
     legoTiles = new LegoTiles(world, legoMeta, (i, j) => fetchGzip(`maps/${mapName}/lego/c${i}_${j}.bin`), keepAll);
@@ -1022,9 +1049,9 @@ async function main(): Promise<void> {
     // The renderer reads what is loaded when it starts; snow first
     // (REQ-064).
     const first = legoTiles.takeChanges().arrived;
-    if (winter && !snowWhenTiled(world)) {
+    if (winter && !snowWhenTiled(world, () => snow.amount)) {
       snowOnArrival = true;
-      for (const [cx, cz] of first) scatterSnow(world, cx, cz);
+      for (const [cx, cz] of first) scatterSnow(world, cx, cz, snow.amount);
     }
     if (legoTiles.loadedTiles === 0) {
       showHintError('Karte konnte nicht geladen werden. / The map could not be loaded.');
@@ -1095,6 +1122,7 @@ async function main(): Promise<void> {
     legoTiles,
     firstQuality,
     snowOnArrival,
+    snow,
     winter ? 'winter' : 'summer',
   );
   gameRef = game;

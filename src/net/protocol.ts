@@ -90,6 +90,8 @@ export type ServerMessage =
       maxPlayers: number;
       minutes: number;
       season: Season;
+      /** Snow amount of the round (REQ-071), the same for everyone. */
+      snow: number;
       players: PlayerInfo[];
       edits: Edit[];
       /** Milliseconds left when the round is running. */

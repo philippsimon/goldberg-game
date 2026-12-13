@@ -86,3 +86,20 @@ test('when the creator leaves another player can start', () => {
   rooms.disconnect(1);
   assert.equal(rooms.handle(2, { t: 'start' })[0]!.msg.t, 'started');
 });
+
+test('every player of a game gets the same snow amount (REQ-071)', () => {
+  let weather = 0.5;
+  const rooms = new Rooms(() => 0, Math.random, () => weather);
+  const created = rooms.handle(1, { t: 'create', maxPlayers: 4, minutes: 5, season: 'winter' });
+  const code = joinedCode(created);
+  // A later change applies to new games only.
+  weather = 2;
+  const joined = rooms.handle(2, { t: 'join', code })[0]!.msg;
+  const first = created.find((o) => o.msg.t === 'joined')!.msg;
+  assert.ok(first.t === 'joined' && joined.t === 'joined');
+  assert.equal(first.snow, 0.5);
+  assert.equal(joined.snow, 0.5);
+  weather = 99;
+  const other = rooms.handle(3, { t: 'create', maxPlayers: 2, minutes: 5, season: 'winter' })[0]!.msg;
+  assert.ok(other.t === 'joined' && other.snow === 3, 'kept within the limit');
+});
