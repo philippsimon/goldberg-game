@@ -85,8 +85,12 @@ also preselects the snowball battle).
 
 The gear button in the start menu opens the settings
 ([REQ-067](docs/requirements/REQ-067.md)): language (German or English),
-the debug display with the frame rate, and the graphics quality
-(automatic, high, low). They are kept in the browser on this device.
+the debug display with the frame rate, the graphics quality
+(automatic, high, low), and two sliders for the corner shading and the
+sun shadows (high graphics only) from off to full
+([REQ-077](docs/requirements/REQ-077.md),
+[REQ-080](docs/requirements/REQ-080.md)). They are kept in the browser
+on this device.
 
 ### Group games (test server)
 
