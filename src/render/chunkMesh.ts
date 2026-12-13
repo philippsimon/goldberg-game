@@ -311,10 +311,18 @@ export function pushQuad(
  * two side cells and the diagonal cell are solid.
  */
 export const AO_LEVELS = [1, 0.8, 0.66, 0.54] as const;
-let aoEnabled = true;
-/** Switch corner shading for new chunk meshes (debug and comparisons). */
-export function setAmbientOcclusion(on: boolean): void {
-  aoEnabled = on;
+let aoStrength = 1;
+/**
+ * Corner shading strength for new chunk meshes, 0 (off) to 1 (REQ-080
+ * setting; ?ao=0 for comparisons).
+ */
+export function setAmbientOcclusion(strength: number): void {
+  aoStrength = Math.min(1, Math.max(0, strength));
+}
+
+/** Brightness of a corner with `level` shading cells at `strength`. */
+export function aoBrightness(level: number, strength: number): number {
+  return 1 - strength * (1 - AO_LEVELS[level]!);
 }
 
 /** Whether a block shades the faces next to it (see-through ones do not). */
@@ -403,7 +411,7 @@ export function faceShade(
     const s1 = solid(x + o[0]!, y + o[1]!, z + o[2]!);
     const s2 = solid(x + o[3]!, y + o[4]!, z + o[5]!);
     const level = s1 && s2 ? 3 : Number(s1) + Number(s2) + Number(solid(x + o[6]!, y + o[7]!, z + o[8]!));
-    out[i] = AO_LEVELS[level]!;
+    out[i] = aoBrightness(level, aoStrength);
   }
   return out;
 }
@@ -639,7 +647,7 @@ export function buildChunkGeometry(
   const n = options.platesPerBrick ?? PLATES_PER_BRICK;
   const studs = options.studs ?? false;
   const geo: ChunkGeometry = { positions: [], normals: [], uvs: [], indices: [] };
-  const ao = options.ao ?? aoEnabled;
+  const ao = options.ao ?? aoStrength > 0;
   if (ao) geo.colors = [];
   // Lay out the pieces (and what comes with them, such as snow) before
   // the layer range is read.

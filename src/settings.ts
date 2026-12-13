@@ -1,6 +1,6 @@
 /**
- * Player settings (REQ-067): language, debug display and graphics
- * quality, kept in the browser's local storage on this device only (no
+ * Player settings (REQ-067): language, debug display, graphics quality
+ * and shadow strengths (REQ-080), kept in the browser's local storage on this device only (no
  * personal data, REQ-008). Texts in the code are written "Deutsch /
  * English"; `tr` picks the chosen half (REQ-007: German by default).
  */
@@ -12,9 +12,24 @@ export interface Settings {
   lang: Lang;
   debug: boolean;
   quality: QualityChoice;
+  /** Corner shading strength in percent, 0 = off (REQ-077, REQ-080). */
+  cornerShade: number;
+  /** Sun shadow strength in percent, 0 = off (REQ-080). */
+  sunShade: number;
 }
 
-export const DEFAULT_SETTINGS: Settings = { lang: 'de', debug: false, quality: 'auto' };
+export const DEFAULT_SETTINGS: Settings = {
+  lang: 'de',
+  debug: false,
+  quality: 'auto',
+  cornerShade: 100,
+  sunShade: 100,
+};
+
+/** A percentage from storage: whole, 0 to 100, else the default. */
+function percent(v: unknown, fallback: number): number {
+  return typeof v === 'number' && Number.isFinite(v) ? Math.min(100, Math.max(0, Math.round(v))) : fallback;
+}
 const KEY = 'goldberg-settings';
 
 /** Minimal storage interface (localStorage, or a stub in tests). */
@@ -31,6 +46,8 @@ export function loadSettings(store: Store | null): Settings {
       lang: raw.lang === 'en' ? 'en' : 'de',
       debug: raw.debug === true,
       quality: raw.quality === 'high' || raw.quality === 'low' ? raw.quality : 'auto',
+      cornerShade: percent(raw.cornerShade, DEFAULT_SETTINGS.cornerShade),
+      sunShade: percent(raw.sunShade, DEFAULT_SETTINGS.sunShade),
     };
   } catch {
     return { ...DEFAULT_SETTINGS };

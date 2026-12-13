@@ -22,6 +22,8 @@ import { CHUNK_SIZE, getBlock, hasColumn, inGrid, type VoxelWorld } from './map/
 import { raycastBlock, type RayHit, REACH as RAYCAST_REACH } from './map/raycast.ts';
 import { advancePhase, behindCamera, type CameraMode, MotionFilter, nextCameraMode, teddyPose } from './character.ts';
 import { createTeddy, placeTeddy } from './render/teddy.ts';
+import { SHADOW_RADIUS, SunShadows } from './render/sunShadows.ts';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh.js';
 import { clampSnow, rescatterSnow, scatterSnow, SNOW_SHARE, snowFromQuery, snowWhenTiled } from './map/snow.ts';
 import { type Season, seasonFor } from './season.ts';
 import { createThrowFx } from './render/splash.ts';
@@ -90,6 +92,10 @@ interface Game {
   scene: Scene;
   camera: UniversalCamera;
   renderer: WorldRenderer;
+  /** Sun shadow strength 0 (off) to 1 (REQ-080). */
+  setSunShadows: (strength: number) => void;
+  /** Corner shading strength 0 (off) to 1; rebuilds near chunks (REQ-080). */
+  setCornerShading: (strength: number) => void;
   getPlayer: () => PlayerState;
   getTarget: () => RayHit | null;
   breakTarget: () => boolean;
@@ -423,6 +429,11 @@ function createGame(
   light.intensity = 1.0;
   light.groundColor = new Color3(0.45, 0.45, 0.5);
 
+  // Sun shadows on the high quality level (REQ-080); ?shadows=0 is off.
+  const shadowsWanted = new URLSearchParams(window.location.search).get('shadows') !== '0';
+  const sun = new SunShadows(scene, light);
+  sun.setStrength(shadowsWanted && firstQuality === 'high' ? 1 : 0);
+
   const renderer = new WorldRenderer(scene, world, {
     studDistance: first.studDistance,
     distances: {
@@ -699,6 +710,16 @@ function createGame(
     hooks.frame(dt);
     updateTarget();
     frameStats.time('meshes', () => renderer.update(player.x, player.z));
+    frameStats.time('shadows', () => {
+      const chunks = renderer.chunkMeshes;
+      const reach = SHADOW_RADIUS + 24;
+      const casters: AbstractMesh[] = chunks.filter((m) => {
+        const c = m.getBoundingInfo().boundingBox.centerWorld;
+        return Math.abs(c.x - player.x) < reach && Math.abs(c.z - player.z) < reach;
+      });
+      casters.push(...teddy.root.getChildMeshes());
+      sun.update(player.x, player.y, player.z, casters, [...chunks, ...renderer.studMeshes]);
+    });
   });
 
   /** Keep changed Duplo chunks and show the change far away (REQ-040). */
@@ -797,6 +818,14 @@ function createGame(
     scene,
     camera,
     renderer,
+    setSunShadows: (strength: number) => {
+      sun.setStrength(shadowsWanted ? strength : 0);
+      renderer.refreshMaterials();
+    },
+    setCornerShading: (strength: number) => {
+      setAmbientOcclusion(strength);
+      renderer.rebuildNear(player.x, player.z);
+    },
     getPlayer: () => player,
     teleport: (x: number, z: number) => {
       // Landing happens in the frame loop once the ground there is known.
@@ -1004,7 +1033,8 @@ async function main(): Promise<void> {
   // earlier hand-made map.
   const mapName = mapFromQuery(window.location.search);
   // ?ao=0 switches corner shading off, for comparisons (REQ-077).
-  if (new URLSearchParams(window.location.search).get('ao') === '0') setAmbientOcclusion(false);
+  const aoOff = new URLSearchParams(window.location.search).get('ao') === '0';
+  setAmbientOcclusion(aoOff ? 0 : settings.cornerShade / 100);
   // Phones start with low quality and fewer bricks (REQ-054).
   // A quality chosen in the settings (REQ-067) unless the address sets one.
   const firstQuality: Quality =
@@ -1208,20 +1238,21 @@ async function main(): Promise<void> {
   const applyQuality = (q: Quality, announce: boolean): void => {
     quality = q;
     auto.set(q);
-    const settings = QUALITY_SETTINGS[q];
-    game.renderer.studsEnabled = settings.studs;
-    game.renderer.studDistance = settings.studDistance;
+    const level = QUALITY_SETTINGS[q];
+    game.setSunShadows(q === 'high' ? settings.sunShade / 100 : 0);
+    game.renderer.studsEnabled = level.studs;
+    game.renderer.studDistance = level.studDistance;
     game.renderer.distances = {
-      near: settings.nearDistance,
-      mid: settings.midDistance,
+      near: level.nearDistance,
+      mid: level.midDistance,
     };
     game.renderer.surroundingsDistances = {
-      far: settings.farDistance,
-      view: settings.viewDistance,
+      far: level.farDistance,
+      view: level.viewDistance,
     };
-    game.setViewDistance(settings.viewDistance);
-    tuner.reset(settings.viewDistance, settings.viewDistance, settings.maxViewDistance);
-    engine.setHardwareScalingLevel(settings.hardwareScaling);
+    game.setViewDistance(level.viewDistance);
+    tuner.reset(level.viewDistance, level.viewDistance, level.maxViewDistance);
+    engine.setHardwareScalingLevel(level.hardwareScaling);
     sharpness.reset();
     if (announce && toast) {
       toast.textContent = tr(QUALITY_LABELS[q]);
@@ -1352,6 +1383,8 @@ async function main(): Promise<void> {
       showPicker(game.picker);
     }
     if (next.debug !== before.debug) showDebug(next.debug);
+    if (next.sunShade !== before.sunShade) game.setSunShadows(quality === 'high' ? next.sunShade / 100 : 0);
+    if (next.cornerShade !== before.cornerShade && !aoOff) game.setCornerShading(next.cornerShade / 100);
     if (next.quality !== before.quality) {
       autoQuality = next.quality === 'auto';
       if (next.quality !== 'auto') applyQuality(next.quality, true);

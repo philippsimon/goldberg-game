@@ -141,6 +141,8 @@ export class WorldRenderer {
   private readonly source: CoarseSource & {
     ready?: (gx: number, gz: number, size: number, factor: number) => boolean;
   };
+  /** Near chunks to build again in place (shading changed, REQ-080). */
+  private restyle: string[] = [];
   /** Arrived toy-brick chunks whose column tops are still to be added. */
   private readonly pendingTops = new Map<string, [number, number]>();
   /** Frames the coarse levels waited for time (see FRAME_BUILD_MS). */
@@ -295,6 +297,15 @@ export class WorldRenderer {
         s.key,
         meshFrom(`chunk_${s.key}`, buildChunkGeometry(world, s.i, s.j), this.material, this.scene),
       );
+    }
+
+    // Chunks whose shading changed, in place, a few per frame.
+    while (this.restyle.length > 0 && !late()) {
+      const key = this.restyle.pop()!;
+      if (!this.near.has(key)) continue;
+      const [cx, cz] = key.split(',').map(Number) as [number, number];
+      this.near.get(key)?.dispose();
+      this.near.set(key, meshFrom(`chunk_${key}`, buildChunkGeometry(world, cx, cz), this.material, this.scene));
     }
 
     // The tower's model shows until all its chunks are drawn near.
@@ -596,6 +607,34 @@ export class WorldRenderer {
         }
       }
     }
+  }
+
+  /**
+   * Let the frozen atlas materials take up changed lights (sun shadows
+   * switched on or off, REQ-080) and freeze them again after a frame.
+   */
+  refreshMaterials(): void {
+    for (const m of [this.material, this.plainMaterial]) {
+      m.unfreeze();
+      m.markDirty(true);
+    }
+    this.scene.onAfterRenderObservable.addOnce(() => {
+      this.material.freeze();
+      this.plainMaterial.freeze();
+    });
+  }
+
+  /** Build all near chunks again, nearest last-in first (REQ-080). */
+  rebuildNear(x: number, z: number): void {
+    this.restyle = this.chunksWithin(x, z, this.distances.near)
+      .filter((s) => this.near.has(s.key))
+      .map((s) => s.key)
+      .reverse();
+  }
+
+  /** Stud meshes shown now. */
+  get studMeshes(): Mesh[] {
+    return [...this.studs.values()].filter((m): m is Mesh => m !== null && m.isEnabled());
   }
 
   get chunkMeshes(): Mesh[] {

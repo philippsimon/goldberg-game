@@ -236,10 +236,31 @@ export class Menu {
       quality.append(o);
     }
     quality.addEventListener('change', () => this.update(h, { quality: quality.value as QualityChoice }));
+    // Shadow strengths (REQ-080): 0 % is off.
+    const slider = (key: 'cornerShade' | 'sunShade'): HTMLElement => {
+      const wrap = el('span', 'menuSlider');
+      const input = el('input');
+      input.type = 'range';
+      input.min = '0';
+      input.max = '100';
+      input.step = '10';
+      input.value = String(this.settings[key]);
+      const value = el('span', 'menuSliderValue');
+      const show = () => {
+        value.textContent = input.value === '0' ? t('aus', 'off') : `${input.value} %`;
+      };
+      show();
+      input.addEventListener('input', show);
+      input.addEventListener('change', () => this.update(h, { [key]: Number(input.value) }));
+      wrap.append(input, value);
+      return wrap;
+    };
     box.append(
       row('Sprache / language', lang),
       row('Debug-Anzeige mit Bildrate / debug display with frame rate', debug),
       row('Grafikqualität / graphics quality', quality),
+      row('Eckschatten / corner shading', slider('cornerShade')),
+      row('Sonnenschatten (hohe Grafik) / sun shadows (high graphics)', slider('sunShade')),
       button('Zurück / back', () => this.showStart(h), 'big'),
     );
   }
