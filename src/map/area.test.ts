@@ -576,6 +576,50 @@ test('covered walkways from the map file are canopies with posts along them (REQ
   assert.equal(getBlock(world, 15, roof - P, 2), BLOCK_IDS.air);
 });
 
+test('canopies follow sloping ground and no post stands where walkways cross (REQ-069)', () => {
+  const half = 30;
+  const n = 2 * half + 1;
+  const m = METERS_PER_STUD;
+  // Ground rising 3 m over the map from west to east.
+  const heights = new Float32Array(n * n);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) heights[j * n + i] = 450 + (3 * i) / (n - 1);
+  const world = compileArea({
+    name: 't',
+    halfSize: half,
+    samples: n,
+    heights,
+    features: [],
+    canopies: [
+      // A long walkway west to east and one crossing it north to south.
+      { ring: [[-25 * m, -2 * m], [25 * m, -2 * m], [25 * m, 2 * m], [-25 * m, 2 * m]], height: 3 },
+      { ring: [[-2 * m, -20 * m], [2 * m, -20 * m], [2 * m, 20 * m], [-2 * m, 20 * m]], height: 3 },
+    ],
+    depth: 2,
+    headroom: 12,
+  });
+  const ground = (x: number, z: number) => {
+    let y = 1;
+    while (getBlock(world, x, y, z) !== BLOCK_IDS.air) y++;
+    return y;
+  };
+  const roofOf = (x: number, z: number) => {
+    for (let y = world.height - 1; y > 0; y--) if (getBlock(world, x, y, z) !== BLOCK_IDS.air) return y;
+    return 0;
+  };
+  // The terrain under the walkway is not dug out: same as beside it.
+  for (const x of [-20, 0, 20]) assert.equal(ground(x, 0), ground(x, 6), `ground at ${x}`);
+  // The roof rises with the ground, gently, and keeps its clear height.
+  assert.ok(roofOf(20, 0) > roofOf(-20, 0), 'roof rises eastwards');
+  for (let x = -23; x < 23; x++) {
+    assert.ok(Math.abs(roofOf(x + 1, 0) - roofOf(x, 0)) <= 1, `step at ${x}`);
+    assert.ok(roofOf(x, 0) - ground(x, 0) >= 2 * P);
+  }
+  // Inside the crossing and where the walkways meet, the way is free.
+  for (let x = -3; x <= 3; x++) {
+    for (let z = -3; z <= 3; z++) assert.equal(getBlock(world, x, ground(x, z), z), BLOCK_IDS.air, `${x},${z}`);
+  }
+});
+
 test('a building missing from LoD2 is added from the map file (REQ-053)', () => {
   const half = 20;
   const n = 2 * half + 1;

@@ -596,8 +596,14 @@ export function stampAreaBuilding(
   toPlates: (heightM: number) => number,
   /** The building's one slope run (REQ-041); from this part if omitted. */
   run?: number,
+  /** Ground and the cells of all canopies together (REQ-052, REQ-069). */
+  canopies?: CanopyGround,
 ): void {
   const size = world.sizeX;
+  if (isCanopy(b) && canopies) {
+    stampCanopy(world, b, toPlates, canopies);
+    return;
+  }
   const half = size / 2;
   const gx = (m: number) => m / METERS_PER_STUD + half;
   const inside = new Set<number>();
@@ -727,6 +733,148 @@ export function stampAreaBuilding(
     z1 = Math.max(z1, Math.floor(c / size));
   }
   fixSlopeCells(world, x0 - half - 1, z0 - half - 1, x1 - half + 1, z1 - half + 1, base, world.height, P);
+}
+
+/** Ground under the canopies and the cells they cover together. */
+export interface CanopyGround {
+  /** First air layer of every column before anything was built. */
+  tops: Uint16Array;
+  /** Cells covered by any canopy. */
+  cells: Set<number>;
+  /** Cells with a post (canopyPosts). */
+  posts: Set<number>;
+}
+
+/** Studs around a cell over which the canopy roof averages the ground. */
+const CANOPY_SMOOTH = 4;
+/** Studs between posts along a canopy's open edges (REQ-052). */
+const CANOPY_POST_SPACING = 12;
+/** Fewest studs (along x plus z) between two canopy posts. */
+const CANOPY_POST_GAP = 5;
+
+/**
+ * Cells covered by any canopy of the list, in the world's grid.
+ */
+export function canopyCells(size: number, buildings: AreaBuilding[]): Set<number> {
+  const half = size / 2;
+  const gx = (m: number) => m / METERS_PER_STUD + half;
+  const cells = new Set<number>();
+  for (const b of buildings) {
+    if (!isCanopy(b)) continue;
+    forEachInRings(size, b.rings.map((r) => r.map(([x, z]) => [gx(x), gx(z)])), (c) => cells.add(c));
+  }
+  return cells;
+}
+
+/**
+ * Where the canopies' posts stand (REQ-052, REQ-069): at the corners of
+ * their outlines and about every 12 studs along their edges, but only on
+ * the outer edge of all canopies together (so none stands inside a
+ * crossing or where walkways meet), not next to a building (its wall
+ * carries the roof and its doors stay free) and not closer than a few
+ * studs to another post.
+ */
+export function canopyPosts(size: number, canopies: AreaBuilding[], buildings: AreaBuilding[]): Set<number> {
+  const half = size / 2;
+  const cells = canopyCells(size, canopies);
+  const walls = canopyCells(size, buildings.map((b) => ({ ...b, use: CANOPY_USE })));
+  const covered = (x: number, z: number) =>
+    x >= 0 && z >= 0 && x < size && z < size && cells.has(z * size + x);
+  const edge = (x: number, z: number) =>
+    covered(x, z) && (!covered(x - 1, z) || !covered(x + 1, z) || !covered(x, z - 1) || !covered(x, z + 1));
+  const nearWall = (x: number, z: number) => {
+    for (let dz = -1; dz <= 1; dz++) {
+      for (let dx = -1; dx <= 1; dx++) if (walls.has((z + dz) * size + x + dx)) return true;
+    }
+    return false;
+  };
+  const posts = new Set<number>();
+  const taken: Array<[number, number]> = [];
+  const place = (fx: number, fz: number) => {
+    // The nearest outer edge cell within a stud of the point.
+    let best: [number, number] | null = null;
+    let bestD = Infinity;
+    for (let dz = -1; dz <= 1; dz++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const x = Math.floor(fx) + dx;
+        const z = Math.floor(fz) + dz;
+        if (!edge(x, z)) continue;
+        const d = (x + 0.5 - fx) ** 2 + (z + 0.5 - fz) ** 2;
+        if (d < bestD) [best, bestD] = [[x, z], d];
+      }
+    }
+    if (!best || nearWall(best[0], best[1])) return;
+    if (taken.some(([x, z]) => Math.abs(x - best![0]) + Math.abs(z - best![1]) < CANOPY_POST_GAP)) return;
+    taken.push(best);
+    posts.add(best[1] * size + best[0]);
+  };
+  const toGrid = (m: number) => m / METERS_PER_STUD + half;
+  for (const b of canopies) {
+    for (const ring of b.rings) {
+      const pts = ring.map(([x, z]) => [toGrid(x), toGrid(z)] as [number, number]);
+      // Corners first, then along the edges.
+      for (const [x, z] of pts) place(x, z);
+      for (let k = 0; k < pts.length; k++) {
+        const [ax, az] = pts[k]!;
+        const [bx, bz] = pts[(k + 1) % pts.length]!;
+        const length = Math.hypot(bx - ax, bz - az);
+        const parts = Math.round(length / CANOPY_POST_SPACING);
+        for (let p = 1; p < parts; p++) place(ax + ((bx - ax) * p) / parts, az + ((bz - az) * p) / parts);
+      }
+    }
+  }
+  return posts;
+}
+
+/**
+ * A roof-only structure (REQ-052) that follows the ground (REQ-069): the
+ * terrain under it stays as it is; the roof, one brick thick, keeps its
+ * height above the ground averaged over a few studs, so it rises
+ * gently with the landscape instead of cutting into it. Posts stand only
+ * at the outer corners and along the outer edges of all canopies
+ * together, so none blocks the way where walkways meet or cross.
+ */
+function stampCanopy(
+  world: VoxelWorld,
+  b: AreaBuilding,
+  toPlates: (heightM: number) => number,
+  { tops, cells, posts }: CanopyGround,
+): void {
+  const size = world.sizeX;
+  const half = size / 2;
+  const gx = (m: number) => m / METERS_PER_STUD + half;
+  const inside: number[] = [];
+  forEachInRings(size, b.rings.map((r) => r.map(([x, z]) => [gx(x), gx(z)])), (c) => inside.push(c));
+  if (inside.length === 0) return;
+  const P = PLATES_PER_BRICK;
+  const style = buildingStyle(b.use, b.id);
+  if (b.look?.roof) style.flatRoof = BLOCK_IDS[b.look.roof];
+  // Clear height under the roof, in plates (at least two bricks).
+  const clear = Math.max(2 * P, toPlates(b.eaves) - toPlates(b.ground) - P);
+  const covered = (x: number, z: number) =>
+    x >= 0 && z >= 0 && x < size && z < size && cells.has(z * size + x);
+  for (const c of inside) {
+    const cx = c % size;
+    const cz = Math.floor(c / size);
+    // Ground averaged over the canopy cells nearby.
+    let sum = 0;
+    let n = 0;
+    for (let dz = -CANOPY_SMOOTH; dz <= CANOPY_SMOOTH; dz++) {
+      for (let dx = -CANOPY_SMOOTH; dx <= CANOPY_SMOOTH; dx++) {
+        if (!covered(cx + dx, cz + dz)) continue;
+        sum += tops[(cz + dz) * size + cx + dx]!;
+        n++;
+      }
+    }
+    const ground = tops[c]!;
+    // Never lower than the ground right here allows.
+    const roof = Math.max(Math.round(sum / n) + clear, ground + 2 * P);
+    const x = cx - half;
+    const z = cz - half;
+    for (let y = ground; y < roof; y++) setBlock(world, x, y, z, BLOCK_IDS.air);
+    if (posts.has(c)) for (let y = ground; y < roof; y++) setBlock(world, x, y, z, style.wall);
+    for (let p = 0; p < P; p++) setBlock(world, x, roof + p, z, style.flatRoof);
+  }
 }
 
 /** Roof-only structures (REQ-052): ALKIS use 51009_1610, Überdachung. */
@@ -1183,8 +1331,15 @@ export function compileArea(src: AreaSource): VoxelWorld {
   for (const [key, parts] of byBuilding) {
     runs.set(key, buildingRun(parts.flatMap((b) => (b.roof !== 1000 && b.roofs ? roofPlanes(b.roofs) : []))));
   }
+  // All canopies together decide where posts may stand (REQ-069).
+  const roofsOnly = buildings.filter((b) => isCanopy(b));
+  const canopies: CanopyGround = {
+    tops,
+    cells: canopyCells(size, roofsOnly),
+    posts: canopyPosts(size, roofsOnly, buildings.filter((b) => !isCanopy(b))),
+  };
   for (const b of buildings) {
-    stampAreaBuilding(world, b, toPlates, runs.get(b.id.split('#')[0]!));
+    stampAreaBuilding(world, b, toPlates, runs.get(b.id.split('#')[0]!), canopies);
   }
   world.pieceRecipe = {
     seed: AREA_PIECE_SEED,
