@@ -17,7 +17,7 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData.js';
 import type { Scene } from '@babylonjs/core/scene.js';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 
-import { chunkAt, CHUNK_SIZE, type VoxelWorld } from '../map/model.ts';
+import { chunkAt, CHUNK_SIZE, isLegoChunk, type VoxelWorld } from '../map/model.ts';
 import { TOWER_REACH } from '../map/waterTower.ts';
 import {
   affectedChunks,
@@ -119,6 +119,48 @@ const COARSE_BUILDS_PER_FRAME = 1;
 export const FRAME_BUILD_MS = 4;
 /** Frames the coarse levels may wait behind near chunks at most. */
 const COARSE_MAX_WAIT = 6;
+/**
+ * Proposed (REQ-082): while a chunk within URGENT_DISTANCE studs (about
+ * 23 m) still shows coarse, near chunks get URGENT_BUILD_MS per frame and
+ * up to URGENT_BUILDS, so the player's surroundings fill in quickly.
+ */
+export const URGENT_DISTANCE = 64;
+export const URGENT_BUILD_MS = 12;
+const URGENT_BUILDS = 4;
+/** Seconds of movement the near chunk order looks ahead (REQ-082). */
+export const LOOK_AHEAD_S = 1.5;
+/** Look-ahead at most this far, studs. */
+const LOOK_AHEAD_MAX = 48;
+
+/**
+ * Order of near chunks to build (REQ-082): by distance to the point the
+ * player reaches in LOOK_AHEAD_S at velocity (vx, vz), so chunks ahead
+ * come before those behind. `centre` gives a chunk's centre.
+ */
+export function buildOrder<T extends Square>(
+  squares: T[],
+  x: number,
+  z: number,
+  vx: number,
+  vz: number,
+  centre: (s: T) => [number, number],
+): T[] {
+  let ax = vx * LOOK_AHEAD_S;
+  let az = vz * LOOK_AHEAD_S;
+  const len = Math.hypot(ax, az);
+  if (len > LOOK_AHEAD_MAX) {
+    ax *= LOOK_AHEAD_MAX / len;
+    az *= LOOK_AHEAD_MAX / len;
+  }
+  if (len < 1) return squares;
+  const tx = x + ax;
+  const tz = z + az;
+  const d = new Map(squares.map((s) => {
+    const [cx, cz] = centre(s);
+    return [s, Math.hypot(cx - tx, cz - tz)] as const;
+  }));
+  return [...squares].sort((a, b) => d.get(a)! - d.get(b)!);
+}
 
 /** Proposed distances of the surroundings levels (REQ-038), studs. */
 export interface SurroundingsDistances {
@@ -143,6 +185,8 @@ export class WorldRenderer {
   };
   /** Near chunks to build again in place (shading changed, REQ-080). */
   private restyle: string[] = [];
+  /** Last position and smoothed velocity, for the build order (REQ-082). */
+  private motion = { x: NaN, z: NaN, t: 0, vx: 0, vz: 0 };
   /** Arrived toy-brick chunks whose column tops are still to be added. */
   private readonly pendingTops = new Map<string, [number, number]>();
   /** Frames the coarse levels waited for time (see FRAME_BUILD_MS). */
@@ -268,7 +312,9 @@ export class WorldRenderer {
     const { world } = this;
     const budget = (n: number) => (unlimited ? Infinity : n);
     const start = this.now();
-    const late = () => !unlimited && this.now() - start > FRAME_BUILD_MS;
+    let frameMs = FRAME_BUILD_MS;
+    const late = () => !unlimited && this.now() - start > frameMs;
+    this.track(x, z, start);
     const nearWanted = this.chunksWithin(x, z, this.distances.near);
     // The water tower's chunks go near together, so it is never drawn
     // half as bricks and half as columns (REQ-079).
@@ -284,20 +330,28 @@ export class WorldRenderer {
     );
     const wanted = wantedLists.map((list) => new Set(list.map((s) => s.key)));
 
-    // 1. Near chunks, nearest first.
-    let builds = budget(NEAR_BUILDS_PER_FRAME);
-    for (const s of nearWanted) {
-      if (this.near.has(s.key)) continue;
-      // Duplo chunks exist once their tiles are loaded (REQ-040).
-      if (!chunkAt(world, s.i, s.j)) continue;
+    // 1. Near chunks, those ahead of the player first (REQ-082).
+    // Duplo chunks exist once their tiles are loaded (REQ-040).
+    const missing = nearWanted.filter((s) => !this.near.has(s.key) && chunkAt(world, s.i, s.j));
+    const urgent = missing.some((s) => s.distance <= URGENT_DISTANCE);
+    if (urgent) frameMs = URGENT_BUILD_MS;
+    const perFrame = urgent ? URGENT_BUILDS : NEAR_BUILDS_PER_FRAME;
+    let builds = budget(perFrame);
+    const order = buildOrder(missing, x, z, this.motion.vx, this.motion.vz, (s) => [
+      s.i * CHUNK_SIZE - world.sizeX / 2 + CHUNK_SIZE / 2,
+      s.j * CHUNK_SIZE - world.sizeZ / 2 + CHUNK_SIZE / 2,
+    ]);
+    for (const s of order) {
       if (builds-- <= 0) break;
       // The first one of a frame is always built.
-      if (builds < NEAR_BUILDS_PER_FRAME - 1 && late()) break;
+      if (builds < perFrame - 1 && late()) break;
       this.near.set(
         s.key,
         meshFrom(`chunk_${s.key}`, buildChunkGeometry(world, s.i, s.j), this.material, this.scene),
       );
     }
+
+    frameMs = FRAME_BUILD_MS;
 
     // Chunks whose shading changed, in place, a few per frame.
     while (this.restyle.length > 0 && !late()) {
@@ -624,12 +678,44 @@ export class WorldRenderer {
     });
   }
 
+  /** Follow the player's velocity, smoothed over about half a second. */
+  private track(x: number, z: number, now: number): void {
+    const m = this.motion;
+    const dt = (now - m.t) / 1000;
+    if (Number.isFinite(m.x) && dt > 0 && dt < 1) {
+      const k = Math.min(1, dt / 0.5);
+      const jump = Math.hypot(x - m.x, z - m.z) > 50;
+      m.vx = jump ? 0 : m.vx + k * ((x - m.x) / dt - m.vx);
+      m.vz = jump ? 0 : m.vz + k * ((z - m.z) / dt - m.vz);
+    }
+    m.x = x;
+    m.z = z;
+    m.t = now;
+  }
+
   /** Build all near chunks again, nearest last-in first (REQ-080). */
   rebuildNear(x: number, z: number): void {
     this.restyle = this.chunksWithin(x, z, this.distances.near)
       .filter((s) => this.near.has(s.key))
       .map((s) => s.key)
       .reverse();
+  }
+
+  /**
+   * Chunks within `radius` of (x, z) still drawn coarse (debug, REQ-082):
+   * whose bricks are not loaded yet, and loaded ones without a mesh.
+   */
+  nearGaps(x: number, z: number, radius: number): { unloaded: number; unbuilt: number } {
+    let unloaded = 0;
+    let unbuilt = 0;
+    for (const s of this.chunksWithin(x, z, radius)) {
+      if (this.near.has(s.key)) continue;
+      if (s.i < 0 || s.j < 0 || s.i >= this.world.chunksX || s.j >= this.world.chunksZ) continue;
+      if (!isLegoChunk(this.world, s.i, s.j)) continue;
+      if (!chunkAt(this.world, s.i, s.j)) unloaded++;
+      else unbuilt++;
+    }
+    return { unloaded, unbuilt };
   }
 
   /** Stud meshes shown now. */

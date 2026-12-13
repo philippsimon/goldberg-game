@@ -6,7 +6,7 @@
  */
 
 import { BLOCK_IDS, BLOCK_NAMES, hasStuds, isSlope, isSolid, materialOf } from '../map/blocks.ts';
-import { cellLayers, samePiece, unpackShape } from '../map/pieces.ts';
+import { cellLayers, pieceAt, samePiece, unpackShape } from '../map/pieces.ts';
 import {
   CHUNK_SIZE,
   chunkAt,
@@ -336,6 +336,64 @@ function occludes(world: VoxelWorld, x: number, y: number, z: number): boolean {
   return shades(getBlock(world, x, y, z));
 }
 
+/** Whether a block hides any face next to it: solid, opaque, whole. */
+function coversFully(id: number): boolean {
+  return isSolid(id) && id !== BLOCK_IDS.fence && id !== BLOCK_IDS.glass && (!isSlope(id) || isSlopeTop(id));
+}
+
+/**
+ * The blocks of a chunk and its one-cell border over the layers
+ * [y0 - 1, y1], read column by column (REQ-082). `covers` is true only
+ * where hidesFace would surely hide a face (a whole opaque block inside
+ * the map); elsewhere the caller asks hidesFace.
+ */
+export function blockGrid(
+  world: VoxelWorld,
+  x0: number,
+  z0: number,
+  x1: number,
+  z1: number,
+  y0: number,
+  y1: number,
+): { at: (x: number, y: number, z: number) => number; covers: (x: number, y: number, z: number) => boolean } {
+  const ox = x0 - 1;
+  const oz = z0 - 1;
+  const oy = y0 - 1;
+  const w = x1 - x0 + 2;
+  const d = z1 - z0 + 2;
+  const h = y1 - y0 + 2;
+  const grid = new Uint16Array(w * d * h);
+  const full = new Uint8Array(w * d * h);
+  for (let z = 0; z < d; z++) {
+    for (let x = 0; x < w; x++) {
+      const block = columnBlocks(world, ox + x, oz + z);
+      for (let y = 0; y < h; y++) {
+        const id = block(oy + y);
+        const i = (y * d + z) * w + x;
+        grid[i] = id;
+        if (coversFully(id)) full[i] = 1;
+      }
+    }
+  }
+  const index = (x: number, y: number, z: number): number => {
+    const gx = x - ox;
+    const gy = y - oy;
+    const gz = z - oz;
+    if (gx < 0 || gz < 0 || gy < 0 || gx >= w || gz >= d || gy >= h) return -1;
+    return (gy * d + gz) * w + gx;
+  };
+  return {
+    at: (x, y, z) => {
+      const i = index(x, y, z);
+      return i < 0 ? getBlock(world, x, y, z) : grid[i]!;
+    },
+    covers: (x, y, z) => {
+      const i = index(x, y, z);
+      return i >= 0 && full[i] === 1;
+    },
+  };
+}
+
 /**
  * Which cells shade, read once for a chunk and its one-cell border over
  * the layers [y0, y1): faster than reading every neighbour per corner.
@@ -658,13 +716,30 @@ export function buildChunkGeometry(
   const z1 = Math.min(z0 + CHUNK_SIZE, chunkEnd(world, 'z'));
   const [yFrom, yTo] = chunkLayerRange(world, cx, cz);
   const solid = ao && yTo > yFrom ? occluderGrid(world, x0, z0, x1, z1, yFrom, yTo) : undefined;
+  // The chunk's blocks with a one-cell border, read once (REQ-082): most
+  // solid cells are inside and are skipped after six array reads.
+  const ids = yTo > yFrom ? blockGrid(world, x0, z0, x1, z1, yFrom, yTo) : null;
   for (let y = yFrom; y < yTo; y++) {
     for (let z = z0; z < z1; z++) {
       for (let x = x0; x < x1; x++) {
-        const id = getBlock(world, x, y, z);
+        const id = ids!.at(x, y, z);
         if (!isSolid(id)) continue;
+        const slope = isSlope(id) && !isSlopeTop(id);
+        if (
+          !slope &&
+          ids!.covers(x + 1, y, z) &&
+          ids!.covers(x - 1, y, z) &&
+          ids!.covers(x, y + 1, z) &&
+          ids!.covers(x, y - 1, z) &&
+          ids!.covers(x, y, z + 1) &&
+          ids!.covers(x, y, z - 1)
+        ) {
+          continue;
+        }
         const shape = getShape(world, x, y, z);
-        if (isSlope(id) && !isSlopeTop(id)) {
+        // This cell's piece, read once for all its seam edges (REQ-082).
+        let own: ReturnType<typeof pieceAt> | undefined;
+        if (slope) {
           // Slope bricks are drawn whole from their lowest layer (REQ-041);
           // their top row of studs is drawn like a brick.
           const [from, to] = cellLayers(id, shape, y, n);
@@ -675,6 +750,7 @@ export function buildChunkGeometry(
           const face = FACES[fi]!;
           const [nx, ny, nz] = face.normal;
           const seeThrough = id === BLOCK_IDS.fence || id === BLOCK_IDS.glass;
+          if (ids!.covers(x + nx, y + ny, z + nz)) continue;
           if (hidesFace(world, x + nx, y + ny, z + nz, face.normal, seeThrough ? id : -1)) continue;
           // Texture coordinates per edge: the seam border shows only where
           // the neighbor cell belongs to another piece (REQ-029), and a
@@ -683,11 +759,22 @@ export function buildChunkGeometry(
           const [from, to] = cellLayers(id, shape, y, n);
           const span = to - from + 1;
           const offset = y - from;
-          const cell = [x, y, z] as const;
           const edge = (axis: number, dir: number): number => {
-            const other = [x, y, z];
-            other[axis] = other[axis]! + dir;
-            return samePiece(world, cell, other as [number, number, number], n)
+            if (own === undefined) own = pieceAt(world, x, y, z, n);
+            if (own === null) return UV_INSET;
+            const other = pieceAt(
+              world,
+              axis === 0 ? x + dir : x,
+              axis === 1 ? y + dir : y,
+              axis === 2 ? z + dir : z,
+              n,
+            );
+            // As samePiece: the same piece of the same material.
+            return other !== null &&
+              materialOf(other.id) === materialOf(own.id) &&
+              other.x === own.x &&
+              other.y === own.y &&
+              other.z === own.z
               ? UV_NO_SEAM
               : UV_INSET;
           };

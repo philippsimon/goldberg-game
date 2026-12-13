@@ -1464,6 +1464,11 @@ async function main(): Promise<void> {
       })),
     /** Triangles drawn last frame and geometry in view (REQ-031). */
     getViewDistance: () => game.scene.fogEnd,
+    /** Chunks near the player still drawn coarse (REQ-082). */
+    nearGaps: (radius: number) => {
+      const p = game.getPlayer();
+      return game.renderer.nearGaps(p.x, p.z, radius);
+    },
     getRenderStats: () => ({
       drawnTriangles: game.scene.getActiveIndices() / 3,
       activeMeshes: game.scene.getActiveMeshes().length,
