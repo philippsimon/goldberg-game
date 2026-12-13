@@ -48,6 +48,12 @@ The button in the top left corner (or `F`) switches to fullscreen
 ([REQ-035](docs/requirements/REQ-035.md)). iPhone Safari cannot show web
 pages in fullscreen; add the game to the home screen instead (Share → Add
 to Home Screen), and it then opens without Safari's bars.
+The house button beside it goes back to the main menu. The main menu
+shows the version and build date and offers a newer version when one is
+published; group games need the same version for everyone
+([REQ-074](docs/requirements/REQ-074.md)). Raise `version` in
+`package.json` before every push (`npm version patch
+--no-git-tag-version`).
 `V` (or the camera button on touch screens) switches between first person
 and the camera behind your teddy ([REQ-057](docs/requirements/REQ-057.md)).
 Phones start with the low graphics quality
