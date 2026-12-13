@@ -33,14 +33,30 @@ test('a throw hits a teddy in its path and nobody behind a wall (REQ-062)', () =
   assert.equal(fly(world, [teddy]).kind, 'block');
 });
 
-test('leaves and water do not stop a throw', () => {
+test('water does not stop a throw', () => {
   const world = createWorld(64, 64, 60, 1);
-  for (let x = -5; x <= 5; x++) for (let y = 0; y < 60; y++) setBlock(world, x, y, 5, BLOCK_IDS.leaves);
+  for (let x = -5; x <= 5; x++) for (let y = 0; y < 60; y++) setBlock(world, x, y, 5, BLOCK_IDS.water);
   // Ground far below catches it eventually.
   for (let x = -32; x < 32; x++) for (let z = -32; z < 32; z++) setBlock(world, x, 0, z, BLOCK_IDS.grass);
   const b = fly(world, [], [0, -0.7, 1]);
   assert.equal(b.kind, 'block');
   assert.ok(b.z > 6 && b.y < 2 * PLATE_HEIGHT);
+});
+
+test('bushes and tree crowns stop a throw; it stays on top or falls beside (REQ-073)', () => {
+  const world = createWorld(64, 64, 80, 1);
+  for (let x = -32; x < 32; x++) for (let z = -32; z < 32; z++) setBlock(world, x, 0, z, BLOCK_IDS.grass);
+  // A high hedge of leaves 5 to 7 studs ahead, 59 plates high.
+  for (let x = -5; x <= 5; x++) for (let z = 5; z <= 7; z++) for (let y = 1; y <= 59; y++) setBlock(world, x, y, z, BLOCK_IDS.leaves);
+  const b = fly(world, [], [0, -0.7, 1]);
+  assert.equal(b.kind, 'block');
+  assert.ok(Math.abs(b.z - 5) < 0.5, `burst at the bush, z ${b.z}`);
+  // From the side: the tile falls in front of the bush onto the grass.
+  const side = tileCell(world, b.kind === 'block' ? b.air : [], 'summer')!;
+  assert.equal(side[1], 1);
+  assert.ok(side[2] < 5);
+  // From above: it stays on top of the bush.
+  assert.deepEqual(tileCell(world, [0.5, 60.3 * PLATE_HEIGHT, 6.5], 'winter'), [0, 60, 6]);
 });
 
 test('throws wait for the pause', () => {

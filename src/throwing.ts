@@ -85,7 +85,7 @@ export function stepProjectile(p: Projectile, dt: number, world: VoxelWorld, tar
       if (hitsTeddy(p.x, p.y, p.z, t)) return { kind: 'player', id: t.id, x: p.x, y: p.y, z: p.z };
     }
     const cell = getBlock(world, Math.floor(p.x), Math.floor(p.y / PLATE_HEIGHT), Math.floor(p.z));
-    if (blocksMovement(cell)) return { kind: 'block', x: p.x, y: p.y, z: p.z, air: before };
+    if (stopsThrow(cell)) return { kind: 'block', x: p.x, y: p.y, z: p.z, air: before };
     if (p.age >= MAX_FLIGHT || p.y < -10) return { kind: 'gone', x: p.x, y: p.y, z: p.z };
   }
   return null;
@@ -110,9 +110,17 @@ function drop(world: VoxelWorld, x: number, y: number, z: number): [number, numb
   return y > 0 ? [x, y, z] : null;
 }
 
-/** Whether a tile can lie on this block: a flat solid top. */
+/**
+ * Whether a throw bursts on this block: everything solid, and bushes and
+ * tree crowns too (owner request 2026-12-13); water lets it through.
+ */
+export function stopsThrow(id: number): boolean {
+  return blocksMovement(id) || id === BLOCK_IDS.leaves;
+}
+
+/** Whether a tile can lie on this block: a flat top, leaves included. */
 function holds(id: number): boolean {
-  return !isSlope(id) && blocksMovement(id);
+  return !isSlope(id) && stopsThrow(id);
 }
 
 /** Water landing on water flows to the nearest free spot beside it. */
@@ -162,7 +170,8 @@ function settleSnow(world: VoxelWorld, cell: [number, number, number]): [number,
  * from, fallen onto the surface below it (a wall hit falls to the
  * ground). Water on water spreads to the nearest free spot; snow slides
  * off a pile with steps above SNOW_STEP. Null where nothing can lie
- * (slopes, leaves, nothing below).
+ * (slopes, nothing below). A hit on a bush or a tree crown from above
+ * stays on top of it; one from the side falls beside it to the ground.
  */
 export function tileCell(world: VoxelWorld, air: readonly number[], kind: Season = 'summer'): [number, number, number] | null {
   const x = Math.floor(air[0]!);
