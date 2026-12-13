@@ -127,16 +127,19 @@ export class TouchControls {
       }
       knob.style.transform = `translate(${dx}px, ${dy}px)`;
     };
-    const release = (e: PointerEvent): void => {
-      if (e.pointerId !== this.stickPointer) return;
+    const reset = (): void => {
       this.stickPointer = null;
       this.mx = 0;
       this.mz = 0;
       knob.style.transform = '';
     };
+    const release = (e: PointerEvent): void => {
+      if (e.pointerId === this.stickPointer) reset();
+    };
     stick.addEventListener('pointerdown', (e) => {
       e.preventDefault();
-      if (this.stickPointer !== null) return;
+      // A new finger on the stick: the old one is gone even if its end
+      // never arrived (REQ-090), so the stick follows the new one.
       this.stickPointer = e.pointerId;
       capture(stick, e.pointerId);
       move(e);
@@ -146,6 +149,21 @@ export class TouchControls {
     });
     stick.addEventListener('pointerup', release);
     stick.addEventListener('pointercancel', release);
+    // The finger's end may arrive elsewhere when the capture failed or
+    // was lost (REQ-090): listen on the whole page too.
+    stick.addEventListener('lostpointercapture', release);
+    window.addEventListener('pointerup', release, true);
+    window.addEventListener('pointercancel', release, true);
+    // No finger left on the screen, or the page in the background: let go.
+    const noFingers = (e: TouchEvent): void => {
+      if (e.touches.length === 0) reset();
+    };
+    window.addEventListener('touchend', noFingers, { capture: true, passive: true });
+    window.addEventListener('touchcancel', noFingers, { capture: true, passive: true });
+    window.addEventListener('blur', reset);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'visible') reset();
+    });
   }
 
   private bindButton(button: HTMLElement): void {
