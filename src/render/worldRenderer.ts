@@ -99,14 +99,18 @@ export function meshFrom(
 function plainMeshFrom(name: string, geo: ChunkGeometry, material: StandardMaterial, scene: Scene): Mesh {
   const mesh = new Mesh(name, scene);
   const data = new VertexData();
-  data.positions = geo.positions;
-  data.normals = geo.normals;
-  data.uvs = geo.uvs;
-  data.indices = geo.indices;
+  // Typed arrays: half the memory of number arrays (REQ-089).
+  data.positions = new Float32Array(geo.positions);
+  data.normals = new Float32Array(geo.normals);
+  data.uvs = new Float32Array(geo.uvs);
+  data.indices = geo.positions.length / 3 < 65536 ? new Uint16Array(geo.indices) : new Uint32Array(geo.indices);
   // Corner shading (REQ-077) as vertex colours.
-  if (geo.colors) data.colors = geo.colors;
+  if (geo.colors) data.colors = new Float32Array(geo.colors);
   data.applyToMesh(mesh);
-  if (geo.lift) mesh.setVerticesData(STUD_LIFT_ATTRIBUTE, geo.lift, false, 1);
+  if (geo.lift) mesh.setVerticesData(STUD_LIFT_ATTRIBUTE, new Float32Array(geo.lift), false, 1);
+  // The graphics card holds the vertices; no copy stays in memory
+  // (REQ-089). After a lost graphics context, rebuildAll() makes them anew.
+  mesh.geometry?.clearCachedData();
   mesh.material = material;
   mesh.isPickable = false;
   mesh.doNotSyncBoundingInfo = true;
@@ -722,6 +726,26 @@ export class WorldRenderer {
     m.x = x;
     m.z = z;
     m.t = now;
+  }
+
+  /**
+   * Drop every built mesh so update() builds them again, e.g. after the
+   * graphics context was lost: meshes keep no copy of their vertices
+   * (REQ-089).
+   */
+  rebuildAll(): void {
+    for (const m of this.near.values()) m?.dispose();
+    this.near.clear();
+    for (const m of this.studs.values()) m?.dispose();
+    this.studs.clear();
+    for (const d of this.duploStuds.values()) d.mesh?.dispose();
+    this.duploStuds.clear();
+    for (const L of this.levels) {
+      for (const t of L.tiles.values()) t.mesh?.dispose();
+      L.tiles.clear();
+      L.dirty.clear();
+    }
+    this.restyle = [];
   }
 
   /** Build all near chunks again, nearest last-in first (REQ-080). */

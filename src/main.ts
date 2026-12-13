@@ -1308,6 +1308,9 @@ async function main(): Promise<void> {
     winter ? 'winter' : 'summer',
   );
   gameRef = game;
+  // World meshes keep no copy of their vertices (REQ-089): after a lost
+  // graphics context (e.g. an iPhone app switch) they are built anew.
+  engine.onContextRestoredObservable.add(() => game.renderer.rebuildAll());
   // Remove the loading screen once the first frame is on screen.
   void nextPaint().then(hideLoading);
   const locked = (): boolean => document.pointerLockElement === canvas;
@@ -1596,6 +1599,11 @@ async function main(): Promise<void> {
       activeMeshes: game.scene.getActiveMeshes().length,
       fps: Math.round(engine.getFps()),
       quality,
+      // Scene objects, to spot leaks while playing for long.
+      meshes: game.scene.meshes.length,
+      geometries: game.scene.geometries.length,
+      materials: game.scene.materials.length,
+      textures: game.scene.textures.length,
       ...game.renderer.stats(),
     }),
     getWorldInfo: () => ({
