@@ -81,7 +81,9 @@ test('a compiled area follows the terrain with whole dirt bricks below', () => {
   assert.ok(Math.abs(rise - steps * METERS_PER_STUD) < 2 * plate, `${rise}`);
   const t = topAt(0);
   assert.equal(getBlock(world, 0, t - 1, 0), BLOCK_IDS.sand);
-  assert.equal(getBlock(world, 0, t - 2, 0), BLOCK_IDS.earth);
+  // Sand lies on at least two more sand plates, no earth (REQ-028).
+  assert.equal(getBlock(world, 0, t - 2, 0), BLOCK_IDS.sand);
+  assert.equal(getBlock(world, 0, t - 3, 0), BLOCK_IDS.sand);
   assert.equal(getBlock(world, 0, 0, 0), BLOCK_IDS.dirt);
   // The highest dirt brick is whole: no surface plate cuts it.
   let y = t - 1;

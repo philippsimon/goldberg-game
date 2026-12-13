@@ -177,7 +177,8 @@ export const KIND_BLOCK: Partial<Record<FeatureKind, BlockName>> = {
 /** Plates under each surface (REQ-028). */
 const UNDERLAY: Partial<Record<BlockName, BlockName>> = {
   grass: 'earth',
-  sand: 'earth',
+  // Sand goes at least two plates deep (owner 2026-12-13, REQ-028).
+  sand: 'sand',
   street: 'gravel',
   paved: 'gravel',
   sport: 'gravel',
