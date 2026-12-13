@@ -10,6 +10,8 @@ export interface DebugStats {
   minFps?: number | null;
   /** Average frames per second the automatic quality judges (REQ-070). */
   avgFps?: number | null;
+  /** Player position: x and z in studs from the map centre, y in plates. */
+  position?: { x: number; y: number; z: number };
   /** The slowest frame of the last 60 seconds and its biggest parts. */
   slowest?: string;
 }
@@ -35,5 +37,8 @@ export function formatDebugStats(s: DebugStats): string {
     `${tris} tris`,
     `studs ${s.studChunks} chunks`,
     `quality ${s.quality}`,
+    ...(s.position
+      ? [`pos x ${Math.round(s.position.x)} z ${Math.round(s.position.z)} y ${Math.round(s.position.y)}`]
+      : []),
   ].join('\n');
 }

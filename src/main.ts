@@ -1264,6 +1264,10 @@ async function main(): Promise<void> {
       quality,
       minFps: frameStats.minFps(),
       avgFps: auto.averageFps(),
+      position: (() => {
+        const p = game.getPlayer();
+        return { x: p.x, y: p.y / PLATE_HEIGHT, z: p.z };
+      })(),
       slowest: formatSlowest(frameStats.slowest()),
     });
   };
