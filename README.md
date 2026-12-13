@@ -67,6 +67,8 @@ on lawns, trees and flat roofs ([REQ-064](docs/requirements/REQ-064.md));
 plates; default 1/6), and in group games the server sets it for everyone,
 for example `SNOW=1.5 npm run server`
 ([REQ-071](docs/requirements/REQ-071.md)).
+Walking on a named street shows its name at the bottom of the screen
+until you leave it ([REQ-072](docs/requirements/REQ-072.md)).
 `?season=summer` or `?season=winter` picks the season by hand (winter
 also preselects the snowball battle).
 
