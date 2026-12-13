@@ -992,12 +992,14 @@ function startMenu(game: Game, season: Season, settings: Settings, onSettings: (
     }, 5000);
     let session: Session | null = null;
     let client: NetClient;
-    try {
-      client = await NetClient.connect(
+    const open = () =>
+      NetClient.connect(
         url,
         (msg) => session?.handle(msg),
         () => session?.lost(),
       );
+    try {
+      client = await open();
     } catch {
       window.clearTimeout(waking);
       menu.showStart(
@@ -1007,7 +1009,7 @@ function startMenu(game: Game, season: Season, settings: Settings, onSettings: (
       return;
     }
     window.clearTimeout(waking);
-    session = new Session(game, menu, client, (message) => menu.showStart(handlers, message), back);
+    session = new Session(game, menu, client, (message) => menu.showStart(handlers, message), back, open);
     client.send(first);
   };
   menu.showStart(handlers);

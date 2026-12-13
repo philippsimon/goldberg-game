@@ -12,6 +12,12 @@ export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 8;
 export const MIN_MINUTES = 5;
 export const MAX_MINUTES = 10;
+/**
+ * How long (ms) a player whose connection dropped keeps their place, so
+ * the game can reconnect, e.g. after sharing the link in another app
+ * (REQ-086).
+ */
+export const RESUME_GRACE_MS = 120_000;
 
 export type { Season } from '../season.ts';
 
@@ -74,6 +80,8 @@ export type ClientMessage =
   /** `version`: the app version (REQ-074); everyone in a game has the same. */
   | { t: 'create'; maxPlayers: number; minutes: number; season: Season; version?: string }
   | { t: 'join'; code: string; version?: string }
+  /** Back into a game after a dropped connection (REQ-086). */
+  | { t: 'resume'; code: string; token: string }
   | { t: 'start' }
   | { t: 'pos'; pose: Pose }
   | { t: 'edit'; edit: Edit }
@@ -97,8 +105,10 @@ export type ServerMessage =
       edits: Edit[];
       /** Milliseconds left when the round is running. */
       remaining: number | null;
+      /** Secret for `resume` (REQ-086); only this player gets it. */
+      token: string;
     }
-  | { t: 'error'; reason: JoinError | 'not-host' | 'too-few' }
+  | { t: 'error'; reason: JoinError | 'not-host' | 'too-few' | 'gone' }
   | { t: 'players'; players: PlayerInfo[] }
   | { t: 'started'; remaining: number }
   | { t: 'pos'; id: number; pose: Pose }

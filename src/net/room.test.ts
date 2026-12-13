@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { newCode, ranking, validCode } from './protocol.ts';
+import { newCode, RESUME_GRACE_MS, ranking, validCode } from './protocol.ts';
 import { type Outgoing, Rooms } from './room.ts';
 
 const joinedCode = (out: Outgoing[]): string => {
@@ -83,8 +83,53 @@ test('when the creator leaves another player can start', () => {
   const code = joinedCode(rooms.handle(1, { t: 'create', maxPlayers: 4, minutes: 5, season: 'summer' }));
   rooms.handle(2, { t: 'join', code });
   rooms.handle(3, { t: 'join', code });
-  rooms.disconnect(1);
+  rooms.handle(1, { t: 'leave' });
   assert.equal(rooms.handle(2, { t: 'start' })[0]!.msg.t, 'started');
+});
+
+test('a dropped player keeps their place and can come back (REQ-086)', () => {
+  let now = 0;
+  let n = 0;
+  const rooms = new Rooms(() => now, Math.random, undefined, () => `secret${++n}`);
+  const created = rooms.handle(1, { t: 'create', maxPlayers: 4, minutes: 5, season: 'winter' });
+  const code = joinedCode(created);
+  const first = created[0]!.msg;
+  assert.ok(first.t === 'joined' && first.token === 'secret1');
+  rooms.handle(2, { t: 'join', code });
+  rooms.handle(1, { t: 'start' });
+  rooms.handle(1, { t: 'hit', target: 2 });
+  // The host's connection drops (e.g. switching apps to share the link).
+  assert.deepEqual(rooms.disconnect(1), [], 'nobody is told yet');
+  assert.deepEqual(rooms.handle(5, { t: 'resume', code, token: 'wrong' }), [{ to: 5, msg: { t: 'error', reason: 'gone' } }]);
+  now = 60_000;
+  rooms.handle(2, { t: 'edit', edit: { op: 'break', x: 1, y: 2, z: 3 } });
+  const back = rooms.handle(7, { t: 'resume', code, token: 'secret1' });
+  const joined = back[0]!.msg;
+  assert.equal(back[0]!.to, 7);
+  assert.ok(joined.t === 'joined');
+  assert.equal(joined.you, 7);
+  assert.equal(joined.token, 'secret1');
+  assert.equal(joined.edits.length, 1, 'gets the edits made meanwhile');
+  assert.equal(joined.remaining, 4 * 60_000);
+  const me = joined.players.find((p) => p.id === 7)!;
+  assert.ok(me.host && me.hits === 1 && me.slot === 0, 'same colour, host role and hits');
+  assert.ok(back.some((o) => o.to === 2 && o.msg.t === 'left' && o.msg.id === 1), 'the others swap the teddy');
+  assert.equal(rooms.handle(7, { t: 'hit', target: 2 })[0]!.msg.t, 'hit', 'plays on under the new connection');
+});
+
+test('a dropped player who does not come back leaves after the grace time (REQ-086)', () => {
+  let now = 0;
+  const rooms = new Rooms(() => now);
+  const code = joinedCode(rooms.handle(1, { t: 'create', maxPlayers: 4, minutes: 5, season: 'summer' }));
+  rooms.handle(2, { t: 'join', code });
+  rooms.handle(3, { t: 'join', code });
+  rooms.disconnect(1);
+  now = RESUME_GRACE_MS - 1;
+  assert.deepEqual(rooms.tick(), []);
+  now = RESUME_GRACE_MS;
+  const out = rooms.tick();
+  assert.ok(out.some((o) => o.to === 2 && o.msg.t === 'left' && o.msg.id === 1));
+  assert.equal(rooms.handle(2, { t: 'start' })[0]!.msg.t, 'started', 'another player became host');
 });
 
 test('every player of a game gets the same snow amount (REQ-071)', () => {

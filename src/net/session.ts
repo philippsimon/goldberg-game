@@ -16,6 +16,7 @@ import {
   type JoinError,
   type PlayerInfo,
   type Pose,
+  RESUME_GRACE_MS,
   type Season,
   type ServerMessage,
   TEDDY_COLORS,
@@ -47,6 +48,8 @@ export interface SessionGame {
 const POSE_RATE = 10;
 /** A jump this far (studs) is a teleport: no gliding. */
 const SNAP_DISTANCE = 30;
+/** Pause between reconnection attempts (REQ-086). */
+const RETRY_MS = 2000;
 
 const JOIN_ERRORS: Record<JoinError, string> = {
   unknown: 'Diesen Code gibt es nicht. / There is no game with this code.',
@@ -85,23 +88,47 @@ export class Session {
   private poseTimer = 0;
   private hudTimer = 0;
   private ended = false;
+  /** Resume secret from the server (REQ-086). */
+  private token = '';
+  /** Edits of the round this game has, to catch up after a reconnect. */
+  private knownEdits = 0;
+  /** Give up reconnecting after this time (performance.now), 0 = connected. */
+  private reconnectUntil = 0;
+  private retryTimer = 0;
+  private retrying = false;
 
   constructor(
     private readonly game: SessionGame,
     private readonly menu: Menu,
-    private readonly client: NetClient,
+    private client: NetClient,
     /** Joining failed: back to the start menu with a message. */
     private readonly onFail: (message: string) => void,
     /** After the ranking or a lost connection. */
     private readonly onBack: () => void,
+    /** A new connection to the same server, for reconnecting (REQ-086). */
+    private readonly reopen: () => Promise<NetClient>,
   ) {
     const h = game.hooks;
     h.targets = () => this.targets();
     h.canThrow = () => true;
-    h.onThrow = (t) => client.send({ t: 'throw', throw: t });
-    h.onHit = (target) => client.send({ t: 'hit', target });
-    h.onEdit = (edit) => client.send({ t: 'edit', edit });
+    h.onThrow = (t) => this.client.send({ t: 'throw', throw: t });
+    h.onHit = (target) => this.client.send({ t: 'hit', target });
+    h.onEdit = (edit) => {
+      this.knownEdits++;
+      this.client.send({ t: 'edit', edit });
+    };
     h.frame = (dt) => this.frame(dt);
+    // Back in the app (e.g. after sharing the link): a connection the
+    // phone closed meanwhile is noticed and restored at once (REQ-086).
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'visible' || this.ended) return;
+      if (this.reconnectUntil) this.retry(0);
+      else if (!this.client.open) this.lost();
+    });
+    // Leaving the page for good frees the place right away.
+    window.addEventListener('pagehide', (e) => {
+      if (!e.persisted && !this.ended) this.client.send({ t: 'leave' });
+    });
   }
 
   private targets(): Target[] {
@@ -113,24 +140,88 @@ export class Session {
     return out;
   }
 
-  /** The connection closed. */
+  /**
+   * The connection closed. In a game the session reconnects and takes
+   * its place back while the server keeps it (REQ-086).
+   */
   lost(): void {
-    if (this.ended) return;
+    // A stale connection closing late does not matter once a new one runs.
+    if (this.ended || this.client.open) return;
+    if (!this.token) {
+      this.fail();
+      return;
+    }
+    if (!this.reconnectUntil) {
+      this.reconnectUntil = performance.now() + RESUME_GRACE_MS - 5000;
+      this.menu.hideHud();
+      document.exitPointerLock?.();
+      this.menu.showMessage('Verbindung unterbrochen, verbinde neu … / Connection lost, reconnecting …', () => {
+        this.ended = true;
+        window.clearTimeout(this.retryTimer);
+        this.client.close();
+        this.onBack();
+      });
+    }
+    this.retry(RETRY_MS / 2);
+  }
+
+  private fail(): void {
     this.ended = true;
+    window.clearTimeout(this.retryTimer);
     this.menu.hideHud();
     document.exitPointerLock?.();
     this.menu.showMessage('Verbindung zum Server verloren. / Lost the connection to the server.', this.onBack);
   }
 
+  private retry(delay: number): void {
+    window.clearTimeout(this.retryTimer);
+    this.retryTimer = window.setTimeout(() => void this.tryResume(), delay);
+  }
+
+  private async tryResume(): Promise<void> {
+    if (this.ended || this.retrying || !this.reconnectUntil) return;
+    if (performance.now() > this.reconnectUntil) {
+      this.fail();
+      return;
+    }
+    this.retrying = true;
+    try {
+      const client = await this.reopen();
+      if (this.ended) {
+        client.close();
+        return;
+      }
+      this.client.close();
+      this.client = client;
+      client.send({ t: 'resume', code: this.code, token: this.token });
+    } catch {
+      this.retry(RETRY_MS);
+    } finally {
+      this.retrying = false;
+    }
+  }
+
   handle(msg: ServerMessage): void {
     switch (msg.t) {
       case 'error':
+        if (msg.reason === 'gone') {
+          // The game ended or the place expired meanwhile (REQ-086).
+          this.client.close();
+          this.fail();
+          return;
+        }
         if (!this.code) {
           this.client.close();
           this.onFail(msg.reason in JOIN_ERRORS ? JOIN_ERRORS[msg.reason as JoinError] : '');
         }
         return;
       case 'joined':
+        if (this.reconnectUntil) {
+          this.resumed(msg);
+          return;
+        }
+        this.token = msg.token;
+        this.knownEdits = msg.edits.length;
         this.you = msg.you;
         this.code = msg.code;
         this.maxPlayers = msg.maxPlayers;
@@ -163,6 +254,7 @@ export class Session {
         return;
       }
       case 'edit':
+        this.knownEdits++;
         this.game.applyEdit(msg.edit);
         return;
       case 'throw':
@@ -195,6 +287,21 @@ export class Session {
         this.menu.showRanking(msg.ranking, this.you, this.onBack);
         return;
     }
+  }
+
+  /** Back in the game after a reconnect (REQ-086). */
+  private resumed(msg: Extract<ServerMessage, { t: 'joined' }>): void {
+    this.reconnectUntil = 0;
+    window.clearTimeout(this.retryTimer);
+    this.you = msg.you;
+    // Bricks built and broken while away.
+    for (const e of msg.edits.slice(this.knownEdits)) this.game.applyEdit(e);
+    this.knownEdits = msg.edits.length;
+    if (msg.remaining !== null) {
+      this.endsAt = performance.now() + msg.remaining;
+      this.menu.hide();
+    }
+    this.setPlayers(msg.players);
   }
 
   private setPlayers(players: PlayerInfo[]): void {

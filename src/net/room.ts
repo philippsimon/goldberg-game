@@ -15,6 +15,7 @@ import {
   newCode,
   type PlayerInfo,
   ranking,
+  RESUME_GRACE_MS,
   type Season,
   type ServerMessage,
   validCode,
@@ -38,6 +39,10 @@ interface Game {
   edits: Edit[];
   /** Round end time (ms) once started. */
   endsAt: number | null;
+  /** Resume secret of each player (REQ-086). */
+  tokens: Map<number, string>;
+  /** Players whose connection dropped, and since when (REQ-086). */
+  away: Map<number, number>;
 }
 
 /** Most edits kept per round, so a game cannot grow without bound. */
@@ -53,6 +58,8 @@ export class Rooms {
     private random: () => number = Math.random,
     /** Snow amount for new games (REQ-071), e.g. from the weather later. */
     private snow: () => number = () => SNOW_SHARE,
+    /** Unguessable resume secrets (REQ-086). */
+    private token: () => string = () => globalThis.crypto.randomUUID(),
   ) {}
 
   get gameCount(): number {
@@ -71,7 +78,19 @@ export class Rooms {
         const code = newCode((c) => this.games.has(c), this.random);
         const snow = clampSnow(this.snow());
         const version = typeof msg.version === 'string' ? msg.version.slice(0, 32) : '';
-        const g: Game = { code, maxPlayers, minutes, season, snow, version, players: [], edits: [], endsAt: null };
+        const g: Game = {
+          code,
+          maxPlayers,
+          minutes,
+          season,
+          snow,
+          version,
+          players: [],
+          edits: [],
+          endsAt: null,
+          tokens: new Map(),
+          away: new Map(),
+        };
         this.games.set(code, g);
         return this.add(g, client, true);
       }
@@ -84,6 +103,13 @@ export class Rooms {
         if (g.endsAt !== null) return [{ to: client, msg: { t: 'error', reason: 'started' } }];
         if (g.players.length >= g.maxPlayers) return [{ to: client, msg: { t: 'error', reason: 'full' } }];
         return this.add(g, client, false);
+      }
+      case 'resume': {
+        if (game) return [];
+        const g = typeof msg.code === 'string' ? this.games.get(msg.code) : undefined;
+        const old = g && [...g.tokens].find(([, token]) => token === msg.token)?.[0];
+        if (!g || old === undefined) return [{ to: client, msg: { t: 'error', reason: 'gone' } }];
+        return this.resume(g, old, client);
       }
       case 'start': {
         if (!game || game.endsAt !== null) return [];
@@ -114,17 +140,49 @@ export class Rooms {
         by.hits++;
         return this.all(game, { t: 'hit', by: client, target: target.id, hits: by.hits });
       }
-      case 'leave':
-        return this.disconnect(client);
+      case 'leave': {
+        if (!game) return [];
+        this.gameOf.delete(client);
+        return this.remove(game, client);
+      }
     }
     return [];
   }
 
-  /** A client went away. */
+  /**
+   * A connection dropped: the player keeps their place for
+   * RESUME_GRACE_MS so the game can reconnect (REQ-086).
+   */
   disconnect(client: number): Outgoing[] {
     const game = this.gameOf.get(client);
     if (!game) return [];
     this.gameOf.delete(client);
+    game.away.set(client, this.now());
+    return [];
+  }
+
+  /** Back in after a dropped connection, under the new connection id. */
+  private resume(g: Game, old: number, client: number): Outgoing[] {
+    // The old connection may not have been noticed as closed yet.
+    this.gameOf.delete(old);
+    g.away.delete(old);
+    const player = g.players.find((p) => p.id === old)!;
+    player.id = client;
+    const token = g.tokens.get(old)!;
+    g.tokens.delete(old);
+    g.tokens.set(client, token);
+    this.gameOf.set(client, g);
+    return [
+      { to: client, msg: this.joinedMessage(g, client) },
+      ...this.others(g, client, { t: 'left', id: old }),
+      ...this.others(g, client, { t: 'players', players: g.players }),
+    ];
+  }
+
+  /** A player leaves the game for good. */
+  private remove(game: Game, client: number): Outgoing[] {
+    game.tokens.delete(client);
+    game.away.delete(client);
     const wasHost = game.players.find((p) => p.id === client)?.host ?? false;
     game.players = game.players.filter((p) => p.id !== client);
     if (game.players.length === 0) {
@@ -140,6 +198,11 @@ export class Rooms {
   tick(): Outgoing[] {
     const out: Outgoing[] = [];
     for (const game of [...this.games.values()]) {
+      // Players who did not come back in time leave (REQ-086).
+      for (const [id, since] of [...game.away]) {
+        if (this.now() - since >= RESUME_GRACE_MS) out.push(...this.remove(game, id));
+      }
+      if (!this.games.has(game.code)) continue;
       if (game.endsAt === null || this.now() < game.endsAt) continue;
       out.push(...this.all(game, { t: 'ended', ranking: ranking(game.players) }));
       // The round is over: its bricks and players are forgotten.
@@ -154,25 +217,28 @@ export class Rooms {
     let slot = 0;
     while (used.has(slot)) slot++;
     g.players.push({ id: client, slot, hits: 0, host });
+    g.tokens.set(client, this.token());
     this.gameOf.set(client, g);
     return [
-      {
-        to: client,
-        msg: {
-          t: 'joined',
-          code: g.code,
-          you: client,
-          maxPlayers: g.maxPlayers,
-          minutes: g.minutes,
-          season: g.season,
-          snow: g.snow,
-          players: g.players,
-          edits: g.edits,
-          remaining: g.endsAt === null ? null : Math.max(0, g.endsAt - this.now()),
-        },
-      },
+      { to: client, msg: this.joinedMessage(g, client) },
       ...this.others(g, client, { t: 'players', players: g.players }),
     ];
+  }
+
+  private joinedMessage(g: Game, client: number): ServerMessage {
+    return {
+      t: 'joined',
+      code: g.code,
+      you: client,
+      maxPlayers: g.maxPlayers,
+      minutes: g.minutes,
+      season: g.season,
+      snow: g.snow,
+      players: g.players,
+      edits: g.edits,
+      remaining: g.endsAt === null ? null : Math.max(0, g.endsAt - this.now()),
+      token: g.tokens.get(client) ?? '',
+    };
   }
 
   private all(g: Game, msg: ServerMessage): Outgoing[] {
