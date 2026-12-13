@@ -31,6 +31,33 @@ export function connectTimeout(url: string): number {
   return url.startsWith('wss://') ? 90_000 : 5000;
 }
 
+/**
+ * Invitation link to a group game (REQ-085): this page with only the
+ * chosen server kept and `join=<code>`; nothing personal goes into it.
+ */
+export function inviteLink(href: string, code: string): string {
+  const u = new URL(href);
+  const server = u.searchParams.get('server');
+  u.search = '';
+  u.hash = '';
+  if (server) u.searchParams.set('server', server);
+  u.searchParams.set('join', code);
+  return u.toString();
+}
+
+/** The six-digit code of an invitation link (REQ-085), or null. */
+export function joinCodeFrom(search: string): string | null {
+  const code = (new URLSearchParams(search).get('join') ?? '').replace(/\s/g, '');
+  return /^\d{6}$/.test(code) ? code : null;
+}
+
+/** The address without `join=`, so a reload does not join again. */
+export function withoutJoin(href: string): string {
+  const u = new URL(href);
+  u.searchParams.delete('join');
+  return u.toString();
+}
+
 /** Minutes and seconds left, e.g. 4:05 (REQ-065). */
 export function formatTime(ms: number): string {
   const s = Math.max(0, Math.ceil(ms / 1000));

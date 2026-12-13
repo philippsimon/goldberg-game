@@ -15,6 +15,7 @@ import {
   type Season,
   validCode,
 } from './net/protocol.ts';
+import { inviteLink } from './net/client.ts';
 import { currentLang, type Lang, type QualityChoice, type Settings, t, tr } from './settings.ts';
 import { APP_BUILT, APP_VERSION, reloadUrl, versionLabel } from './version.ts';
 
@@ -289,6 +290,29 @@ export class Menu {
     box.append(el('p', 'battleName', battleName(battle)));
     box.append(el('p', undefined, 'Sag deinen Mitspielern diesen Code: / Tell the others this code:'));
     box.append(el('div', 'code', code.replace(/(\d{3})(\d{3})/, '$1 $2')));
+    // An invitation link (REQ-085): the device's share menu, else copied.
+    const link = inviteLink(window.location.href, code);
+    const note = el('p', 'menuHint');
+    const share = button('Link teilen / share link', () => {
+      const text = t(
+        `Spiel mit mir auf dem Goldberg! Code ${code}`,
+        `Play with me on the Goldberg! Code ${code}`,
+      );
+      const copied = () => {
+        note.textContent = t('Link kopiert.', 'Link copied.');
+      };
+      const show = () => {
+        note.textContent = link;
+      };
+      if (typeof navigator.share === 'function') {
+        navigator.share({ title: 'Goldberg', text, url: link }).catch(() => {});
+      } else if (navigator.clipboard) {
+        navigator.clipboard.writeText(link).then(copied, show);
+      } else {
+        show();
+      }
+    });
+    box.append(share, note);
     box.append(
       el(
         'p',

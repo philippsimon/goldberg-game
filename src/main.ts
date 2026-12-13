@@ -34,7 +34,7 @@ import { Menu } from './menu.ts';
 import { frameStats, formatSlowest } from './render/frameStats.ts';
 import { loadSettings, saveSettings, setLang, type Settings, tr } from './settings.ts';
 import { translatePage } from './i18n-dom.ts';
-import { NetClient, serverUrl } from './net/client.ts';
+import { joinCodeFrom, NetClient, serverUrl, withoutJoin } from './net/client.ts';
 import { Session } from './net/session.ts';
 import { decodeOverview, type SurroundingsMeta, TILE_STUDS } from './map/surroundings.ts';
 import { DuploChunks } from './map/duploChunks.ts';
@@ -1011,6 +1011,13 @@ function startMenu(game: Game, season: Season, settings: Settings, onSettings: (
     client.send(first);
   };
   menu.showStart(handlers);
+  // An invitation link (REQ-085) joins its game right away; the code
+  // leaves the address so a reload after the round shows the menu.
+  const invited = joinCodeFrom(window.location.search);
+  if (invited) {
+    window.history.replaceState(null, '', withoutJoin(window.location.href));
+    handlers.join(invited);
+  }
 }
 
 async function main(): Promise<void> {
