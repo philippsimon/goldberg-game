@@ -105,7 +105,9 @@ npm run server   # ws://localhost:8787, games in memory only
 ```
 
 The creator picks 2 to 8 players and 5 to 10 minutes and shares the code;
-others type it in. The creator starts the round with Start. Everyone sees
+others type it in, or open the link from the waiting room's share
+button ([REQ-085](docs/requirements/REQ-085.md)). The creator starts the
+round with Start. Everyone sees
 the others as teddies in their own colour and the bricks they build and
 break. Every hit with a snowball or water bomb counts for the thrower;
 there are no lives, everyone plays until the time is up. Then a
