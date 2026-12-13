@@ -50,6 +50,7 @@ import {
   EYE_HEIGHT,
   pieceOverlapsPlayer,
   type PlayerState,
+  liftOutOfBlocks,
   stepPlayer,
   topSpeed,
   walkVelocity,
@@ -625,6 +626,8 @@ function createGame(
         player = createPlayer(player.x, Math.max(groundTop, 0) * PLATE_HEIGHT, player.z);
         dropPending = false;
       }
+      // Out of snow or bricks that appeared where the player stands.
+      player = liftOutOfBlocks(world, player);
       player = stepPlayer(
         world,
         player,

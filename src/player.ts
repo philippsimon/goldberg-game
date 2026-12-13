@@ -114,6 +114,31 @@ export function blocksPlayer(
   return blocksMovement(getBlock(world, x, y, z));
 }
 
+/**
+ * Lift a player whose feet are inside solid blocks onto them, for example
+ * when snow plates (REQ-071) are laid where the player stands at the
+ * start. Returns the player unchanged when the feet are free.
+ */
+export function liftOutOfBlocks(world: VoxelWorld, p: PlayerState): PlayerState {
+  const e = 1e-3;
+  const x0 = Math.floor(p.x - PLAYER_RADIUS + e);
+  const x1 = Math.floor(p.x + PLAYER_RADIUS - e);
+  const z0 = Math.floor(p.z - PLAYER_RADIUS + e);
+  const z1 = Math.floor(p.z + PLAYER_RADIUS - e);
+  for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) if (!inGrid(world, x, z)) return p;
+  // Feet inside a block anywhere under the body: up a layer at a time.
+  const feetBlocked = (layer: number): boolean => {
+    for (let x = x0; x <= x1; x++) {
+      for (let z = z0; z <= z1; z++) if (blocksPlayer(world, x, layer, z)) return true;
+    }
+    return false;
+  };
+  let layer = Math.floor(p.y / PLATE_HEIGHT + 1e-6);
+  if (layer < 0 || !feetBlocked(layer)) return p;
+  while (layer < world.height && feetBlocked(layer)) layer++;
+  return createPlayer(p.x, layer * PLATE_HEIGHT, p.z);
+}
+
 interface Box {
   minX: number;
   maxX: number;

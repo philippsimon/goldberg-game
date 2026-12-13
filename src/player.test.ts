@@ -19,6 +19,7 @@ import {
   inLeaves,
   inWater,
   LEAVES_FACTOR,
+  liftOutOfBlocks,
   STEP_PLATES,
   stepPlayer,
   WALK_SPEED,
@@ -304,4 +305,23 @@ test('leaves slow the player down (REQ-048)', () => {
   const out = createPlayer(9.5, FLOOR, 1);
   assert.ok(!inLeaves(world, out));
   assert.ok(Math.abs(stepPlayer(world, out, east, 0.1).x - 9.5 - WALK_SPEED * 0.1) < 1e-6, 'full speed');
+});
+
+test('a player in snow plates laid where it stands is lifted on top (REQ-071)', () => {
+  const world = flatWorld();
+  const p = createPlayer(0.5, FLOOR, 0.5);
+  assert.equal(liftOutOfBlocks(world, p), p, 'free feet stay');
+  for (let y = GROUND; y < GROUND + 3; y++) setBlock(world, 0, y, 0, BLOCK_IDS.snow);
+  const lifted = liftOutOfBlocks(world, p);
+  assert.ok(near(lifted.y, FLOOR + 3 * PLATE_HEIGHT), `${lifted.y}`);
+  // Snow only under the edge of the body counts too.
+  const q = createPlayer(1.5, FLOOR, 1.5);
+  assert.ok(near(liftOutOfBlocks(world, q).y, FLOOR + 3 * PLATE_HEIGHT));
+  // Standing right beside a wall does not lift.
+  for (let y = GROUND; y < GROUND + 9; y++) setBlock(world, 5, y, 5, BLOCK_IDS.wall);
+  const w = createPlayer(5 - PLAYER_RADIUS, FLOOR, 5.5);
+  assert.equal(liftOutOfBlocks(world, w), w);
+  // And it can walk on from there.
+  const next = stepPlayer(world, lifted, { vx: 0, vz: 0, jump: false }, 1 / 60);
+  assert.ok(next.y >= lifted.y - 1e-6);
 });
