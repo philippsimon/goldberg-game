@@ -88,6 +88,9 @@ Six gingerbread men roam the school yard
 player, hold them for five seconds and then go for the next one. Five
 hits with snowballs or water bombs break one; a new one comes after 30
 seconds. In group games the host runs them for everyone.
+Every game mode shows points ([REQ-091](docs/requirements/REQ-091.md)):
+one for each hit on a player or a gingerbread man, a bonus point for
+breaking a gingerbread man, and two points less when one holds you.
 `?gingerbread=0` turns them off.
 
 The gear button in the start menu opens the settings
@@ -118,9 +121,9 @@ round with Start. A dropped connection, for example after switching apps
 to share the link, reconnects on its own; the server keeps the player's
 place for two minutes ([REQ-086](docs/requirements/REQ-086.md)). Everyone sees
 the others as teddies in their own colour and the bricks they build and
-break. Every hit with a snowball or water bomb counts for the thrower;
-there are no lives, everyone plays until the time is up. Then a
-ranking shows each player's hits ([REQ-065](docs/requirements/REQ-065.md)).
+break. Every hit with a snowball or water bomb gives the thrower a
+point; there are no lives, everyone plays until the time is up. Then a
+ranking shows each player's points ([REQ-065](docs/requirements/REQ-065.md)).
 There is no chat. A tablet in the same network can join a test server on
 the developer's computer through the game's address there, or with
 `?server=ws://<address>:8787`.
