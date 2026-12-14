@@ -89,7 +89,7 @@ player, hold them for five seconds and then go for the next one. Five
 hits with snowballs or water bombs break one; a new one comes after 30
 seconds. In group games the host runs them for everyone.
 Every game mode shows points ([REQ-091](docs/requirements/REQ-091.md)):
-one for each hit on a player or a gingerbread man, a bonus point for
+two for each hit on a player, one for each hit on a gingerbread man, a bonus point for
 breaking a gingerbread man, and two points less when one holds you.
 `?gingerbread=0` turns them off.
 
@@ -121,8 +121,8 @@ round with Start. A dropped connection, for example after switching apps
 to share the link, reconnects on its own; the server keeps the player's
 place for two minutes ([REQ-086](docs/requirements/REQ-086.md)). Everyone sees
 the others as teddies in their own colour and the bricks they build and
-break. Every hit with a snowball or water bomb gives the thrower a
-point; there are no lives, everyone plays until the time is up. Then a
+break. Every hit on a player with a snowball or water bomb gives the
+thrower two points; there are no lives, everyone plays until the time is up. Then a
 ranking shows each player's points ([REQ-065](docs/requirements/REQ-065.md)).
 There is no chat. A tablet in the same network can join a test server on
 the developer's computer through the game's address there, or with
@@ -141,6 +141,10 @@ For tests over the internet the server can run on Render's free plan
 3. Push or rerun the Pages workflow. The Pages copy then connects to that
    server; `?server=` still overrides it. A sleeping free server takes
    about a minute to wake, and the game says so.
+
+When the game needs a newer server, the waiting room says so
+([REQ-092](docs/requirements/REQ-092.md)); then redeploy the service on
+Render (Manual Deploy) or keep Auto-Deploy on.
 
 A GitHub Actions workflow ([.github/workflows/pages.yml](.github/workflows/pages.yml),
 [REQ-033](docs/requirements/REQ-033.md)) runs all checks and publishes the
