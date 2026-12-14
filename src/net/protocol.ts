@@ -9,6 +9,12 @@ import type { Piece } from '../map/pieces.ts';
 import type { Season } from '../season.ts';
 
 export const DEFAULT_SERVER = 'ws://localhost:8787';
+/**
+ * Version of the messages (REQ-092): raised whenever the server must
+ * change too, so the game can tell when a hosted server is older.
+ * 2: gingerbread men (REQ-087) and points (REQ-091).
+ */
+export const PROTOCOL = 2;
 export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 8;
 export const MIN_MINUTES = 5;
@@ -117,6 +123,8 @@ export type ServerMessage =
       remaining: number | null;
       /** Secret for `resume` (REQ-086); only this player gets it. */
       token: string;
+      /** The server's PROTOCOL (REQ-092); missing on servers before 2. */
+      protocol?: number;
     }
   | { t: 'error'; reason: JoinError | 'not-host' | 'too-few' | 'gone' }
   | { t: 'players'; players: PlayerInfo[] }

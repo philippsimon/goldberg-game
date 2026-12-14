@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { newCode, RESUME_GRACE_MS, ranking, validCode } from './protocol.ts';
+import { newCode, PROTOCOL, RESUME_GRACE_MS, ranking, validCode } from './protocol.ts';
 import { type Outgoing, Rooms } from './room.ts';
 
 const joinedCode = (out: Outgoing[]): string => {
@@ -96,6 +96,7 @@ test('a dropped player keeps their place and can come back (REQ-086)', () => {
   const code = joinedCode(created);
   const first = created[0]!.msg;
   assert.ok(first.t === 'joined' && first.token === 'secret1');
+  assert.equal(first.protocol, PROTOCOL, 'the server says its message version (REQ-092)');
   rooms.handle(2, { t: 'join', code });
   rooms.handle(1, { t: 'start' });
   rooms.handle(1, { t: 'hit', target: 2 });

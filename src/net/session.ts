@@ -17,6 +17,7 @@ import {
   type JoinError,
   type PlayerInfo,
   type Pose,
+  PROTOCOL,
   RESUME_GRACE_MS,
   type Season,
   type ServerMessage,
@@ -114,6 +115,8 @@ export class Session {
   private retrying = false;
   /** Whether this player ran the gingerbread men last frame (REQ-087). */
   private ranMobs = false;
+  /** The server is older than the game (REQ-092). */
+  private outdated = false;
 
   constructor(
     private readonly game: SessionGame,
@@ -261,6 +264,8 @@ export class Session {
           return;
         }
         this.token = msg.token;
+        // An older hosted server (REQ-092): say so in the waiting room.
+        this.outdated = (msg.protocol ?? 1) < PROTOCOL;
         this.knownEdits = msg.edits.length;
         this.you = msg.you;
         this.code = msg.code;
@@ -396,8 +401,17 @@ export class Session {
       }
     }
     if (this.endsAt === null && !this.ended) {
-      this.menu.showWaiting(this.code, this.players, this.you, this.maxPlayers, this.minutes, this.battle, () =>
-        this.client.send({ t: 'start' }),
+      this.menu.showWaiting(
+        this.code,
+        this.players,
+        this.you,
+        this.maxPlayers,
+        this.minutes,
+        this.battle,
+        () => this.client.send({ t: 'start' }),
+        this.outdated
+          ? 'Der Spiele-Server ist älter als das Spiel: Lebkuchenmänner und Punkte funktionieren erst nach einem Neustart des Servers. / The game server is older than the game: gingerbread men and points work only after the server is redeployed.'
+          : undefined,
       );
     } else {
       this.updateHud();

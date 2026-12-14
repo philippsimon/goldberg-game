@@ -285,9 +285,12 @@ export class Menu {
     minutes: number,
     battle: Season,
     onStart: () => void,
+    /** A warning, e.g. an outdated server (REQ-092). */
+    warning?: string,
   ): void {
     const box = this.panel('Warten auf Mitspieler / waiting for players');
     box.append(el('p', 'battleName', battleName(battle)));
+    if (warning) box.append(el('p', 'menuError', tr(warning)));
     box.append(el('p', undefined, 'Sag deinen Mitspielern diesen Code: / Tell the others this code:'));
     box.append(el('div', 'code', code.replace(/(\d{3})(\d{3})/, '$1 $2')));
     // An invitation link (REQ-085): the device's share menu, else copied.

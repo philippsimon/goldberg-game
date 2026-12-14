@@ -16,6 +16,7 @@ import {
   newCode,
   type PlayerInfo,
   POINTS,
+  PROTOCOL,
   ranking,
   RESUME_GRACE_MS,
   type Season,
@@ -268,6 +269,7 @@ export class Rooms {
       edits: g.edits,
       remaining: g.endsAt === null ? null : Math.max(0, g.endsAt - this.now()),
       token: g.tokens.get(client) ?? '',
+      protocol: PROTOCOL,
     };
   }
 
