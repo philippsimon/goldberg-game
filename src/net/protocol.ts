@@ -50,7 +50,8 @@ export interface PlayerInfo {
   id: number;
   /** Colour slot: name and fur colour. */
   slot: number;
-  hits: number;
+  /** Points of the round (REQ-091). */
+  points: number;
   host: boolean;
 }
 
@@ -90,9 +91,11 @@ export type ClientMessage =
   | { t: 'hit'; target: number }
   /** Gingerbread men (REQ-087): the host runs them and sends their states. */
   | { t: 'mobs'; mobs: MobState[] }
-  /** An own throw hit gingerbread man `mob`; the host counts it. */
+  /** An own throw hit gingerbread man `mob`: a point; the host counts the damage. */
   | { t: 'mobhit'; mob: number }
-  /** The host: a gingerbread man holds player `target`. */
+  /** The host: player `by` broke a gingerbread man (bonus point, REQ-091). */
+  | { t: 'mobbroken'; by: number }
+  /** The host: a gingerbread man holds player `target` (minus points, REQ-091). */
   | { t: 'hold'; target: number; seconds: number }
   | { t: 'leave' };
 
@@ -121,11 +124,13 @@ export type ServerMessage =
   | { t: 'pos'; id: number; pose: Pose }
   | { t: 'edit'; id: number; edit: Edit }
   | { t: 'throw'; id: number; throw: Throw }
-  | { t: 'hit'; by: number; target: number; hits: number }
-  | { t: 'ended'; ranking: Array<{ id: number; slot: number; hits: number }> }
+  | { t: 'hit'; by: number; target: number; points: number }
+  | { t: 'ended'; ranking: Array<{ id: number; slot: number; points: number }> }
+  /** A player's points changed (REQ-091). */
+  | { t: 'score'; id: number; points: number }
   | { t: 'left'; id: number }
   | { t: 'mobs'; mobs: MobState[] }
-  | { t: 'mobhit'; mob: number }
+  | { t: 'mobhit'; mob: number; by: number }
   | { t: 'hold'; seconds: number };
 
 /** A random six-digit code not in use (REQ-059). */
@@ -141,9 +146,15 @@ export function validCode(code: string): boolean {
   return /^\d{6}$/.test(code);
 }
 
-/** Players sorted for the ranking: most hits first (REQ-065). */
-export function ranking(players: readonly PlayerInfo[]): Array<{ id: number; slot: number; hits: number }> {
+/**
+ * Points (REQ-091): a hit on a player or a gingerbread man, a bonus for
+ * breaking one, and a loss for being held by one.
+ */
+export const POINTS = { hit: 1, broken: 1, held: -2 } as const;
+
+/** Players sorted for the ranking: most points first (REQ-065, REQ-091). */
+export function ranking(players: readonly PlayerInfo[]): Array<{ id: number; slot: number; points: number }> {
   return [...players]
-    .sort((a, b) => b.hits - a.hits || a.slot - b.slot)
-    .map((p) => ({ id: p.id, slot: p.slot, hits: p.hits }));
+    .sort((a, b) => b.points - a.points || a.slot - b.slot)
+    .map((p) => ({ id: p.id, slot: p.slot, points: p.points }));
 }

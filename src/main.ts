@@ -28,7 +28,7 @@ import { clampSnow, rescatterSnow, scatterSnow, SNOW_SHARE, snowFromQuery, snowW
 import { type Season, seasonFor } from './season.ts';
 import { createThrowFx } from './render/splash.ts';
 import { launch, type Projectile, stepProjectile, type Target, ThrowTimer, tileCell } from './throwing.ts';
-import type { ClientMessage, Edit, Pose, Throw } from './net/protocol.ts';
+import { type ClientMessage, type Edit, POINTS, type Pose, type Throw } from './net/protocol.ts';
 import type { InstancedMesh } from '@babylonjs/core/Meshes/instancedMesh.js';
 import { Menu } from './menu.ts';
 import { frameStats, formatSlowest } from './render/frameStats.ts';
@@ -139,8 +139,8 @@ interface Game {
     setStates: (states: MobState[]) => void;
     /** Take over the host's last states when becoming host. */
     load: (states: MobState[]) => void;
-    /** Another player's throw hit one (only the host counts it). */
-    hit: (id: number) => void;
+    /** Player `by`'s throw hit one (only the host counts it). */
+    hit: (id: number, by: number) => void;
     /** A gingerbread man holds this player for some seconds. */
     hold: (seconds: number) => void;
     states: () => MobState[];
@@ -170,8 +170,12 @@ interface GameHooks {
   mobPlayers: () => MobPlayer[];
   /** What the local gingerbread men did this frame, and their states. */
   onMobEvents: (events: MobEvent[], states: MobState[]) => void;
-  /** An own throw hit a gingerbread man run elsewhere. */
+  /** An own throw hit a gingerbread man (group games tell the server). */
   onMobHit: (id: number) => void;
+  /** Player `by` broke a gingerbread man run here (REQ-091). */
+  onMobBroken: (by: number) => void;
+  /** Own points changed (single player counts them here, REQ-091). */
+  score: (delta: number) => void;
 }
 
 /** Materials the player can place: every map block (REQ-030). */
@@ -561,7 +565,9 @@ function createGame(
     selfId: () => 0,
     mobPlayers: () => [],
     onMobEvents: () => undefined,
-    onMobHit: (id) => mobHit(id),
+    onMobHit: () => undefined,
+    onMobBroken: () => undefined,
+    score: () => undefined,
   };
   // Gingerbread men at the school (REQ-087), around the start point.
   const gingerbreadOn = new URLSearchParams(window.location.search).get('gingerbread') !== '0';
@@ -575,9 +581,14 @@ function createGame(
   const heldNote = document.getElementById('held');
   const holdSelf = (seconds: number): void => {
     heldFor = Math.max(heldFor, seconds);
+    hooks.score(POINTS.held);
   };
-  const mobHit = (id: number): void => {
-    horde.hit(id);
+  /** A throw by player `by` hit gingerbread man `id` run here. */
+  const mobHit = (id: number, by: number): void => {
+    if (horde.hit(id)?.kind !== 'broken') return;
+    // A bonus point for breaking it (REQ-091).
+    if (by === hooks.selfId()) hooks.score(POINTS.broken);
+    hooks.onMobBroken(by);
   };
   const mobTargets = (): Target[] =>
     hooks.mobMode() === 'local'
@@ -629,8 +640,10 @@ function createGame(
       if (burst.kind !== 'gone') throwFx.burst(f.kind, burst.x, burst.y, burst.z);
       // Negative ids are gingerbread men (REQ-087).
       if (burst.kind === 'player' && burst.id < 0) {
-        if (hooks.mobMode() === 'local') mobHit(burst.id);
-        else hooks.onMobHit(burst.id);
+        // A point for every hit (REQ-091).
+        hooks.score(POINTS.hit);
+        hooks.onMobHit(burst.id);
+        if (hooks.mobMode() === 'local') mobHit(burst.id, hooks.selfId());
       } else if (burst.kind === 'player') hooks.onHit(burst.id);
       // Own throws leave a snow or water tile (REQ-066); others' tiles
       // come as their thrower's edit.
@@ -989,7 +1002,7 @@ function createGame(
         mobStates = states;
       },
       load: (states) => horde.load(states),
-      hit: mobHit,
+      hit: (id, by) => mobHit(id, by),
       hold: holdSelf,
       states: () => mobStates,
     },
@@ -1073,6 +1086,13 @@ function startMenu(game: Game, season: Season, settings: Settings, onSettings: (
     single: (battle: Season) => {
       game.setSeason(battle);
       game.mobs.start();
+      // Points in single player too (REQ-091).
+      let points = 0;
+      game.hooks.score = (delta) => {
+        points += delta;
+        menu.showHud('', points);
+      };
+      menu.showHud('', 0);
       menu.hide();
     },
     // The same app version for everyone in a game (REQ-074).

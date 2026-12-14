@@ -15,6 +15,7 @@ import {
   MIN_PLAYERS,
   newCode,
   type PlayerInfo,
+  POINTS,
   ranking,
   RESUME_GRACE_MS,
   type Season,
@@ -119,7 +120,7 @@ export class Rooms {
         if (game.players.length < MIN_PLAYERS) return [{ to: client, msg: { t: 'error', reason: 'too-few' } }];
         const remaining = game.minutes * 60_000;
         game.endsAt = this.now() + remaining;
-        for (const p of game.players) p.hits = 0;
+        for (const p of game.players) p.points = 0;
         return this.all(game, { t: 'started', remaining });
       }
       case 'pos':
@@ -138,8 +139,8 @@ export class Rooms {
         const by = game.players.find((p) => p.id === client);
         const target = game.players.find((p) => p.id === msg.target);
         if (!by || !target) return [];
-        by.hits++;
-        return this.all(game, { t: 'hit', by: client, target: target.id, hits: by.hits });
+        by.points += POINTS.hit;
+        return this.all(game, { t: 'hit', by: client, target: target.id, points: by.points });
       }
       // Gingerbread men (REQ-087): the host runs them during a round; the
       // server passes on numbers only.
@@ -149,16 +150,25 @@ export class Rooms {
         return this.others(game, client, { t: 'mobs', mobs });
       }
       case 'mobhit': {
+        // A point for the thrower (REQ-091); the host counts the damage.
         if (!game || game.endsAt === null || !Number.isInteger(msg.mob) || msg.mob >= 0) return [];
+        const out = this.score(game, client, POINTS.hit);
         const host = game.players.find((p) => p.host);
-        if (!host || host.id === client) return [];
-        return [{ to: host.id, msg: { t: 'mobhit', mob: msg.mob } }];
+        if (host && host.id !== client) out.push({ to: host.id, msg: { t: 'mobhit', mob: msg.mob, by: client } });
+        return out;
+      }
+      case 'mobbroken': {
+        if (!game || game.endsAt === null || !this.isHost(game, client)) return [];
+        return this.score(game, msg.by, POINTS.broken);
       }
       case 'hold': {
         if (!game || game.endsAt === null || !this.isHost(game, client)) return [];
-        if (!game.players.some((p) => p.id === msg.target && p.id !== client)) return [];
+        if (!game.players.some((p) => p.id === msg.target)) return [];
         const seconds = clamp(Number(msg.seconds), 0, MAX_HOLD);
-        return [{ to: msg.target, msg: { t: 'hold', seconds } }];
+        const out = this.score(game, msg.target, POINTS.held);
+        // The host holds itself without a message.
+        if (msg.target !== client) out.push({ to: msg.target, msg: { t: 'hold', seconds } });
+        return out;
       }
       case 'leave': {
         if (!game) return [];
@@ -236,7 +246,7 @@ export class Rooms {
     const used = new Set(g.players.map((p) => p.slot));
     let slot = 0;
     while (used.has(slot)) slot++;
-    g.players.push({ id: client, slot, hits: 0, host });
+    g.players.push({ id: client, slot, points: 0, host });
     g.tokens.set(client, this.token());
     this.gameOf.set(client, g);
     return [
@@ -259,6 +269,14 @@ export class Rooms {
       remaining: g.endsAt === null ? null : Math.max(0, g.endsAt - this.now()),
       token: g.tokens.get(client) ?? '',
     };
+  }
+
+  /** Add points to a player of the game and tell everyone (REQ-091). */
+  private score(g: Game, id: unknown, delta: number): Outgoing[] {
+    const p = g.players.find((q) => q.id === id);
+    if (!p) return [];
+    p.points += delta;
+    return this.all(g, { t: 'score', id: p.id, points: p.points });
   }
 
   private isHost(g: Game, client: number): boolean {

@@ -39,12 +39,14 @@ export interface SessionGame {
     mobPlayers: () => MobPlayer[];
     onMobEvents: (events: MobEvent[], states: MobState[]) => void;
     onMobHit: (id: number) => void;
+    onMobBroken: (by: number) => void;
+    score: (delta: number) => void;
   };
   /** Gingerbread men (REQ-087). */
   mobs: {
     setStates: (states: MobState[]) => void;
     load: (states: MobState[]) => void;
-    hit: (id: number) => void;
+    hit: (id: number, by: number) => void;
     hold: (seconds: number) => void;
     states: () => MobState[];
   };
@@ -148,12 +150,14 @@ export class Session {
     };
     h.onMobEvents = (events) => {
       for (const e of events) {
-        if (e.kind === 'hold' && e.player !== this.you) {
-          this.client.send({ t: 'hold', target: e.player, seconds: e.seconds });
-        }
+        // Every hold, also the host's own: the server takes the points.
+        if (e.kind === 'hold') this.client.send({ t: 'hold', target: e.player, seconds: e.seconds });
       }
     };
     h.onMobHit = (mob) => this.client.send({ t: 'mobhit', mob });
+    h.onMobBroken = (by) => this.client.send({ t: 'mobbroken', by });
+    // The server counts points in group games (REQ-091).
+    h.score = () => undefined;
     // Back in the app (e.g. after sharing the link): a connection the
     // phone closed meanwhile is noticed and restored at once (REQ-086).
     document.addEventListener('visibilitychange', () => {
@@ -275,7 +279,7 @@ export class Session {
         return;
       case 'started':
         this.endsAt = performance.now() + msg.remaining;
-        for (const p of this.players) p.hits = 0;
+        for (const p of this.players) p.points = 0;
         this.menu.hide();
         this.menu.showHud(formatTime(msg.remaining), 0);
         return;
@@ -298,7 +302,7 @@ export class Session {
         return;
       case 'hit': {
         const by = this.players.find((p) => p.id === msg.by);
-        if (by) by.hits = msg.hits;
+        if (by) by.points = msg.points;
         if (msg.target === this.you) {
           const pose = this.game.getPose();
           this.game.burstAt(pose.x, pose.y + 4, pose.z);
@@ -315,8 +319,15 @@ export class Session {
         if (!this.isHost()) this.game.mobs.setStates(msg.mobs);
         return;
       case 'mobhit':
-        if (this.isHost()) this.game.mobs.hit(msg.mob);
+        if (this.isHost()) this.game.mobs.hit(msg.mob, msg.by);
         return;
+      case 'score': {
+        // Points come from the server (REQ-091).
+        const p = this.players.find((q) => q.id === msg.id);
+        if (p) p.points = msg.points;
+        this.updateHud();
+        return;
+      }
       case 'hold':
         this.game.mobs.hold(msg.seconds);
         return;
@@ -395,8 +406,8 @@ export class Session {
 
   private updateHud(): void {
     if (this.endsAt === null) return;
-    const hits = this.players.find((p) => p.id === this.you)?.hits ?? 0;
-    this.menu.showHud(formatTime(this.endsAt - performance.now()), hits);
+    const points = this.players.find((p) => p.id === this.you)?.points ?? 0;
+    this.menu.showHud(formatTime(this.endsAt - performance.now()), points);
   }
 
   private frame(dt: number): void {

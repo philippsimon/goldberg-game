@@ -343,10 +343,14 @@ export class Menu {
     }
   }
 
-  /** Time left and own hits during a round (REQ-062, REQ-065). */
-  showHud(remainingText: string, hits: number): void {
+  /**
+   * Time left (none in single player) and own points (REQ-062, REQ-065,
+   * REQ-091).
+   */
+  showHud(remainingText: string, points: number): void {
     this.hud.classList.remove('hidden');
-    this.hud.replaceChildren(el('span', 'time', remainingText), el('span', 'hits', t(`${hits} Treffer`, `${hits} hits`)));
+    const score = el('span', 'hits', pointsText(points));
+    this.hud.replaceChildren(...(remainingText ? [el('span', 'time', remainingText)] : []), score);
   }
 
   hideHud(): void {
@@ -362,7 +366,7 @@ export class Menu {
   }
 
   /** The ranking after a round: hits per player (REQ-065). */
-  showRanking(ranking: ReadonlyArray<{ id: number; slot: number; hits: number }>, you: number, back: () => void): void {
+  showRanking(ranking: ReadonlyArray<{ id: number; slot: number; points: number }>, you: number, back: () => void): void {
     this.hideHud();
     this.soak.classList.add('hidden');
     const box = this.panel('Runde vorbei! / Round over!');
@@ -370,9 +374,14 @@ export class Menu {
     for (const r of ranking) {
       const li = el('li', r.id === you ? 'you' : '');
       li.append(swatch(r.slot), el('span', 'name', playerName(r.slot) + (r.id === you ? t(' (du)', ' (you)') : '')));
-      li.append(el('span', 'hits', t(`${r.hits} Treffer`, `${r.hits} ${r.hits === 1 ? 'hit' : 'hits'}`)));
+      li.append(el('span', 'hits', pointsText(r.points)));
       list.append(li);
     }
     box.append(list, button('Zurück zum Menü / back to menu', back, 'big'));
   }
+}
+
+/** "3 Punkte" / "3 points" (REQ-091). */
+export function pointsText(points: number): string {
+  return t(`${points} ${points === 1 ? 'Punkt' : 'Punkte'}`, `${points} ${points === 1 ? 'point' : 'points'}`);
 }
