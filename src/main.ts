@@ -1089,7 +1089,8 @@ function startMenu(game: Game, season: Season, settings: Settings, onSettings: (
       // Points in single player too (REQ-091).
       let points = 0;
       game.hooks.score = (delta) => {
-        points += delta;
+        // Never below zero (REQ-091).
+        points = Math.max(0, points + delta);
         menu.showHud('', points);
       };
       menu.showHud('', 0);

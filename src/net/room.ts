@@ -275,7 +275,8 @@ export class Rooms {
   private score(g: Game, id: unknown, delta: number): Outgoing[] {
     const p = g.players.find((q) => q.id === id);
     if (!p) return [];
-    p.points += delta;
+    // Never below zero (owner, 2026-12-14).
+    p.points = Math.max(0, p.points + delta);
     return this.all(g, { t: 'score', id: p.id, points: p.points });
   }
 

@@ -196,13 +196,13 @@ test('points: hits, a bonus for breaking a gingerbread man, minus two for being 
   assert.equal(pointsOf(rooms.handle(2, { t: 'mobhit', mob: -3 }), 2), 2);
   assert.equal(pointsOf(rooms.handle(1, { t: 'mobbroken', by: 2 }), 2), 3);
   assert.deepEqual(rooms.handle(2, { t: 'mobbroken', by: 2 }), [], 'only the host reports breaking');
-  // Held: two points less, also below zero; the host's own hold too.
+  // Held: two points less, but never below zero; the host's own hold too.
   assert.equal(pointsOf(rooms.handle(1, { t: 'hold', target: 2, seconds: 5 }), 2), 1);
   const own = rooms.handle(1, { t: 'hold', target: 1, seconds: 5 });
-  assert.equal(pointsOf(own, 1), -2);
+  assert.equal(pointsOf(own, 1), 0);
   assert.ok(!own.some((o) => o.msg.t === 'hold'), 'the host holds itself');
   // The host's own gingerbread hit counts but is not sent back.
   const mine = rooms.handle(1, { t: 'mobhit', mob: -1 });
-  assert.equal(pointsOf(mine, 1), -1);
+  assert.equal(pointsOf(mine, 1), 1);
   assert.ok(!mine.some((o) => o.msg.t === 'mobhit'));
 });
