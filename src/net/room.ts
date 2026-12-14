@@ -139,7 +139,7 @@ export class Rooms {
         const by = game.players.find((p) => p.id === client);
         const target = game.players.find((p) => p.id === msg.target);
         if (!by || !target) return [];
-        by.points += POINTS.hit;
+        by.points += POINTS.player;
         return this.all(game, { t: 'hit', by: client, target: target.id, points: by.points });
       }
       // Gingerbread men (REQ-087): the host runs them during a round; the

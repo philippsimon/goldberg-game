@@ -64,8 +64,9 @@ test('every hit counts, nobody drops out, rounds end with a ranking (REQ-062, RE
   const m = ended[0]!.msg;
   assert.ok(m.t === 'ended');
   assert.deepEqual(m.ranking.map((r) => [r.id, r.points]), [
-    [1, 5],
-    [2, 1],
+    // Two points per hit on a player (REQ-091).
+    [1, 10],
+    [2, 2],
   ]);
   assert.equal(rooms.gameCount, 0, 'the round is forgotten');
 });
@@ -112,7 +113,7 @@ test('a dropped player keeps their place and can come back (REQ-086)', () => {
   assert.equal(joined.edits.length, 1, 'gets the edits made meanwhile');
   assert.equal(joined.remaining, 4 * 60_000);
   const me = joined.players.find((p) => p.id === 7)!;
-  assert.ok(me.host && me.points === 1 && me.slot === 0, 'same colour, host role and points');
+  assert.ok(me.host && me.points === 2 && me.slot === 0, 'same colour, host role and points');
   assert.ok(back.some((o) => o.to === 2 && o.msg.t === 'left' && o.msg.id === 1), 'the others swap the teddy');
   assert.equal(rooms.handle(7, { t: 'hit', target: 2 })[0]!.msg.t, 'hit', 'plays on under the new connection');
 });
@@ -193,11 +194,11 @@ test('points: hits, a bonus for breaking a gingerbread man, minus two for being 
   };
   // A player hit, then a gingerbread man hit by player 2 and its breaking.
   assert.equal(rooms.handle(2, { t: 'hit', target: 1 }).find((o) => o.to === 1)!.msg.t, 'hit');
-  assert.equal(pointsOf(rooms.handle(2, { t: 'mobhit', mob: -3 }), 2), 2);
-  assert.equal(pointsOf(rooms.handle(1, { t: 'mobbroken', by: 2 }), 2), 3);
+  assert.equal(pointsOf(rooms.handle(2, { t: 'mobhit', mob: -3 }), 2), 3, 'two for the player hit, one for the gingerbread hit');
+  assert.equal(pointsOf(rooms.handle(1, { t: 'mobbroken', by: 2 }), 2), 4);
   assert.deepEqual(rooms.handle(2, { t: 'mobbroken', by: 2 }), [], 'only the host reports breaking');
   // Held: two points less, but never below zero; the host's own hold too.
-  assert.equal(pointsOf(rooms.handle(1, { t: 'hold', target: 2, seconds: 5 }), 2), 1);
+  assert.equal(pointsOf(rooms.handle(1, { t: 'hold', target: 2, seconds: 5 }), 2), 2);
   const own = rooms.handle(1, { t: 'hold', target: 1, seconds: 5 });
   assert.equal(pointsOf(own, 1), 0);
   assert.ok(!own.some((o) => o.msg.t === 'hold'), 'the host holds itself');

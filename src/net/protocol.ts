@@ -147,10 +147,11 @@ export function validCode(code: string): boolean {
 }
 
 /**
- * Points (REQ-091): a hit on a player or a gingerbread man, a bonus for
- * breaking one, and a loss for being held by one.
+ * Points (REQ-091): a hit on a player (2, owner 2026-12-14) or a
+ * gingerbread man (1), a bonus for breaking one, and a loss for being
+ * held by one.
  */
-export const POINTS = { hit: 1, broken: 1, held: -2 } as const;
+export const POINTS = { player: 2, hit: 1, broken: 1, held: -2 } as const;
 
 /** Players sorted for the ranking: most points first (REQ-065, REQ-091). */
 export function ranking(players: readonly PlayerInfo[]): Array<{ id: number; slot: number; points: number }> {
