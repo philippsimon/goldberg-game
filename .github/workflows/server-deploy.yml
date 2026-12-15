@@ -1,0 +1,48 @@
+# Redeploy the multiplayer test server on Render (REQ-093) when its code
+# changes on main, after the server's tests pass. Needs the repository
+# secret RENDER_DEPLOY_HOOK_URL (Render: the service's Settings → Deploy
+# Hook); without it the run only says so. Manual runs: "Run workflow".
+name: Deploy multiplayer server to Render
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - scripts/server.ts
+      - src/net/room.ts
+      - src/net/protocol.ts
+      - src/net/wsframe.ts
+      - src/map/snow.ts
+      - .github/workflows/server-deploy.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: render-server
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Check the server
+        run: |
+          npm run typecheck
+          npx tsx --test src/net/room.test.ts src/net/wsframe.test.ts src/net/client.test.ts
+
+      - name: Trigger the Render deploy
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: npm run server:deploy

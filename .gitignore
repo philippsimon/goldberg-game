@@ -1,3 +1,6 @@
 /dist/
 node_modules/
 /public/maps/
+
+# Local secrets, e.g. the Render deploy hook (REQ-093).
+.env.local
