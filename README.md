@@ -143,8 +143,16 @@ For tests over the internet the server can run on Render's free plan
    about a minute to wake, and the game says so.
 
 When the game needs a newer server, the waiting room says so
-([REQ-092](docs/requirements/REQ-092.md)); then redeploy the service on
-Render (Manual Deploy) or keep Auto-Deploy on.
+([REQ-092](docs/requirements/REQ-092.md)). Server changes on `main`
+redeploy it on their own ([REQ-093](docs/requirements/REQ-093.md),
+[workflow](.github/workflows/server-deploy.yml)) once the service's
+deploy hook (Render: Settings → Deploy Hook) is stored as the
+repository secret `RENDER_DEPLOY_HOOK_URL` (Settings → Secrets and
+variables → Actions → Secrets). By hand:
+
+```sh
+npm run server:deploy   # hook from RENDER_DEPLOY_HOOK_URL or .env.local
+```
 
 A GitHub Actions workflow ([.github/workflows/pages.yml](.github/workflows/pages.yml),
 [REQ-033](docs/requirements/REQ-033.md)) runs all checks and publishes the
