@@ -55,6 +55,9 @@ without a code change.
   its own request logs. Render is a data processor outside the project:
   privacy and child safety for real use (GDPR, consent, operator duties)
   still need review by qualified people before anything beyond tests.
+- Server changes on `main` redeploy the service through its deploy
+  hook (REQ-093, owner request 2026-12-15); the hook URL is a secret
+  kept outside the repository.
 - Reversible: delete the Render service and the `GAME_SERVER` variable.
 
 ## Verification and review
