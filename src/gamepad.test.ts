@@ -13,6 +13,9 @@ test('gamepad sticks: dead zone, forward is up, button A jumps (REQ-046)', () =>
   assert.ok(p.lookX > 0 && p.lookX < 1);
   assert.equal(p.jump, true);
   assert.equal(padInput([], []).jump, false);
+  // From a car, X or the right trigger shoots (REQ-101).
+  assert.equal(padInput([], [false, false, true]).fire, true);
+  assert.equal(padInput([], []).fire, false);
 });
 
 test('running: Shift on keys, full stick push on analog input (REQ-046)', () => {

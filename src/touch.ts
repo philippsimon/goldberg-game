@@ -58,7 +58,8 @@ export type TouchAction =
   | 'materialPrev'
   | 'materialNext'
   | 'camera'
-  | 'throw';
+  | 'throw'
+  | 'car';
 
 export interface TouchCallbacks {
   /** Turn the view by these angles (radians). */
@@ -74,6 +75,8 @@ export class TouchControls {
   mx = 0;
   mz = 0;
   jump = false;
+  /** The throw button is held: a car keeps shooting (REQ-101). */
+  throwing = false;
   active = false;
   private stickPointer: number | null = null;
   private lookPointer: number | null = null;
@@ -171,12 +174,14 @@ export class TouchControls {
     button.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       button.classList.add('down');
+      if (act === 'throw') this.throwing = true;
       if (act === 'jump') this.jump = true;
       else this.callbacks.action(act as TouchAction);
     });
     const up = (): void => {
       button.classList.remove('down');
       if (act === 'jump') this.jump = false;
+      if (act === 'throw') this.throwing = false;
     };
     button.addEventListener('pointerup', up);
     button.addEventListener('pointercancel', up);

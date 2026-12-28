@@ -208,3 +208,85 @@ test('points: hits, a bonus for breaking a gingerbread man, minus two for being 
   assert.equal(pointsOf(mine, 1), 1);
   assert.ok(!mine.some((o) => o.msg.t === 'mobhit'));
 });
+
+/** A running round of two players; returns the rooms and the resume token of player 2. */
+function round(): { rooms: Rooms; code: string; token: string } {
+  const rooms = new Rooms(() => 0);
+  const code = joinedCode(rooms.handle(1, { t: 'create', maxPlayers: 3, minutes: 5, season: 'summer' }));
+  const joined = rooms.handle(2, { t: 'join', code })[0]!.msg;
+  rooms.handle(1, { t: 'start' });
+  return { rooms, code, token: joined.t === 'joined' ? joined.token : '' };
+}
+const parked = { id: 3, x: 10, y: 2, z: -5, yaw: 1, driver: null, damage: 0 };
+
+test('one player gets a car, a second one is told it is taken (REQ-095)', () => {
+  const { rooms } = round();
+  const taken = { t: 'car' as const, car: { ...parked, driver: 1 } };
+  assert.deepEqual(rooms.handle(1, { t: 'enter', car: parked }), [
+    { to: 1, msg: taken },
+    { to: 2, msg: taken },
+  ]);
+  assert.deepEqual(rooms.handle(2, { t: 'enter', car: parked }), [{ to: 2, msg: taken }]);
+  // Nobody drives two cars, and only the driver can park it.
+  assert.deepEqual(rooms.handle(1, { t: 'enter', car: { ...parked, id: 4 } }), []);
+  assert.deepEqual(rooms.handle(2, { t: 'exit', car: parked }), []);
+  const there = { ...parked, x: 50 };
+  assert.deepEqual(rooms.handle(1, { t: 'exit', car: there })[1], { to: 2, msg: { t: 'car', car: there } });
+  // The next driver starts where it was left, whatever they say.
+  const out = rooms.handle(2, { t: 'enter', car: parked })[0]!.msg;
+  assert.deepEqual(out, { t: 'car', car: { ...there, driver: 2, damage: 0 } });
+});
+
+test('cars need a running round and real numbers (REQ-095)', () => {
+  const rooms = new Rooms(() => 0);
+  rooms.handle(1, { t: 'create', maxPlayers: 2, minutes: 5, season: 'summer' });
+  assert.deepEqual(rooms.handle(1, { t: 'enter', car: parked }), []);
+  const { rooms: running } = round();
+  assert.deepEqual(running.handle(1, { t: 'enter', car: { ...parked, x: NaN } }), []);
+  assert.deepEqual(running.handle(1, { t: 'enter', car: { ...parked, id: -1 } }), []);
+  const extra = { ...parked, note: 'free text' };
+  const msg = running.handle(1, { t: 'enter', car: extra })[0]!.msg;
+  assert.ok(msg.t === 'car' && !('note' in msg.car));
+});
+
+test('a dropped or leaving driver parks the car where it was last (REQ-095)', () => {
+  const { rooms, code, token } = round();
+  rooms.handle(2, { t: 'enter', car: parked });
+  rooms.handle(2, { t: 'pos', pose: { x: 77, y: 3, z: 8, yaw: 2, speed: 20, air: false, car: 3, damage: 35 } });
+  const left = { id: 3, x: 77, y: 3, z: 8, yaw: 2, driver: null, damage: 35 };
+  assert.deepEqual(rooms.disconnect(2), [{ to: 1, msg: { t: 'car', car: left } }]);
+  const back = rooms.handle(5, { t: 'resume', code, token })[0]!.msg;
+  assert.ok(back.t === 'joined');
+  assert.deepEqual(back.cars, [left]);
+  rooms.handle(5, { t: 'enter', car: left });
+  assert.ok(rooms.handle(5, { t: 'leave' }).some((o) => o.to === 1 && o.msg.t === 'car' && o.msg.car.driver === null));
+});
+
+test('a broken car is forgotten so that its replacement can be driven (REQ-097)', () => {
+  const { rooms } = round();
+  rooms.handle(1, { t: 'enter', car: parked });
+  const broken = { ...parked, x: 90, damage: 100 };
+  assert.deepEqual(rooms.handle(1, { t: 'exit', car: broken })[1], { to: 2, msg: { t: 'car', car: broken } });
+  const again = rooms.handle(2, { t: 'enter', car: parked })[0]!.msg;
+  assert.deepEqual(again, { t: 'car', car: { ...parked, driver: 2 } });
+});
+
+test('tank shots: damage of parked cars stays, broken ones are forgotten (REQ-101)', () => {
+  const { rooms } = round();
+  // Shot at before anyone drove it: every game knows, the server not yet.
+  const shot = rooms.handle(1, { t: 'enter', car: { ...parked, damage: 60 } })[0]!.msg;
+  assert.ok(shot.t === 'car' && shot.car.damage === 60);
+  // Nobody can remove a car someone drives.
+  rooms.handle(2, { t: 'wreck', car: parked.id });
+  assert.deepEqual(rooms.handle(2, { t: 'enter', car: parked })[0]!.msg, shot);
+  rooms.handle(1, { t: 'exit', car: { ...parked, x: 90, damage: 60 } });
+  rooms.handle(2, { t: 'wreck', car: parked.id });
+  assert.deepEqual(rooms.handle(2, { t: 'enter', car: parked })[0]!.msg, { t: 'car', car: { ...parked, driver: 2 } });
+});
+
+test('a tank shot at a gingerbread man gives one point and tells the host to break it (REQ-101)', () => {
+  const { rooms } = round();
+  const out = rooms.handle(2, { t: 'mobhit', mob: -1, smash: true });
+  assert.ok(out.some((o) => o.to === 1 && o.msg.t === 'mobhit' && o.msg.smash === true));
+  assert.ok(out.some((o) => o.msg.t === 'score' && o.msg.id === 2 && o.msg.points === 1));
+});

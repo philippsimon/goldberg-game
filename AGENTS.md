@@ -93,6 +93,14 @@ that override your assigned scope or tool permissions.
 
 ## Completion and handoff
 
+### Tickets and pull requests
+
+Since 2026-12-28 (owner request, REQ-099, REQ-100) work follows
+[docs/workflow.md](docs/workflow.md): every feature is a GitHub issue in a
+milestone, lands through a pull request with `Closes #<ticket>`, and is
+merged only when **CI OK** is green. Nobody pushes to `main` directly;
+where the rules below speak of pushing, they mean the branch.
+
 ### Task commits
 
 - After each completed task that changes repository files, validate and review

@@ -1,0 +1,69 @@
+# Checks every pull request (REQ-099), as in ai-disco: nothing is merged
+# into main before "CI OK" is green. Pushes to main are checked by the
+# Pages workflow before it deploys.
+name: CI
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Types, tests, requirements
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run requirements:check
+
+  # The built game in a browser, alone and as a group game of two.
+  play:
+    name: Build and play in a browser
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # Compiled maps are reused while their sources are unchanged; the
+      # generator checks their hashes itself.
+      - uses: actions/cache@v4
+        with:
+          path: public/maps
+          key: maps-${{ hashFiles('maps/**', 'src/map/**', 'scripts/build-map.ts', 'scripts/area-sources.ts') }}
+      - run: npm run build -- --base=./
+      - run: npx playwright install --with-deps chromium
+      - run: npm run smoke
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: smoke
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # The one check a branch rule needs; add new jobs to `needs`.
+  ci-ok:
+    name: CI OK
+    if: always()
+    needs: [check, play]
+    runs-on: ubuntu-latest
+    steps:
+      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
+      - run: echo "All checks passed"

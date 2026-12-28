@@ -14,7 +14,7 @@ import { Scene } from '@babylonjs/core/scene.js';
 import { AREA_MAP, decodeWorld, mapFromQuery } from './map/binary.ts';
 import { type LegoMeta, LegoTiles, TILE_SPAN, worldFromMeta } from './map/legoTiles.ts';
 import { hideLoading, nextPaint, showLoading, showLoadingError, stepFraction } from './loading.ts';
-import { BLOCK_IDS, BLOCK_NAMES, type BlockName, blockShape, isSolid, SLOPE_MATERIALS } from './map/blocks.ts';
+import { BLOCK_IDS, BLOCK_NAMES, type BlockName, blockShape, isSolid, materialOf, SLOPE_MATERIALS } from './map/blocks.ts';
 import { SLOPE_PIECES, type SlopeDir, type SlopeKind } from './map/slopes.ts';
 import { type Piece, PIECE_SIZES, pieceAt, removePiece } from './map/pieces.ts';
 import { placePiece, planPlacement } from './map/placement.ts';
@@ -26,9 +26,11 @@ import { SHADOW_RADIUS, SunShadows } from './render/sunShadows.ts';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh.js';
 import { clampSnow, rescatterSnow, scatterSnow, SNOW_SHARE, snowFromQuery, snowWhenTiled } from './map/snow.ts';
 import { type Season, seasonFor } from './season.ts';
-import { createThrowFx } from './render/splash.ts';
-import { launch, type Projectile, stepProjectile, type Target, ThrowTimer, tileCell } from './throwing.ts';
-import { type ClientMessage, type Edit, POINTS, type Pose, type Throw } from './net/protocol.ts';
+import { type BallKind, createThrowFx } from './render/splash.ts';
+import { GEAR, gearOf, JET_MOB_PAUSE, JET_PUDDLE_PAUSE, JetHits, shoot, Trigger } from './gear.ts';
+import { BLAST_RADIUS, BLAST_REACH, blast } from './map/blasting.ts';
+import { type Burst, launch, type Projectile, stepProjectile, type Target, ThrowTimer, tileCell } from './throwing.ts';
+import { type ClientMessage, type Edit, POINTS, type Pose, type Throw, WRECKED } from './net/protocol.ts';
 import type { InstancedMesh } from '@babylonjs/core/Meshes/instancedMesh.js';
 import { Menu } from './menu.ts';
 import { frameStats, formatSlowest } from './render/frameStats.ts';
@@ -83,12 +85,45 @@ import {
 import { WorldRenderer } from './render/worldRenderer.ts';
 import { Horde, type MobEvent, type MobPlayer, type MobState } from './gingerbread.ts';
 import { GingerbreadView } from './render/gingerbread.ts';
+import {
+  Bumps,
+  type CarBody,
+  carBody,
+  type CarPlace,
+  carStance,
+  type Crash,
+  crashDamage,
+  exitSpot,
+  Fleet,
+  SMOKING,
+  forwardSpeed,
+  stepCar,
+  stickDrive,
+  streetParking,
+  topCameraHeight,
+  turnTo,
+  BUMP_PAUSE,
+  distanceToCar,
+  shotDamage,
+} from './cars.ts';
+import { LONGEST, vehicleLook } from './vehicles.ts';
+import { CarView, CrashView } from './render/cars.ts';
+import { FELL_REACH, fellTree, smashable } from './map/felling.ts';
 import { BLOCK_SWATCH } from './render/textures.ts';
 
 const MAX_PITCH = Math.PI / 2 - 0.01;
 
+/** Cars within this distance (studs) of the player are drawn. */
+const CAR_DISTANCE = 260;
+
 /** The lowest piece cannot be broken so nobody falls out of the world. */
 const UNBREAKABLE_Y = 0;
+
+/** A block's colour for flying bricks. */
+function blockColor(id: number): [number, number, number] {
+  const [r = 128, g = 128, b = 128] = (BLOCK_SWATCH[BLOCK_NAMES[materialOf(id)]!].match(/\d+/g) ?? []).map(Number);
+  return [r, g, b];
+}
 
 interface Game {
   scene: Scene;
@@ -140,10 +175,29 @@ interface Game {
     /** Take over the host's last states when becoming host. */
     load: (states: MobState[]) => void;
     /** Player `by`'s throw hit one (only the host counts it). */
-    hit: (id: number, by: number) => void;
+    hit: (id: number, by: number, smash?: boolean) => void;
     /** A gingerbread man holds this player for some seconds. */
     hold: (seconds: number) => void;
     states: () => MobState[];
+  };
+  /** Cars (REQ-094, REQ-095). */
+  cars: {
+    /** Park cars along these streets. */
+    parkAlong: (streets: NamedStreet[]) => void;
+    /** Get into the car close by, or out of the one driven. */
+    use: () => void;
+    place: (car: CarPlace) => void;
+    sync: (cars: CarPlace[], keep: number | null) => void;
+    enter: (id: number) => void;
+    driven: () => CarPlace | null;
+    /** Speed of the driven car, studs per second. */
+    speed: () => number;
+    drop: () => void;
+    seat: (car: CarPlace) => { x: number; y: number; z: number };
+    /** Water from another player's fire engine (REQ-101). */
+    spray: (car: CarPlace, speed: number, dt: number) => void;
+    /** Every car within `radius` studs of the player. */
+    near: (radius: number) => CarPlace[];
   };
 }
 
@@ -171,11 +225,17 @@ interface GameHooks {
   /** What the local gingerbread men did this frame, and their states. */
   onMobEvents: (events: MobEvent[], states: MobState[]) => void;
   /** An own throw hit a gingerbread man (group games tell the server). */
-  onMobHit: (id: number) => void;
+  onMobHit: (id: number, smash: boolean) => void;
   /** Player `by` broke a gingerbread man run here (REQ-091). */
   onMobBroken: (by: number) => void;
   /** Own points changed (single player counts them here, REQ-091). */
   score: (delta: number) => void;
+  /** The player wants to get into a car (group games ask the server, REQ-095). */
+  requestCar: (car: CarPlace) => void;
+  /** The player got out and left the car there. */
+  onCarExit: (car: CarPlace) => void;
+  /** An own tank shot broke a parked car (REQ-101). */
+  onCarWrecked: (id: number) => void;
 }
 
 /** Materials the player can place: every map block (REQ-030). */
@@ -424,7 +484,7 @@ function createGame(
   canvas: HTMLCanvasElement,
   world: VoxelWorld,
   onPickerChange: (picker: PiecePicker) => void,
-  touch: { mx: number; mz: number; jump: boolean },
+  touch: { mx: number; mz: number; jump: boolean; throwing: boolean },
   surroundings: SurroundingsWorld | null,
   legoTiles: LegoTiles | null,
   /** Quality of the first picture (REQ-054). */
@@ -541,7 +601,19 @@ function createGame(
     if (e.code === 'Space') e.preventDefault();
   });
   window.addEventListener('keyup', (e) => pressed.delete(e.code));
-  window.addEventListener('blur', () => pressed.clear());
+  window.addEventListener('blur', () => {
+    pressed.clear();
+    mouseFire = false;
+  });
+  // A held mouse button shoots from a car (REQ-101).
+  canvas.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'touch' || !drive || e.button > 1) return;
+    mouseFire = true;
+    fireTap = true;
+  });
+  window.addEventListener('pointerup', () => {
+    mouseFire = false;
+  });
 
   let target: RayHit | null = null;
   // The player's teddy (REQ-056), seen in the view from behind (REQ-057).
@@ -553,7 +625,7 @@ function createGame(
   // Throwables in flight (REQ-062): own ones can hit other players.
   const throwFx = createThrowFx(scene);
   const throwTimer = new ThrowTimer();
-  const flying: Array<{ p: Projectile; mesh: InstancedMesh; kind: Season; own: boolean }> = [];
+  const flying: Array<{ p: Projectile; mesh: InstancedMesh; kind: BallKind; own: boolean; /** Cars it started in: it flies out of them. */ from: number[] }> = [];
   const hooks: GameHooks = {
     targets: () => [],
     canThrow: () => true,
@@ -568,6 +640,172 @@ function createGame(
     onMobHit: () => undefined,
     onMobBroken: () => undefined,
     score: () => undefined,
+    requestCar: (car) => enterCar(car.id),
+    onCarExit: () => undefined,
+    onCarWrecked: () => undefined,
+  };
+  // Cars (REQ-094): at the school now, along the streets once their
+  // names and ground are loaded.
+  const fleet = new Fleet(world);
+  fleet.parkAround({ x: 0, y: floorY, z: 0 });
+  const carView = new CarView(scene);
+  const crashView = new CrashView(scene);
+  const bumps = new Bumps();
+  /** The car the player drives; `body` moves, the fleet follows it. */
+  let drive: { id: number; body: CarBody; damage: number } | null = null;
+  /** The way the camera takes from the eyes to above the car, 0 to 1. */
+  let topView = { t: 0, x: 0, y: 0, z: 0, pitch: 0, yaw: 0, height: 0 };
+  /** A note in place of the speed for some seconds. */
+  let carNote = { text: '', left: 0 };
+  let settleIn = 0;
+  let padCarDown = false;
+  // Shooting, spraying and throwing from a car (REQ-101): held down, or
+  // tapped shorter than a frame.
+  const trigger = new Trigger();
+  const jetHits = new JetHits();
+  /** Other players' fire engines spray at the same pace. */
+  const jets = new Map<number, Trigger>();
+  let fireTap = false;
+  let mouseFire = false;
+  let spraying = false;
+  const carHint = document.getElementById('carHint');
+  const drivenPlace = (): CarPlace | null =>
+    drive && { id: drive.id, x: drive.body.x, y: drive.body.y, z: drive.body.z, yaw: drive.body.yaw, driver: hooks.selfId(), damage: drive.damage };
+  const enterCar = (id: number): void => {
+    const car = fleet.get(id);
+    if (!car || drive) return;
+    drive = { id, body: carBody(id, car.x, car.y, car.z, car.yaw), damage: car.damage };
+    fleet.place({ ...car, driver: hooks.selfId() });
+    const p = camera.position;
+    topView = { t: 0, x: p.x, y: p.y, z: p.z, pitch: camera.rotation.x, yaw: camera.rotation.y, height: topCameraHeight(0, gearOf(id) !== null) };
+    teddy.setVisible(true);
+    teddy.pose(teddyPose({ speed: 0, onGround: true, vy: 0 }, 0, 0));
+    document.body.classList.add('driving');
+    document.body.classList.toggle('geared', gearOf(id) !== null);
+    fireTap = false;
+  };
+  /** Move a car; one that is broken falls apart (REQ-097). */
+  const placeCar = (car: CarPlace): void => {
+    if (fleet.place(car)) crashView.wreck(car);
+  };
+  /**
+   * A hard crash (REQ-097): break the pieces in the way, each as an edit
+   * so group games see the same, and damage the car.
+   */
+  const crashed = (crash: Crash): boolean => {
+    if (!drive) return false;
+    let broke = 0;
+    for (const [x, y, z] of crash.cells) {
+      // Pieces cover several cells: those already gone are skipped.
+      const id = getBlock(world, x, y, z);
+      if (y <= UNBREAKABLE_Y || !smashable(id)) continue;
+      const edit: Edit = { op: id === BLOCK_IDS.wood ? 'fell' : 'break', x, y, z };
+      crashView.bricks(x + 0.5, y * PLATE_HEIGHT, z + 0.5, blockColor(id), 2);
+      applyEdit(edit);
+      hooks.onEdit(edit);
+      broke++;
+    }
+    drive.damage = Math.min(WRECKED, drive.damage + crashDamage(drive.id, crash.impact, broke > 0));
+    return broke > 0;
+  };
+  /** Out of the car: it stays, the view is the player's own again. */
+  const dropCar = (): CarPlace | null => {
+    const place = drivenPlace();
+    if (!drive || !place) return null;
+    const parked = { ...place, driver: null };
+    placeCar(parked);
+    carView.setOnTop(drive.id, false);
+    for (const m of teddy.root.getChildMeshes()) m.renderingGroupId = 0;
+    drive = null;
+    camera.rotation.set(0, parked.yaw, 0);
+    teddy.setVisible(cameraMode === 'behind');
+    document.body.classList.remove('driving', 'geared');
+    return parked;
+  };
+  /** Get out at `spot` and tell the others. */
+  const leaveCar = (spot: { x: number; y: number; z: number }): void => {
+    const parked = dropCar();
+    if (!parked) return;
+    player = createPlayer(spot.x, spot.y, spot.z);
+    hooks.onCarExit(parked);
+  };
+  const useCar = (): void => {
+    // Not behind the menu, and not while a gingerbread man holds on.
+    if (document.body.classList.contains('inMenu') || heldFor > 0) return;
+    if (!drive) {
+      const car = fleet.reachable(player.x, player.y, player.z);
+      if (car) hooks.requestCar(car);
+      return;
+    }
+    const spot = exitSpot(world, drive.body);
+    if (!spot) {
+      carNote = { text: 'Kein Platz zum Aussteigen / No room to get out', left: 2 };
+      return;
+    }
+    leaveCar(spot);
+  };
+  /** Draw the cars near the player, the driven one with its driver. */
+  const updateCars = (dt: number): void => {
+    // Spread out: looking for newly loaded streets twice a second.
+    settleIn -= dt;
+    if (settleIn <= 0) {
+      settleIn = 0.5;
+      fleet.settle(player.x, player.z, CAR_DISTANCE);
+    }
+    fleet.update(dt);
+    crashView.update(dt);
+    const near = fleet.within(player.x, player.z, CAR_DISTANCE);
+    carView.keep(new Set(near.map((c) => c.id)));
+    for (const c of near) {
+      const stance = carStance(world, c);
+      carView.show(c.id, c.x, stance.y, c.z, c.yaw, stance.pitch, dt);
+      // Up to six puffs a second from the bonnet, the more the worse.
+      if (c.damage >= SMOKING && !vehicleLook(c.id).spec.animal && Math.random() < (c.damage / WRECKED) * 6 * dt) {
+        crashView.smoke(c.x + 3.5 * Math.sin(c.yaw), stance.y + 2.6, c.z + 3.5 * Math.cos(c.yaw));
+      }
+    }
+    const place = drivenPlace();
+    if (place) {
+      const seat = carView.seat(place);
+      placeTeddy(teddy, seat.x, seat.y, seat.z, place.yaw);
+      // Under a tree crown or a bridge the own car shows through.
+      const layer = Math.ceil(place.y / PLATE_HEIGHT) + 12;
+      let covered = false;
+      for (let y = layer; y < layer + 60 && !covered; y++) {
+        covered = isSolid(getBlock(world, Math.floor(place.x), y, Math.floor(place.z)));
+      }
+      carView.setOnTop(place.id, covered);
+      for (const m of teddy.root.getChildMeshes()) m.renderingGroupId = covered ? 1 : 0;
+    }
+    carNote.left = Math.max(0, carNote.left - dt);
+    const reachable = !drive && heldFor <= 0 ? fleet.reachable(player.x, player.y, player.z) : null;
+    document.body.classList.toggle('nearCar', reachable !== null);
+    const isAnimal = (id: number): boolean => vehicleLook(id).spec.animal;
+    if (carHint) {
+      carHint.classList.toggle('hidden', !drive && !reachable && carNote.left <= 0);
+      // Touch screens have a car button instead of the key.
+      const key = document.body.classList.contains('touch') ? '' : 'C: ';
+      const gear = drive && gearOf(drive.id);
+      const fire = gear && key ? `T: ${tr(GEAR[gear].label)} – ` : '';
+      const text = carNote.left > 0
+        ? tr(carNote.text)
+        : drive
+          ? `${tr('Zustand / condition')} ${Math.ceil(WRECKED - drive.damage)} % – ${Math.round(Math.abs(forwardSpeed(drive.body)) * METERS_PER_STUD * 3.6)} km/h – ${fire}${key}${tr(isAnimal(drive.id) ? 'Absteigen / get off' : 'Aussteigen / get out')}`
+          : `${key}${tr(reachable && isAnimal(reachable.id) ? 'Aufsteigen / ride' : 'Einsteigen / get in')}`;
+      if (carHint.textContent !== text) carHint.textContent = text;
+    }
+  };
+  /** The camera above the car, north up; it glides up from the eyes. */
+  const cameraAbove = (body: CarBody, dt: number): void => {
+    topView.height += (topCameraHeight(forwardSpeed(body), gearOf(body.id) !== null) - topView.height) * (1 - Math.exp(-dt * 2));
+    topView.t = Math.min(1, topView.t + dt / 0.7);
+    const k = topView.t * topView.t * (3 - 2 * topView.t);
+    // Kerbs do not shake the picture.
+    const goal = body.y + topView.height;
+    const y = topView.t < 1 ? topView.y + (goal - topView.y) * k : camera.position.y + (goal - camera.position.y) * (1 - Math.exp(-dt * 8));
+    camera.position.set(topView.x + (body.x - topView.x) * k, y, topView.z + (body.z - topView.z) * k);
+    camera.rotation.set(topView.pitch + (MAX_PITCH - topView.pitch) * k, topView.yaw + turnTo(topView.yaw, 0) * k, 0);
+    cameraBack = 0;
   };
   // Gingerbread men at the school (REQ-087), around the start point.
   const gingerbreadOn = new URLSearchParams(window.location.search).get('gingerbread') !== '0';
@@ -580,13 +818,17 @@ function createGame(
   let heldFor = 0;
   const heldNote = document.getElementById('held');
   const holdSelf = (seconds: number): void => {
+    // Pulled out of the car, which stays there (REQ-096).
+    if (drive) leaveCar(exitSpot(world, drive.body) ?? drive.body);
     heldFor = Math.max(heldFor, seconds);
     hooks.score(POINTS.held);
   };
   /** A throw by player `by` hit gingerbread man `id` run here. */
-  const mobHit = (id: number, by: number): void => {
-    if (horde.hit(id)?.kind !== 'broken') return;
-    // A bonus point for breaking it (REQ-091).
+  const mobHit = (id: number, by: number, smash = false): void => {
+    if (horde.hit(id, smash)?.kind === 'broken') mobBroken(by);
+  };
+  /** A bonus point for breaking one (REQ-091). */
+  const mobBroken = (by: number): void => {
     if (by === hooks.selfId()) hooks.score(POINTS.broken);
     hooks.onMobBroken(by);
   };
@@ -599,9 +841,19 @@ function createGame(
   const updateMobs = (dt: number): void => {
     const mode = hooks.mobMode();
     if (mode === 'local') {
-      const self: MobPlayer = { id: hooks.selfId(), x: player.x, y: player.y, z: player.z };
+      const self: MobPlayer = {
+        id: hooks.selfId(),
+        x: player.x,
+        y: player.y,
+        z: player.z,
+        ...(drive ? { car: { id: drive.id, yaw: drive.body.yaw, speed: forwardSpeed(drive.body) } } : {}),
+      };
       const events = horde.step(dt, [self, ...hooks.mobPlayers()]);
-      for (const e of events) if (e.kind === 'hold' && e.player === self.id) holdSelf(e.seconds);
+      for (const e of events) {
+        if (e.kind === 'hold' && e.player === self.id) holdSelf(e.seconds);
+        // Broken by a car (REQ-096): the bonus point as for a throw.
+        if (e.kind === 'broken' && e.by !== undefined) mobBroken(e.by);
+      }
       mobStates = horde.states();
       hooks.onMobEvents(events, mobStates);
     }
@@ -621,10 +873,74 @@ function createGame(
   let motion = { speed: 0, onGround: true, vy: 0 };
   /** Others' edits whose area is not loaded yet (REQ-060). */
   let pendingEdits: Edit[] = [];
-  const addFlying = (t: Throw, own: boolean): void => {
+  /** An own throw, jet or shot hit a gingerbread man: a point (REQ-091). */
+  const ownMobHit = (id: number, smash = false): void => {
+    hooks.score(POINTS.hit);
+    hooks.onMobHit(id, smash);
+    if (hooks.mobMode() === 'local') mobHit(id, hooks.selfId(), smash);
+  };
+  /** What a tank shot at this cell does to cars, also far from bricks. */
+  const blastCars = (e: { x: number; y: number; z: number }, own: boolean): void => {
+    const at = { x: e.x + 0.5, y: e.y * PLATE_HEIGHT, z: e.z + 0.5 };
+    if (Math.hypot(at.x - player.x, at.z - player.z) < CAR_DISTANCE) {
+      for (let i = 0; i < 6; i++) crashView.smoke(at.x, at.y + 1, at.z);
+    }
+    for (const c of fleet.within(at.x, at.z, BLAST_RADIUS + LONGEST)) {
+      const damage = shotDamage(c, at, BLAST_RADIUS);
+      if (damage === 0) continue;
+      // The own tank stands its own shots; other drivers count theirs.
+      if (c.id === drive?.id) {
+        if (!own) drive.damage = Math.min(WRECKED, drive.damage + damage);
+      } else if (c.driver === null) {
+        const hit = { ...c, damage: Math.min(WRECKED, c.damage + damage) };
+        placeCar(hit);
+        if (own && hit.damage >= WRECKED) hooks.onCarWrecked(c.id);
+      }
+    }
+  };
+  /** The own tank shot burst here (REQ-101); teddies are never hurt. */
+  const shotBurst = (burst: Exclude<Burst, { kind: 'gone' }>): void => {
+    for (const p of hooks.mobPlayers()) {
+      const d = p.car
+        ? distanceToCar({ id: p.car.id, x: p.x, z: p.z, yaw: p.car.yaw }, burst.x, burst.z)
+        : Math.hypot(p.x - burst.x, p.z - burst.z);
+      if (d <= BLAST_RADIUS && Math.abs(p.y - burst.y) < 2 * BLAST_RADIUS) hooks.onHit(p.id);
+    }
+    for (const t of mobTargets()) {
+      if (Math.hypot(t.x - burst.x, t.z - burst.z) <= BLAST_RADIUS && Math.abs(t.y - burst.y) < 2 * BLAST_RADIUS) ownMobHit(t.id, true);
+    }
+    const edit: Edit = { op: 'blast', x: Math.floor(burst.x), y: Math.floor(burst.y / PLATE_HEIGHT), z: Math.floor(burst.z) };
+    blastCars(edit, true);
+    applyEdit(edit);
+    hooks.onEdit(edit);
+  };
+  /** Shoot, spray or throw from the driven car (REQ-101). */
+  const updateGear = (held: boolean, dt: number): void => {
+    jetHits.update(dt);
+    const gear = drive && gearOf(drive.id);
+    const on = gear !== null && (held || fireTap) && hooks.canThrow() && !document.body.classList.contains('inMenu');
+    fireTap = false;
+    spraying = on && gear === 'spray';
+    for (const n of trigger.update(gear, on, dt)) {
+      if (!drive || !gear) break;
+      const { body } = drive;
+      const p = shoot(body, gear, n, body.vx, body.vz);
+      const t = { x: p.x, y: p.y, z: p.z, vx: p.vx, vy: p.vy, vz: p.vz };
+      if (gear === 'spray') {
+        // The others see the jet from this car's pose.
+        addFlying({ kind: 'spray', ...t }, true);
+        continue;
+      }
+      const shot: Throw = { kind: gear === 'shell' ? 'shell' : season, ...t };
+      addFlying(shot, true);
+      hooks.onThrow(shot);
+      if (gear === 'shell') crashView.smoke(body.x + Math.sin(body.yaw) * 7, p.y, body.z + Math.cos(body.yaw) * 7);
+    }
+  };
+  const addFlying = (t: Omit<Throw, 'kind'> & { kind: BallKind }, own: boolean): void => {
     const mesh = throwFx.ball(t.kind);
     mesh.position.set(t.x, t.y, t.z);
-    flying.push({ p: { x: t.x, y: t.y, z: t.z, vx: t.vx, vy: t.vy, vz: t.vz, age: 0 }, mesh, kind: t.kind, own });
+    flying.push({ p: { x: t.x, y: t.y, z: t.z, vx: t.vx, vy: t.vy, vz: t.vz, age: 0 }, mesh, kind: t.kind, own, from: fleet.at(t.x, t.y, t.z) });
   };
   const updateFlying = (dt: number): void => {
     throwTimer.update(dt);
@@ -634,24 +950,35 @@ function createGame(
     for (let i = flying.length - 1; i >= 0; i--) {
       const f = flying[i]!;
       // Others' throws only show; their thrower decides hits.
-      const burst = stepProjectile(f.p, dt, world, f.own ? targets : []);
+      // Tank shots and the water jet do not go through cars (REQ-101).
+      const fromCar = f.kind === 'shell' || f.kind === 'spray';
+      const inCar = (x: number, y: number, z: number): boolean => fleet.at(x, y, z).some((id) => !f.from.includes(id));
+      const burst = stepProjectile(f.p, dt, world, f.own ? targets : [], fromCar ? inCar : undefined);
       f.mesh.position.set(f.p.x, f.p.y, f.p.z);
       if (!burst) continue;
-      if (burst.kind !== 'gone') throwFx.burst(f.kind, burst.x, burst.y, burst.z);
+      if (f.kind === 'shell') {
+        // Others' holes come as their edit.
+        if (f.own && burst.kind !== 'gone') shotBurst(burst);
+        f.mesh.dispose();
+        flying.splice(i, 1);
+        continue;
+      }
+      const jet = f.kind === 'spray';
+      const wet: Season = f.kind === 'winter' ? 'winter' : 'summer';
+      if (burst.kind !== 'gone') throwFx.burst(wet, burst.x, burst.y, burst.z, jet ? 3 : undefined);
       // Negative ids are gingerbread men (REQ-087).
       if (burst.kind === 'player' && burst.id < 0) {
-        // A point for every hit (REQ-091).
-        hooks.score(POINTS.hit);
-        hooks.onMobHit(burst.id);
-        if (hooks.mobMode() === 'local') mobHit(burst.id, hooks.selfId());
-      } else if (burst.kind === 'player') hooks.onHit(burst.id);
+        if (!jet || jetHits.counts(burst.id, JET_MOB_PAUSE)) ownMobHit(burst.id);
+      } else if (burst.kind === 'player') {
+        if (!jet || jetHits.counts(burst.id, BUMP_PAUSE)) hooks.onHit(burst.id);
+      }
       // Own throws leave a snow or water tile (REQ-066); others' tiles
       // come as their thrower's edit.
-      if (burst.kind !== 'gone' && f.own) {
+      if (burst.kind !== 'gone' && f.own && (!jet || jetHits.counts('puddle', JET_PUDDLE_PAUSE))) {
         // A player hit falls to the ground at the player's feet.
-        const cell = tileCell(world, burst.kind === 'block' ? burst.air : [burst.x, burst.y, burst.z], f.kind);
+        const cell = tileCell(world, burst.kind === 'block' ? burst.air : [burst.x, burst.y, burst.z], wet);
         if (cell) {
-          const id = f.kind === 'winter' ? BLOCK_IDS.snowtile : BLOCK_IDS.water;
+          const id = wet === 'winter' ? BLOCK_IDS.snowtile : BLOCK_IDS.water;
           const edit: Edit = { op: 'place', piece: { id, x: cell[0], y: cell[1], z: cell[2], w: 1, h: 1, d: 1 } };
           applyEdit(edit);
           hooks.onEdit(edit);
@@ -675,6 +1002,13 @@ function createGame(
       pieceOverlapsPlayer(player, p),
     );
   const updateTarget = (): void => {
+    // Nothing to build with from inside a car (REQ-094).
+    if (drive) {
+      target = null;
+      highlightPiece(highlight, null);
+      framePiece(preview, null);
+      return;
+    }
     const dir = camera.getDirection(Vector3.Forward());
     const p = camera.position;
     // From behind, aim through the screen centre with the same reach
@@ -717,6 +1051,8 @@ function createGame(
       camera.rotation.y += pad.lookX * PAD_LOOK_SPEED * dt;
       camera.rotation.x += pad.lookY * PAD_LOOK_SPEED * dt;
     }
+    if (pad?.car && !padCarDown) useCar();
+    padCarDown = pad?.car ?? false;
     // Walk on the horizontal plane relative to the view direction; Shift
     // runs, sticks run at full push (REQ-046).
     const run = pressed.has('ShiftLeft') || pressed.has('ShiftRight');
@@ -734,7 +1070,34 @@ function createGame(
     // In the surroundings (REQ-038) wait until the ground there is loaded;
     // after a teleport, land on it.
     const groundTop = outsideTop(player.x, player.z);
-    if (groundTop === null) {
+    if (drive) {
+      // The car moves the player (REQ-094). Keys steer the car itself,
+      // sticks point where it should go on the screen.
+      const up = Number(pressed.has('KeyW') || pressed.has('ArrowUp'));
+      const down = Number(pressed.has('KeyS') || pressed.has('ArrowDown'));
+      const lefts = Number(pressed.has('KeyA') || pressed.has('ArrowLeft'));
+      const rights = Number(pressed.has('KeyD') || pressed.has('ArrowRight'));
+      const byKeys = up + down + lefts + rights > 0;
+      const wheel = byKeys ? { throttle: up - down, steer: rights - lefts } : stickDrive(mx, mz, drive.body);
+      const { id, body } = drive;
+      const others = fleet.within(body.x, body.z, 30).filter((c) => c.id !== id);
+      const handbrake = pressed.has('Space') || touch.jump || (pad?.jump ?? false);
+      drive.body = stepCar(world, body, { ...wheel, handbrake }, dt, others, crashed);
+      fleet.place({ ...drivenPlace()!, damage: Math.min(drive.damage, WRECKED - 1) });
+      // Hitting another player's teddy scores like a throw (REQ-096).
+      const onFoot = hooks.mobPlayers().filter((p) => !p.car);
+      for (const hit of bumps.update(drive.body, onFoot, dt)) hooks.onHit(hit);
+      player = { ...createPlayer(drive.body.x, drive.body.y, drive.body.z), onGround: true };
+      if (drive.damage >= WRECKED) {
+        // The driver steps out unharmed (REQ-097).
+        const [de = '', en = ''] = vehicleLook(drive.id).spec.label.split(' / ');
+        carNote = {
+          text: `${de} ist in seine Steine zerfallen! / ${en[0]!.toUpperCase()}${en.slice(1)} fell apart into its bricks!`,
+          left: 4,
+        };
+        leaveCar(exitSpot(world, drive.body) ?? drive.body);
+      }
+    } else if (groundTop === null) {
       // Not loaded yet: hold still.
     } else {
       if (dropPending) {
@@ -749,6 +1112,9 @@ function createGame(
         { vx, vz, jump: !held && (pressed.has('Space') || touch.jump || (pad?.jump ?? false)) },
         dt,
       );
+      // Around the cars, not through them (REQ-094).
+      player = { ...player, ...fleet.walkAround({ x: prevX, z: prevZ }, player) };
+      player = { ...player, ...fleet.pushAside(player) };
     }
     if (legoTiles) {
       // Bricks close by, column tops for the middle distance.
@@ -793,7 +1159,10 @@ function createGame(
       },
       dt,
     );
-    if (cameraMode === 'first') {
+    if (drive) {
+      stepLift = 0;
+      cameraAbove(drive.body, dt);
+    } else if (cameraMode === 'first') {
       camera.position.set(...eye);
       cameraBack = 0;
     } else {
@@ -808,8 +1177,10 @@ function createGame(
       teddy.pose(teddyPose(motion, walkPhase, clock));
     }
     frameStats.time('mobs', () => updateMobs(dt));
+    updateGear(pressed.has('KeyT') || mouseFire || touch.throwing || (pad?.fire ?? false), dt);
     frameStats.time('throws', () => updateFlying(dt));
     hooks.frame(dt);
+    frameStats.time('cars', () => updateCars(dt));
     updateTarget();
     frameStats.time('meshes', () => renderer.update(player.x, player.z));
     frameStats.time('shadows', () => {
@@ -819,7 +1190,7 @@ function createGame(
         const c = m.getBoundingInfo().boundingBox.centerWorld;
         return Math.abs(c.x - player.x) < reach && Math.abs(c.z - player.z) < reach;
       });
-      casters.push(...teddy.root.getChildMeshes());
+      casters.push(...teddy.root.getChildMeshes(), ...carView.meshes);
       sun.update(player.x, player.y, player.z, casters, [...chunks, ...renderer.studMeshes]);
     });
   });
@@ -856,13 +1227,39 @@ function createGame(
 
   /** Another player's edit (REQ-060), once its columns are loaded. */
   const applyEdit = (e: Edit): void => {
-    const area = e.op === 'place' ? e.piece : { x: e.x, z: e.z, w: 1, d: 1 };
+    const reach = e.op === 'fell' ? FELL_REACH : e.op === 'blast' ? BLAST_REACH : 0;
+    const area =
+      e.op === 'place' ? e.piece : { x: e.x - reach, z: e.z - reach, w: 2 * reach + 1, d: 2 * reach + 1 };
     const corners = [
       [area.x, area.z],
       [area.x + area.w - 1, area.z + area.d - 1],
     ] as const;
     if (!corners.every(([x, z]) => hasColumn(world, x, z))) {
       pendingEdits.push(e);
+      return;
+    }
+    if (e.op === 'fell') {
+      const pieces = fellTree(world, e.x, e.y, e.z);
+      pieces.forEach(duploEdited);
+      if (pieces.length > 0) renderer.areaChanged(area.x, area.z, area.x + area.w - 1, area.z + area.d - 1);
+      return;
+    }
+    if (e.op === 'blast') {
+      const pieces = blast(world, e.x, e.y, e.z, UNBREAKABLE_Y);
+      pieces.forEach(duploEdited);
+      if (pieces.length === 0) return;
+      if (Math.hypot(e.x - player.x, e.z - player.z) < CAR_DISTANCE) {
+        for (let i = 0; i < 6; i++) {
+          const p = pieces[Math.floor((i / 6) * pieces.length)]!;
+          crashView.bricks(e.x + 0.5, e.y * PLATE_HEIGHT, e.z + 0.5, blockColor(p.id), 3);
+        }
+      }
+      renderer.areaChanged(
+        Math.min(...pieces.map((p) => p.x)),
+        Math.min(...pieces.map((p) => p.z)),
+        Math.max(...pieces.map((p) => p.x + p.w - 1)),
+        Math.max(...pieces.map((p) => p.z + p.d - 1)),
+      );
       return;
     }
     let piece: Piece | null;
@@ -930,6 +1327,8 @@ function createGame(
     },
     getPlayer: () => player,
     teleport: (x: number, z: number, y?: number) => {
+      const parked = dropCar();
+      if (parked) hooks.onCarExit(parked);
       // Landing happens in the frame loop once the ground there is known.
       player = createPlayer(x, y ?? player.y, z);
       dropPending = y === undefined;
@@ -943,11 +1342,18 @@ function createGame(
     },
     picker,
     toggleCamera: () => {
+      // Always from above in a car (REQ-094).
+      if (drive) return cameraMode;
       cameraMode = nextCameraMode(cameraMode);
       teddy.setVisible(cameraMode === 'behind');
       return cameraMode;
     },
     throwBall: () => {
+      if (drive) {
+        // From a car the loop shoots, as long as the button is held.
+        fireTap = true;
+        return false;
+      }
       if (!hooks.canThrow() || !throwTimer.tryThrow()) return false;
       // From the teddy's eyes toward the screen centre.
       const eye = [player.x, player.y + EYE_HEIGHT, player.z];
@@ -983,14 +1389,18 @@ function createGame(
         }
       }
     },
-    applyEdit,
+    applyEdit: (e: Edit) => {
+      if (e.op === 'blast') blastCars(e, false);
+      applyEdit(e);
+    },
     getPose: () => ({
       x: player.x,
       y: player.y,
       z: player.z,
-      yaw: camera.rotation.y,
+      yaw: drive ? drive.body.yaw : camera.rotation.y,
       speed: motion.speed,
       air: !motion.onGround,
+      ...(drive ? { car: drive.id, damage: drive.damage, ...(spraying ? { spray: true } : {}) } : {}),
     }),
     setFur: (rgb) => teddy.setFur(rgb),
     hooks,
@@ -1002,9 +1412,30 @@ function createGame(
         mobStates = states;
       },
       load: (states) => horde.load(states),
-      hit: (id, by) => mobHit(id, by),
+      hit: (id, by, smash) => mobHit(id, by, smash),
       hold: holdSelf,
       states: () => mobStates,
+    },
+    cars: {
+      parkAlong: (streets) => fleet.parkAt(streetParking(streets)),
+      use: useCar,
+      place: placeCar,
+      sync: (cars, keep) => fleet.sync(cars, keep),
+      enter: enterCar,
+      driven: drivenPlace,
+      speed: () => (drive ? forwardSpeed(drive.body) : 0),
+      drop: () => {
+        dropCar();
+      },
+      seat: (car) => carView.seat(car),
+      spray: (car, speed, dt) => {
+        let jet = jets.get(car.id);
+        if (!jet) jets.set(car.id, (jet = new Trigger()));
+        for (const n of jet.update('spray', true, dt)) {
+          addFlying({ kind: 'spray', ...shoot(car, 'spray', n, Math.sin(car.yaw) * speed, Math.cos(car.yaw) * speed) }, false);
+        }
+      },
+      near: (radius) => fleet.within(player.x, player.z, radius),
     },
   };
 }
@@ -1286,7 +1717,7 @@ async function main(): Promise<void> {
   // Touch overlay (REQ-034); its callbacks only fire after the game exists.
   let gameRef: Game | null = null;
   const touchOverlay = document.getElementById('touch');
-  const touchInput = { mx: 0, mz: 0, jump: false };
+  const touchInput = { mx: 0, mz: 0, jump: false, throwing: false };
   const touch = touchOverlay
     ? new TouchControls(canvas, touchOverlay, {
         look: (yaw, pitch) => {
@@ -1305,6 +1736,7 @@ async function main(): Promise<void> {
           else if (act === 'materialNext') g.picker.cycleMaterial(1);
           else if (act === 'camera') g.toggleCamera();
           else if (act === 'throw') g.throwBall();
+          else if (act === 'car') g.cars.use();
         },
         activated: () => {
           hint?.classList.add('hidden');
@@ -1454,6 +1886,8 @@ async function main(): Promise<void> {
     // Camera behind the character (REQ-057).
     if (e.code === 'KeyV' && !e.repeat) game.toggleCamera();
     if (e.code === 'KeyT' && !e.repeat) game.throwBall();
+    // Into and out of a car (REQ-094).
+    if (e.code === 'KeyC' && !e.repeat) game.cars.use();
   });
 
   // Debug overlay (REQ-032): off by default, F3 toggles, ?debug=1 starts on.
@@ -1502,6 +1936,7 @@ async function main(): Promise<void> {
       .then((r) => (r.ok ? (r.json() as Promise<{ streets: NamedStreet[] }>) : null))
       .then((data) => {
         if (!data) return;
+        game.cars.parkAlong(data.streets);
         const names = new StreetNames(data.streets);
         let shown: string | null = null;
         window.setInterval(() => {
@@ -1572,6 +2007,15 @@ async function main(): Promise<void> {
     teleport: (x: number, z: number, y?: number) => game.teleport(x, z, y),
     toggleCamera: () => game.toggleCamera(),
     throwBall: () => game.throwBall(),
+    /** Cars near the player, and the driven one with its speed (REQ-094). */
+    getCars: (radius: number) => game.cars.near(radius),
+    getDriven: () => {
+      const car = game.cars.driven();
+      return car && { ...car, speed: game.cars.speed() };
+    },
+    useCar: () => game.cars.use(),
+    /** Put a car or animal somewhere (debug, screenshot checks). */
+    placeCar: (car: CarPlace) => game.cars.place(car),
     /** Frame statistics: lowest fps and the slowest frame (REQ-032). */
     frameStats: () => ({ minFps: frameStats.minFps(), slowest: frameStats.slowest() }),
     /** Record frames slower than `over` ms with their parts (measuring). */
@@ -1588,6 +2032,8 @@ async function main(): Promise<void> {
       game.camera.rotation.y = rotY;
     },
     getTarget: () => game.getTarget(),
+    /** Material at a cell, 0 for air (smoke test, REQ-101). */
+    getBlock: (x: number, y: number, z: number) => getBlock(world, x, y, z),
     /** Place or break a piece directly (debug, screenshot checks). */
     applyEdit: (e: Edit) => game.applyEdit(e),
     breakTarget: () => game.breakTarget(),

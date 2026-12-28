@@ -199,7 +199,7 @@
         bottom: calc(20px + env(safe-area-inset-bottom));
         display: grid;
         grid-template-columns: 68px 68px;
-        grid-template-areas: 'throw camera' 'place jump' 'break jump';
+        grid-template-areas: 'car car' 'throw camera' 'place jump' 'break jump';
         gap: 12px;
       }
       #touchActions button {
@@ -221,6 +221,53 @@
       #touchActions [data-act='throw'] {
         grid-area: throw;
         background: rgba(40, 110, 200, 0.6);
+      }
+      /* Getting in and out of cars (REQ-094). */
+      #touchActions [data-act='car'] {
+        grid-area: car;
+        justify-self: end;
+        background: rgba(200, 50, 40, 0.75);
+        display: none;
+      }
+      body.nearCar #touchActions [data-act='car'],
+      body.driving #touchActions [data-act='car'] {
+        display: block;
+      }
+      #touch small.braking,
+      body.driving #touch small.walking {
+        display: none;
+      }
+      body.driving #touch small.braking {
+        display: block;
+      }
+      body.driving #picker,
+      body.driving #crosshair,
+      body.driving #touchPiece,
+      body.driving:not(.geared) #touchActions [data-act='throw'],
+      body.driving #touchActions [data-act='camera'],
+      body.driving #touchActions [data-act='place'],
+      body.driving #touchActions [data-act='break'] {
+        display: none;
+      }
+      #carHint {
+        position: absolute;
+        left: 50%;
+        bottom: calc(118px + env(safe-area-inset-bottom));
+        transform: translateX(-50%);
+        padding: 8px 16px;
+        border-radius: 10px;
+        background: rgba(20, 40, 70, 0.8);
+        color: #fff;
+        font: 700 18px system-ui, sans-serif;
+        white-space: nowrap;
+        pointer-events: none;
+      }
+      /* While driving there is no picker below; keep the road free. */
+      body.driving #carHint {
+        bottom: calc(20px + env(safe-area-inset-bottom));
+      }
+      body.inMenu #carHint {
+        display: none;
       }
       #touchActions [data-act='camera'] {
         grid-area: camera;
@@ -295,6 +342,7 @@
       #menu.hidden,
       #hud.hidden,
       #held.hidden,
+      #carHint.hidden,
       #soak.hidden {
         display: none;
       }
@@ -621,11 +669,11 @@
     <div id="hint">
       <span data-lang="de">
         Klicken zum Spielen – Laufen: W A S D, Rennen: Umschalt, Springen: Leertaste, Umsehen: Maus,
-        Abbauen: Linksklick, Setzen: Rechtsklick, Größe: 1–7, Duplo: 8–9, Schrägen: 0, Material: Q/E oder
+        Einsteigen: C, Abbauen: Linksklick, Setzen: Rechtsklick, Größe: 1–7, Duplo: 8–9, Schrägen: 0, Material: Q/E oder
         Mausrad, Drehen: R, Kamera: V, Werfen: T oder mittlere Maustaste, Grafik: G, Vollbild: F, Debug: F3, Beenden: Esc
       </span>
       <span data-lang="en">
-        Click to play – move: W A S D, run: Shift, jump: Space, look: mouse, break: left
+        Click to play – move: W A S D, run: Shift, jump: Space, look: mouse, get in a car: C, break: left
         click, place: right click, size: 1–7, Duplo: 8–9, slopes: 0, material: Q/E or wheel, rotate: R,
         camera: V, throw: T or middle button, graphics: G, fullscreen: F, debug: F3, exit: Esc
       </span>
@@ -649,15 +697,17 @@
       <div id="touchActions">
         <button data-act="place" aria-label="Setzen / place">＋<small>Setzen / place</small></button>
         <button data-act="break" aria-label="Abbauen / break">✕<small>Abbauen / break</small></button>
-        <button data-act="jump" aria-label="Springen / jump">▲<small>Springen / jump</small></button>
+        <button data-act="jump" aria-label="Springen / jump">▲<small class="walking">Springen / jump</small><small class="braking">Bremse / brake</small></button>
         <button data-act="camera" aria-label="Kamera / camera">◉<small>Kamera / camera</small></button>
-        <button data-act="throw" aria-label="Werfen / throw">●<small>Werfen / throw</small></button>
+        <button data-act="throw" aria-label="Werfen / throw">●<small class="walking">Werfen / throw</small><small class="braking">Los / go</small></button>
+        <button data-act="car" aria-label="Auto / car">🚗<small>Auto / car</small></button>
       </div>
     </div>
     <div id="crosshair" class="hidden"></div>
     <div id="hud" class="hidden" aria-live="polite"></div>
     <div id="soak" class="hidden" aria-live="assertive"></div>
     <div id="held" class="hidden" aria-live="assertive"></div>
+    <div id="carHint" class="hidden" aria-live="polite"></div>
     <div id="menu" class="hidden"></div>
     <button
       id="fullscreen"

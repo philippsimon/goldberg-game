@@ -198,6 +198,11 @@ function overlapsSolid(world: VoxelWorld, b: Box): boolean {
   return false;
 }
 
+/** Whether a player standing at (x, y, z) has room for the whole body. */
+export function bodyFits(world: VoxelWorld, x: number, y: number, z: number): boolean {
+  return !overlapsSolid(world, playerBox(x, y, z));
+}
+
 type Axis = 'x' | 'y' | 'z';
 
 /**

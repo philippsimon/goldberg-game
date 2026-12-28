@@ -1,0 +1,23 @@
+name: User story / task
+description: A ticket for a feature or task (docs/workflow.md).
+labels: ["status:backlog"]
+body:
+  - type: textarea
+    id: story
+    attributes:
+      label: Story
+      description: "As a <player/owner>, I want <goal> so that <benefit>. Or a short task description."
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Go into the requirement file (docs/requirements/).
+    validations:
+      required: true
+  - type: input
+    id: blocked-by
+    attributes:
+      label: Blocked by
+      placeholder: "#3, #5"
