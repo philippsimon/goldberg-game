@@ -9,8 +9,8 @@ Every feature, task and bug, also a new idea of the owner, is a GitHub
 issue with a story, acceptance criteria and these labels:
 
 - `status:backlog`, `status:ready`, `status:in-progress`,
-  `status:in-review`; a closed issue is done. The label is the source of
-  truth, the board follows it.
+  `status:in-review`; a closed issue is done. Keep
+  the label up to date.
 - `priority:P0` (essential) to `priority:P3` (nice to have).
 - `type:story`, `type:task` or `type:bug`, and an `area:` label.
 
@@ -34,22 +34,10 @@ the version is finished.
    only when **CI OK** is green ([REQ-099](requirements/REQ-099.md)).
 5. A merge to `main` publishes the game and, if needed, the server.
 
-## Project board: set up once (owner)
+## Settings (owner)
 
-Agent sessions can use issues, labels and milestones, but not GitHub
-Projects. The [Project sync](../.github/workflows/project-sync.yml)
-workflow puts the tickets on the board; until it is set up it only leaves
-a notice.
-
-1. GitHub → your profile → Projects → New project → **Board**, name
-   "Goldberg game". Its number is at the end of the address.
-2. Status field: Backlog, Ready, In progress, In review, Done. Add a
-   single-select field **Priority** with P0, P1, P2, P3.
-3. In this repository under Settings → Secrets and variables → Actions:
-   secret `PROJECT_TOKEN` (a classic token with the scopes `repo` and
-   `project`, the one of ai-disco works too) and variable
-   `PROJECT_NUMBER`.
-4. Actions → Project sync → Run workflow puts all tickets on the board.
-
-Also useful: Settings → Branches → protect `main` and require the check
+Useful once: Settings → Branches → protect `main` and require the check
 **CI OK**.
+
+There is no GitHub Project board (owner, 2026-12-28): tickets and
+milestones are enough.
