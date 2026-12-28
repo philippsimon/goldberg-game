@@ -4,6 +4,7 @@
  * Pure logic: the server passes messages in and gets messages out.
  */
 
+import type { CarPlace } from '../cars.ts';
 import type { MobState } from '../gingerbread.ts';
 import { clampSnow, SNOW_SHARE } from '../map/snow.ts';
 import {
@@ -15,6 +16,7 @@ import {
   MIN_PLAYERS,
   newCode,
   type PlayerInfo,
+  type Pose,
   POINTS,
   PROTOCOL,
   ranking,
@@ -22,6 +24,7 @@ import {
   type Season,
   type ServerMessage,
   validCode,
+  WRECKED,
 } from './protocol.ts';
 
 /** Where an outgoing message goes. */
@@ -40,6 +43,8 @@ interface Game {
   version: string;
   players: PlayerInfo[];
   edits: Edit[];
+  /** Cars someone has driven this round (REQ-095); the others are parked. */
+  cars: Map<number, CarPlace>;
   /** Round end time (ms) once started. */
   endsAt: number | null;
   /** Resume secret of each player (REQ-086). */
@@ -90,6 +95,7 @@ export class Rooms {
           version,
           players: [],
           edits: [],
+          cars: new Map(),
           endsAt: null,
           tokens: new Map(),
           away: new Map(),
@@ -125,6 +131,7 @@ export class Rooms {
         return this.all(game, { t: 'started', remaining });
       }
       case 'pos':
+        if (game) this.drove(game, client, msg.pose);
         return game ? this.others(game, client, { t: 'pos', id: client, pose: msg.pose }) : [];
       case 'edit': {
         if (!game || game.edits.length >= MAX_EDITS) return [];
@@ -171,6 +178,29 @@ export class Rooms {
         if (msg.target !== client) out.push({ to: msg.target, msg: { t: 'hold', seconds } });
         return out;
       }
+      // Cars (REQ-095): the server decides who gets in, so two players
+      // cannot take the same car.
+      case 'enter': {
+        const car = cleanCar(msg.car);
+        if (!game || game.endsAt === null || !car) return [];
+        const known = game.cars.get(car.id);
+        // Taken, or already driving another one: tell only the asker.
+        if (known && known.driver !== null) return [{ to: client, msg: { t: 'car', car: known } }];
+        if ([...game.cars.values()].some((c) => c.driver === client)) return [];
+        if (!known && game.cars.size >= MAX_CARS) return [];
+        const taken = { ...(known ?? car), driver: client };
+        game.cars.set(car.id, taken);
+        return this.all(game, { t: 'car', car: taken });
+      }
+      case 'exit': {
+        const car = cleanCar(msg.car);
+        if (!game || !car || game.cars.get(car.id)?.driver !== client) return [];
+        // A broken car is forgotten: its replacement is parked anew by
+        // every game (REQ-097).
+        if (car.damage >= WRECKED) game.cars.delete(car.id);
+        else game.cars.set(car.id, car);
+        return this.all(game, { t: 'car', car });
+      }
       case 'leave': {
         if (!game) return [];
         this.gameOf.delete(client);
@@ -189,7 +219,7 @@ export class Rooms {
     if (!game) return [];
     this.gameOf.delete(client);
     game.away.set(client, this.now());
-    return [];
+    return this.release(game, client);
   }
 
   /** Back in after a dropped connection, under the new connection id. */
@@ -197,6 +227,7 @@ export class Rooms {
     // The old connection may not have been noticed as closed yet.
     this.gameOf.delete(old);
     g.away.delete(old);
+    const released = this.release(g, old);
     const player = g.players.find((p) => p.id === old)!;
     player.id = client;
     const token = g.tokens.get(old)!;
@@ -207,11 +238,33 @@ export class Rooms {
       { to: client, msg: this.joinedMessage(g, client) },
       ...this.others(g, client, { t: 'left', id: old }),
       ...this.others(g, client, { t: 'players', players: g.players }),
+      ...released,
     ];
+  }
+
+  /** The player's car stays where it is, for others to take (REQ-095). */
+  private release(g: Game, client: number): Outgoing[] {
+    const out: Outgoing[] = [];
+    for (const car of g.cars.values()) {
+      if (car.driver !== client) continue;
+      const parked = { ...car, driver: null };
+      g.cars.set(car.id, parked);
+      out.push(...this.others(g, client, { t: 'car', car: parked }));
+    }
+    return out;
+  }
+
+  /** Remember where a driven car is, in case its driver drops out. */
+  private drove(g: Game, client: number, pose: Pose): void {
+    const car = typeof pose?.car === 'number' ? g.cars.get(pose.car) : undefined;
+    if (!car || car.driver !== client) return;
+    const place = cleanCar({ ...car, x: pose.x, y: pose.y, z: pose.z, yaw: pose.yaw, damage: pose.damage ?? car.damage });
+    if (place) g.cars.set(car.id, { ...place, driver: client });
   }
 
   /** A player leaves the game for good. */
   private remove(game: Game, client: number): Outgoing[] {
+    const released = this.release(game, client);
     game.tokens.delete(client);
     game.away.delete(client);
     const wasHost = game.players.find((p) => p.id === client)?.host ?? false;
@@ -222,7 +275,11 @@ export class Rooms {
     }
     // Someone else becomes the creator so the game can still start.
     if (wasHost) game.players[0]!.host = true;
-    return [...this.all(game, { t: 'left', id: client }), ...this.all(game, { t: 'players', players: game.players })];
+    return [
+      ...released,
+      ...this.all(game, { t: 'left', id: client }),
+      ...this.all(game, { t: 'players', players: game.players }),
+    ];
   }
 
   /** End rounds whose time is up (REQ-065); call about once a second. */
@@ -267,6 +324,7 @@ export class Rooms {
       snow: g.snow,
       players: g.players,
       edits: g.edits,
+      cars: [...g.cars.values()],
       remaining: g.endsAt === null ? null : Math.max(0, g.endsAt - this.now()),
       token: g.tokens.get(client) ?? '',
       protocol: PROTOCOL,
@@ -293,6 +351,16 @@ export class Rooms {
   private others(g: Game, client: number, msg: ServerMessage): Outgoing[] {
     return g.players.filter((p) => p.id !== client).map((p) => ({ to: p.id, msg }));
   }
+}
+
+/** Most cars moved in one round (REQ-095). */
+const MAX_CARS = 1000;
+
+/** A parked car with numbers only, or null when it is none (REQ-095). */
+function cleanCar(c: CarPlace): CarPlace | null {
+  if (!Number.isInteger(c?.id) || c.id < 0) return null;
+  if (![c.x, c.y, c.z, c.yaw].every((v) => typeof v === 'number' && Number.isFinite(v))) return null;
+  return { id: c.id, x: c.x, y: c.y, z: c.z, yaw: c.yaw, driver: null, damage: clamp(Number(c.damage), 0, WRECKED) };
 }
 
 /** Most gingerbread men passed on, and the longest hold (REQ-087). */

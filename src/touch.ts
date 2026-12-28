@@ -58,7 +58,8 @@ export type TouchAction =
   | 'materialPrev'
   | 'materialNext'
   | 'camera'
-  | 'throw';
+  | 'throw'
+  | 'car';
 
 export interface TouchCallbacks {
   /** Turn the view by these angles (radians). */

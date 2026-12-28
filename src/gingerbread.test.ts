@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { FAST_CAR } from './cars.ts';
 import {
   GINGERBREAD_COUNT,
   groundAt,
@@ -119,4 +120,25 @@ test('gingerbread men get over a one-brick step and round a wall (REQ-087)', () 
   const horde = oneAt(world, -30, 0);
   const events = run(horde, 25, [{ id: 1, x: 0, y: FLOOR, z: 0 }]);
   assert.ok(events.some((e) => e.kind === 'hold'));
+});
+
+test('a fast car breaks a gingerbread man and is not stopped (REQ-096)', () => {
+  const horde = oneAt(yard(), 0, 10);
+  const car = (z: number, speed: number): MobPlayer => ({ id: 1, x: 0, y: FLOOR, z, car: { id: 2, yaw: 0, speed } });
+  // Next to a fast car nobody is pulled out.
+  const events = horde.step(1 / 30, [car(3, FAST_CAR)]);
+  assert.deepEqual(events, []);
+  const hit = horde.step(1 / 30, [car(6, FAST_CAR)]);
+  assert.equal(hit.length, 1);
+  assert.ok(hit[0]!.kind === 'broken' && hit[0]!.by === 1);
+  assert.equal(horde.targets().length, 0);
+});
+
+test('a slow or standing car does not protect: the driver is pulled out (REQ-096)', () => {
+  for (const speed of [0, 8, -8]) {
+    const horde = oneAt(yard(), 0, 14);
+    const events = run(horde, 6, [{ id: 1, x: 0, y: FLOOR, z: 0, car: { id: 2, yaw: 0, speed } }]);
+    assert.deepEqual(events[0], { kind: 'hold', mob: MOB_ID_BASE, player: 1, seconds: HOLD_SECONDS });
+    assert.equal(horde.targets().length, 1, 'and it is not broken');
+  }
 });

@@ -4,6 +4,7 @@
  * names are generated, there is no chat (REQ-059).
  */
 
+import type { CarPlace } from '../cars.ts';
 import type { MobState } from '../gingerbread.ts';
 import type { Piece } from '../map/pieces.ts';
 import type { Season } from '../season.ts';
@@ -13,8 +14,9 @@ export const DEFAULT_SERVER = 'ws://localhost:8787';
  * Version of the messages (REQ-092): raised whenever the server must
  * change too, so the game can tell when a hosted server is older.
  * 2: gingerbread men (REQ-087) and points (REQ-091).
+ * 3: cars (REQ-095).
  */
-export const PROTOCOL = 2;
+export const PROTOCOL = 3;
 export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 8;
 export const MIN_MINUTES = 5;
@@ -62,7 +64,11 @@ export interface PlayerInfo {
 }
 
 /** A change to the world in a round (REQ-060). */
-export type Edit = { op: 'place'; piece: Piece } | { op: 'break'; x: number; y: number; z: number };
+export type Edit =
+  | { op: 'place'; piece: Piece }
+  | { op: 'break'; x: number; y: number; z: number }
+  /** A car knocked down the tree with a trunk at this cell (REQ-097). */
+  | { op: 'fell'; x: number; y: number; z: number };
 
 export interface Pose {
   x: number;
@@ -72,6 +78,10 @@ export interface Pose {
   /** Horizontal speed and whether in the air, for the animation. */
   speed: number;
   air: boolean;
+  /** The car the player drives (REQ-095); the pose is then the car's. */
+  car?: number;
+  /** That car's damage (REQ-097). */
+  damage?: number;
 }
 
 export interface Throw {
@@ -103,6 +113,10 @@ export type ClientMessage =
   | { t: 'mobbroken'; by: number }
   /** The host: a gingerbread man holds player `target` (minus points, REQ-091). */
   | { t: 'hold'; target: number; seconds: number }
+  /** Get into a parked car (REQ-095); the answer is a `car` message. */
+  | { t: 'enter'; car: CarPlace }
+  /** Got out; the car stays at this place, or is broken (REQ-097). */
+  | { t: 'exit'; car: CarPlace }
   | { t: 'leave' };
 
 export type JoinError = 'unknown' | 'full' | 'started' | 'invalid' | 'version';
@@ -119,6 +133,8 @@ export type ServerMessage =
       snow: number;
       players: PlayerInfo[];
       edits: Edit[];
+      /** Cars driven so far and where they are (REQ-095). */
+      cars?: CarPlace[];
       /** Milliseconds left when the round is running. */
       remaining: number | null;
       /** Secret for `resume` (REQ-086); only this player gets it. */
@@ -139,7 +155,9 @@ export type ServerMessage =
   | { t: 'left'; id: number }
   | { t: 'mobs'; mobs: MobState[] }
   | { t: 'mobhit'; mob: number; by: number }
-  | { t: 'hold'; seconds: number };
+  | { t: 'hold'; seconds: number }
+  /** A car's place and driver changed (REQ-095). */
+  | { t: 'car'; car: CarPlace };
 
 /** A random six-digit code not in use (REQ-059). */
 export function newCode(taken: (code: string) => boolean, random: () => number = Math.random): string {
@@ -160,6 +178,9 @@ export function validCode(code: string): boolean {
  * held by one.
  */
 export const POINTS = { player: 2, hit: 1, broken: 1, held: -2 } as const;
+
+/** Damage at which a car falls apart (REQ-097). */
+export const WRECKED = 100;
 
 /** Players sorted for the ranking: most points first (REQ-065, REQ-091). */
 export function ranking(players: readonly PlayerInfo[]): Array<{ id: number; slot: number; points: number }> {

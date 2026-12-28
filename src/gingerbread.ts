@@ -6,6 +6,7 @@
  * logic; src/render/gingerbread.ts draws them.
  */
 
+import { carOverlapsPoint, distanceToCar, FAST_CAR } from './cars.ts';
 import { getBlock, type VoxelWorld } from './map/model.ts';
 import { isSolid } from './map/blocks.ts';
 import { PLATE_HEIGHT } from './map/scale.ts';
@@ -19,6 +20,8 @@ export const GINGERBREAD_SPEED = 0.6 * WALK_SPEED;
 export const SIGHT = 80;
 /** Distance (studs, horizontal) at which it grabs a player. */
 export const REACH = 2.4;
+/** Distance (studs) from a car's outline at which it pulls the driver out. */
+export const CAR_REACH = 1.6;
 /** Seconds a grabbed player cannot move (owner request). */
 export const HOLD_SECONDS = 5;
 /** Seconds a gingerbread man leaves a player alone after holding them (proposed). */
@@ -54,11 +57,14 @@ export interface MobPlayer {
   x: number;
   y: number;
   z: number;
+  /** In a car (REQ-096): its direction and speed; x, y, z are the car's. */
+  car?: { id: number; yaw: number; speed: number };
 }
 
 export type MobEvent =
   | { kind: 'hold'; mob: number; player: number; seconds: number }
-  | { kind: 'broken'; mob: number; x: number; y: number; z: number };
+  /** `by`: the player whose car broke it (REQ-096). */
+  | { kind: 'broken'; mob: number; x: number; y: number; z: number; by?: number };
 
 interface Mob {
   id: number;
@@ -151,6 +157,10 @@ export class Horde {
     if (!m) return null;
     m.hits++;
     if (m.hits < HITS_TO_BREAK) return null;
+    return this.crumble(m);
+  }
+
+  private crumble(m: Mob): Extract<MobEvent, { kind: 'broken' }> {
     m.alive = false;
     m.respawn = RESPAWN_SECONDS;
     m.holding = 0;
@@ -168,6 +178,12 @@ export class Horde {
         if (m.respawn <= 0) this.spawn(m);
         continue;
       }
+      // Run over by a fast car (REQ-096), also while holding someone.
+      const over = players.find((p) => p.car && isFast(p) && carOverlapsPoint({ x: p.x, y: p.y, z: p.z, id: p.car.id, yaw: p.car.yaw }, m.body, BODY_RADIUS));
+      if (over) {
+        events.push({ ...this.crumble(m), by: over.id });
+        continue;
+      }
       if (m.holding > 0) {
         m.holding -= dt;
         m.speed = 0;
@@ -177,7 +193,7 @@ export class Horde {
       const target = this.choose(m, players);
       let goal: { x: number; z: number } | null = target;
       if (!goal && Math.hypot(m.body.x - this.home.x, m.body.z - this.home.z) > SPAWN_MAX) goal = this.home;
-      if (target && Math.hypot(target.x - m.body.x, target.z - m.body.z) <= REACH && Math.abs(target.y - m.body.y) < PLAYER_HEIGHT) {
+      if (target && inReach(m.body, target) && Math.abs(target.y - m.body.y) < PLAYER_HEIGHT) {
         m.holding = HOLD_SECONDS;
         m.speed = 0;
         m.leaveAlone.set(target.id, this.time + HOLD_SECONDS + LEAVE_ALONE_SECONDS);
@@ -256,6 +272,19 @@ export class Horde {
     // No free spot (area not loaded yet): try again soon.
     m.respawn = 1;
   }
+}
+
+/** Room a gingerbread man takes up, studs from its middle. */
+const BODY_RADIUS = 0.9;
+
+function isFast(p: MobPlayer): boolean {
+  return p.car !== undefined && Math.abs(p.car.speed) >= FAST_CAR;
+}
+
+/** Close enough to grab a player; nobody is pulled out of a fast car. */
+function inReach(from: { x: number; z: number }, p: MobPlayer): boolean {
+  if (!p.car) return Math.hypot(p.x - from.x, p.z - from.z) <= REACH;
+  return !isFast(p) && distanceToCar({ id: p.car.id, x: p.x, z: p.z, yaw: p.car.yaw }, from.x, from.z) <= CAR_REACH;
 }
 
 /**

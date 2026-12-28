@@ -93,6 +93,18 @@ two for each hit on a player, one for each hit on a gingerbread man, a bonus poi
 breaking a gingerbread man, and two points less when one holds you.
 `?gingerbread=0` turns them off.
 
+Toy cars stand at the school and along the streets
+([REQ-094](docs/requirements/REQ-094.md)): `C` (or the car button, or Y on
+a gamepad) gets in and out, and while driving you see everything from
+above. `W`/`S` drive and reverse, `A`/`D` steer, the space bar is the
+handbrake. There are twelve kinds of vehicles, from the small car to the
+fire engine and the tank, and horses, cows and chickens to ride
+([REQ-098](docs/requirements/REQ-098.md)). Fast ones break walls, trees
+and gingerbread men and fall apart after too many crashes
+([REQ-096](docs/requirements/REQ-096.md),
+[REQ-097](docs/requirements/REQ-097.md)); who drives slowly is pulled out
+by the gingerbread men.
+
 The gear button in the start menu opens the settings
 ([REQ-067](docs/requirements/REQ-067.md)): language (German or English),
 the debug display with the frame rate, the graphics quality

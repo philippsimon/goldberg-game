@@ -6,6 +6,7 @@
 
 import type { Scene } from '@babylonjs/core/scene.js';
 import { advancePhase, MotionFilter, teddyPose } from '../character.ts';
+import type { CarPlace } from '../cars.ts';
 import type { MobEvent, MobPlayer, MobState } from '../gingerbread.ts';
 import type { Menu } from '../menu.ts';
 import { createTeddy, placeTeddy, type Teddy } from '../render/teddy.ts';
@@ -42,6 +43,23 @@ export interface SessionGame {
     onMobHit: (id: number) => void;
     onMobBroken: (by: number) => void;
     score: (delta: number) => void;
+    requestCar: (car: CarPlace) => void;
+    onCarExit: (car: CarPlace) => void;
+  };
+  /** Cars (REQ-095). */
+  cars: {
+    /** A car's place from the server or its driver. */
+    place: (car: CarPlace) => void;
+    /** Every car the server knows, after a reconnect. */
+    sync: (cars: CarPlace[], keep: number | null) => void;
+    /** Sit down in a car the server gave this player. */
+    enter: (id: number) => void;
+    /** The car this player drives, or null. */
+    driven: () => CarPlace | null;
+    /** Out of the car at once, without telling the others. */
+    drop: () => void;
+    /** Where a car's driver stands. */
+    seat: (car: CarPlace) => { x: number; y: number; z: number };
   };
   /** Gingerbread men (REQ-087). */
   mobs: {
@@ -148,7 +166,11 @@ export class Session {
     h.selfId = () => this.you;
     h.mobPlayers = () => {
       const out: MobPlayer[] = [];
-      for (const [id, r] of this.remotes) if (r.seen) out.push({ id, x: r.target.x, y: r.target.y, z: r.target.z });
+      for (const [id, r] of this.remotes) {
+        if (!r.seen) continue;
+        const { x, y, z, yaw, speed, car } = r.target;
+        out.push({ id, x, y, z, ...(car === undefined ? {} : { car: { id: car, yaw, speed } }) });
+      }
       return out;
     };
     h.onMobEvents = (events) => {
@@ -159,6 +181,9 @@ export class Session {
     };
     h.onMobHit = (mob) => this.client.send({ t: 'mobhit', mob });
     h.onMobBroken = (by) => this.client.send({ t: 'mobbroken', by });
+    // The server decides who gets a car (REQ-095).
+    h.requestCar = (car) => this.client.send({ t: 'enter', car });
+    h.onCarExit = (car) => this.client.send({ t: 'exit', car });
     // The server counts points in group games (REQ-091).
     h.score = () => undefined;
     // Back in the app (e.g. after sharing the link): a connection the
@@ -336,6 +361,18 @@ export class Session {
       case 'hold':
         this.game.mobs.hold(msg.seconds);
         return;
+      case 'car': {
+        const mine = this.game.cars.driven();
+        // Whoever got out no longer moves it, even before their next pose.
+        for (const [id, r] of this.remotes) {
+          if (r.target.car === msg.car.id && id !== msg.car.driver) delete r.target.car;
+        }
+        if (msg.car.driver === this.you) {
+          this.game.cars.place(msg.car);
+          this.game.cars.enter(msg.car.id);
+        } else if (mine?.id !== msg.car.id) this.game.cars.place(msg.car);
+        return;
+      }
       case 'left':
         this.remotes.get(msg.id)?.teddy.dispose();
         this.remotes.delete(msg.id);
@@ -362,6 +399,18 @@ export class Session {
     // Bricks built and broken while away.
     for (const e of msg.edits.slice(this.knownEdits)) this.game.applyEdit(e);
     this.knownEdits = msg.edits.length;
+    // The server parked this player's car meanwhile (REQ-095): take it
+    // back if it is still free.
+    const mine = this.game.cars.driven();
+    this.game.cars.sync(msg.cars ?? [], mine?.id ?? null);
+    for (const car of msg.cars ?? []) {
+      if (car.id !== mine?.id) continue;
+      if (car.driver === null) this.client.send({ t: 'enter', car: mine });
+      else {
+        this.game.cars.drop();
+        this.game.cars.place(car);
+      }
+    }
     if (msg.remaining !== null) {
       this.endsAt = performance.now() + msg.remaining;
       this.menu.hide();
@@ -410,7 +459,7 @@ export class Session {
         this.battle,
         () => this.client.send({ t: 'start' }),
         this.outdated
-          ? 'Der Spiele-Server ist älter als das Spiel: Lebkuchenmänner und Punkte funktionieren erst nach einem Neustart des Servers. / The game server is older than the game: gingerbread men and points work only after the server is redeployed.'
+          ? 'Der Spiele-Server ist älter als das Spiel: Neue Funktionen wie Autos funktionieren erst nach einem Neustart des Servers. / The game server is older than the game: new features such as cars work only after the server is redeployed.'
           : undefined,
       );
     } else {
@@ -433,18 +482,26 @@ export class Session {
       if (this.game.hooks.mobMode() === 'local') this.client.send({ t: 'mobs', mobs: this.game.mobs.states() });
     }
     const k = 1 - Math.exp(-dt * 12);
-    for (const r of this.remotes.values()) {
+    for (const [id, r] of this.remotes) {
       if (!r.seen) continue;
       const t = r.target;
       r.shown.x += (t.x - r.shown.x) * k;
       r.shown.y += (t.y - r.shown.y) * k;
       r.shown.z += (t.z - r.shown.z) * k;
       r.shown.yaw += angleDelta(r.shown.yaw, t.yaw) * k;
-      const motion = r.filter.update({ speed: t.speed, onGround: !t.air, vy: 0 }, dt);
+      const driving = t.car !== undefined;
+      const motion = r.filter.update({ speed: driving ? 0 : t.speed, onGround: !t.air, vy: 0 }, dt);
       r.phase = advancePhase(r.phase, motion, dt);
       r.clock += dt;
       r.teddy.setVisible(true);
-      placeTeddy(r.teddy, r.shown.x, r.shown.y, r.shown.z, r.shown.yaw);
+      let at: { x: number; y: number; z: number } = r.shown;
+      if (t.car !== undefined) {
+        // The car follows its driver's pose (REQ-095).
+        const car: CarPlace = { ...r.shown, id: t.car, driver: id, damage: t.damage ?? 0 };
+        this.game.cars.place(car);
+        at = this.game.cars.seat(car);
+      }
+      placeTeddy(r.teddy, at.x, at.y, at.z, r.shown.yaw);
       r.teddy.pose(teddyPose(motion, r.phase, r.clock));
     }
     this.hudTimer += dt;
