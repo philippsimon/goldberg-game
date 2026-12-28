@@ -182,6 +182,16 @@ async function together(browser: Browser): Promise<void> {
   await until(guest, 'the car is free again', () => globalThis.__goldbergDebug.getCars(200).every((c) => c.driver === null));
 }
 
+/** The start menu offers the pre-release version while it is newer (REQ-102). */
+async function preRelease(browser: Browser): Promise<void> {
+  const page = await browser.newPage({ locale: 'de-DE' });
+  await page.route('**/preview/version.json?*', (route) => route.fulfill({ json: { version: '999.0.0', built: '' } }));
+  await page.goto(PAGE);
+  await page.locator('#menu button', { hasText: 'Vorabversion 999.0.0 ausprobieren' }).click({ timeout: 120_000 });
+  await page.waitForURL(/\/preview\/\?.*v=999\.0\.0/, { waitUntil: 'commit' });
+  await page.close();
+}
+
 const children: ChildProcess[] = [];
 const run = (command: string, args: string[]): void => {
   children.push(spawn(command, args, { stdio: 'ignore', env: { ...process.env, PORT: String(SERVER_PORT) } }));
@@ -210,6 +220,8 @@ try {
   console.log('ok: water, throws and a tank shot that makes a hole');
   await together(browser);
   console.log('ok: group game, shared car, points for a hit, the same hole');
+  await preRelease(browser);
+  console.log('ok: the way to the pre-release version');
   assert.deepEqual(errors, [], 'no errors in the page');
 } finally {
   await browser?.close();
