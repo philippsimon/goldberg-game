@@ -17,7 +17,7 @@ import {
 } from './net/protocol.ts';
 import { inviteLink } from './net/client.ts';
 import { currentLang, type Lang, type QualityChoice, type Settings, t, tr } from './settings.ts';
-import { APP_BUILT, APP_VERSION, reloadUrl, versionLabel } from './version.ts';
+import { APP_BUILT, APP_VERSION, IS_PREVIEW, otherCopyUrl, reloadUrl, versionLabel } from './version.ts';
 
 export interface MenuHandlers {
   single: (battle: Season) => void;
@@ -79,6 +79,8 @@ export class Menu {
   private readonly soak: HTMLElement;
   /** A newer published version (REQ-074), once known. */
   private newVersion: string | null = null;
+  /** The version of the site's other copy (REQ-102), once known. */
+  private otherCopy: string | null = null;
   /** The start screen's handlers while it is shown, to redraw it. */
   private start: { h: MenuHandlers; message: string } | null = null;
 
@@ -149,6 +151,19 @@ export class Menu {
         ),
       );
     }
+    // The pre-release version, or back to the released one (REQ-102).
+    if (this.otherCopy) {
+      const v = this.otherCopy;
+      box.append(
+        button(
+          IS_PREVIEW
+            ? t(`Zurück zur normalen Version ${v}`, `Back to the normal version ${v}`)
+            : t(`Vorabversion ${v} ausprobieren`, `Try the pre-release version ${v}`),
+          () => window.location.assign(otherCopyUrl(window.location.href, v)),
+          'otherCopy',
+        ),
+      );
+    }
     box.append(el('p', 'version', versionLabel(APP_VERSION, APP_BUILT, currentLang())));
     this.start = { h, message };
   }
@@ -156,6 +171,13 @@ export class Menu {
   /** A newer version was published (REQ-074): offer it on the start screen. */
   setUpdate(version: string): void {
     this.newVersion = version;
+    if (this.start) this.showStart(this.start.h, this.start.message);
+  }
+
+  /** The site's other copy has this version (REQ-102): offer it on the start screen. */
+  setOtherCopy(version: string): void {
+    if (version === this.otherCopy) return;
+    this.otherCopy = version;
     if (this.start) this.showStart(this.start.h, this.start.message);
   }
 

@@ -175,7 +175,11 @@ and the way to a merge are in [docs/workflow.md](docs/workflow.md).
 
 A GitHub Actions workflow ([.github/workflows/pages.yml](.github/workflows/pages.yml),
 [REQ-033](docs/requirements/REQ-033.md)) runs all checks and publishes the
-build as a GitHub Pages test site on every push to `main`. To turn it on,
+GitHub Pages site on every push to `main`. The site always holds two
+versions ([REQ-102](docs/requirements/REQ-102.md)): the last release at its
+address, and the newest `main` as the pre-release version under
+`/preview/`. The start menu switches between them;
+[docs/workflow.md](docs/workflow.md#releases) says how to release. To turn it on,
 choose **GitHub Actions** under the repository's Settings → Pages → Source.
 The page is public to anyone with its address, so check first that the map
 may be shown publicly. To try the same build locally:

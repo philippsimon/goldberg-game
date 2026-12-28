@@ -43,7 +43,7 @@ import { DuploChunks } from './map/duploChunks.ts';
 import { SurroundingsWorld } from './map/surroundingsWorld.ts';
 import { type NamedStreet, StreetNames } from './map/streets.ts';
 import { setAmbientOcclusion } from './render/chunkMesh.ts';
-import { APP_VERSION, isNewer, publishedVersion, reloadUrl } from './version.ts';
+import { APP_VERSION, IS_PREVIEW, isNewer, PREVIEW_PATH, publishedVersion, reloadUrl } from './version.ts';
 import {
   METERS_PER_STUD,
   metersToStuds,
@@ -1498,10 +1498,17 @@ function startMenu(game: Game, season: Season, settings: Settings, onSettings: (
   // back to the menu loads it. Checked now and every few minutes.
   let newer: string | null = null;
   const checkVersion = async (): Promise<void> => {
+    void checkOtherCopy();
     const published = await publishedVersion();
     if (!published || !isNewer(APP_VERSION, published.version) || published.version === newer) return;
     newer = published.version;
     menu.setUpdate(newer);
+  };
+  // The other copy of the site (REQ-102): the released game offers the
+  // pre-release version while that is newer, and that one the way back.
+  const checkOtherCopy = async (): Promise<void> => {
+    const other = await publishedVersion(IS_PREVIEW ? '../' : PREVIEW_PATH);
+    if (other && (IS_PREVIEW || isNewer(APP_VERSION, other.version))) menu.setOtherCopy(other.version);
   };
   void checkVersion();
   window.setInterval(() => void checkVersion(), 5 * 60_000);

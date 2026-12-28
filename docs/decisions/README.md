@@ -47,6 +47,9 @@ Routine task steps do not need a record.
 - [Render free plan for the multiplayer test server](multiplayer-render-test-hosting.md) -
   Accepted: the test server runs on Render's free plan for tests over the
   internet with the Pages copy (REQ-084); real use still needs review.
+- [Released and pre-release version on one site](delivery-pre-release.md) -
+  Proposed: `main` is the pre-release version under `/preview/`, a tag is
+  the released one (REQ-102).
 - [No Minecraft Bedrock export](product-no-minecraft-export.md) - Accepted:
   the owner dropped the export on 2026-12-12; the game stays with toy
   bricks (REQ-013, REQ-017, REQ-018 rejected).

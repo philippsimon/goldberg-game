@@ -32,7 +32,23 @@ the version is finished.
 4. The [CI workflow](../.github/workflows/ci.yml) checks types, tests,
    requirements and the build, and plays the game in a browser. Merge
    only when **CI OK** is green ([REQ-099](requirements/REQ-099.md)).
-5. A merge to `main` publishes the game and, if needed, the server.
+5. A merge to `main` publishes the pre-release version and, if needed, the
+   server. Everyone else keeps the released version.
+
+## Releases
+
+The site holds two versions ([REQ-102](requirements/REQ-102.md)): the last
+release at the normal address and the newest `main` under `/preview/`.
+
+To release what is in the pre-release version: GitHub → Actions → **Deploy
+site to GitHub Pages** → **Run workflow**, tick **release**. That
+publishes it for everyone and creates the tag and GitHub release
+`vX.Y.Z` from the version in `package.json`. The very first run without
+any release makes the first one by itself.
+
+Both versions use the one game server, which follows `main`. A change to
+the server must therefore keep working with the released game: add
+messages and optional fields, do not change or remove what it uses.
 
 ## Settings (owner)
 

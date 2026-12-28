@@ -7,3 +7,6 @@ node_modules/
 
 # Screenshots of the browser smoke test (REQ-099).
 /smoke/
+
+# The assembled site (REQ-102).
+/site/
