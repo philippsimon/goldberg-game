@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { carBody, shotDamage } from './cars.ts';
+import { carBody, Fleet, shotDamage } from './cars.ts';
 import { GEAR, type Gear, gearOf, JetHits, shoot, Trigger } from './gear.ts';
 import { BLOCK_IDS } from './map/blocks.ts';
 import { createWorld, setBlock, type VoxelWorld } from './map/model.ts';
@@ -98,4 +98,22 @@ test('a shot stops at a car and damages it by its toughness (REQ-101)', () => {
   assert.ok(damage('saloon') > damage('fire') && damage('fire') > damage('tank'));
   assert.ok(damage('tank') > 0);
   assert.equal(damage('saloon', 20), 0);
+});
+
+test('a shot leaves the vehicle it comes from, also seen by others (REQ-101)', () => {
+  const world = plain();
+  const fleet = new Fleet(world);
+  const parked = { y: FLOOR, yaw: 0, driver: null, damage: 0 };
+  fleet.place({ ...parked, id: idOf('tank'), x: 0, z: 0 });
+  fleet.place({ ...parked, id: idOf('fire'), x: 0, z: 22 });
+  for (const gear of ['shell', 'spray'] as const) {
+    const id = idOf(gear === 'shell' ? 'tank' : 'fire');
+    const { x, z } = fleet.get(id)!;
+    const p = shoot({ x, y: FLOOR, z, yaw: 0 }, gear, 0, 0, 0);
+    assert.deepEqual(fleet.at(p.x, p.y, p.z), [id], gear);
+  }
+  const p = at('shell');
+  const from = fleet.at(p.x, p.y, p.z);
+  const burst = lands(world, p, (x, y, z) => fleet.at(x, y, z).some((id) => !from.includes(id)));
+  assert.ok(burst.z > 13.5 && burst.z < 15, `stops at the fire engine, not in the tank: ${burst.z}`);
 });

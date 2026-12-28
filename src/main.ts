@@ -625,7 +625,7 @@ function createGame(
   // Throwables in flight (REQ-062): own ones can hit other players.
   const throwFx = createThrowFx(scene);
   const throwTimer = new ThrowTimer();
-  const flying: Array<{ p: Projectile; mesh: InstancedMesh; kind: BallKind; own: boolean }> = [];
+  const flying: Array<{ p: Projectile; mesh: InstancedMesh; kind: BallKind; own: boolean; /** Cars it started in: it flies out of them. */ from: number[] }> = [];
   const hooks: GameHooks = {
     targets: () => [],
     canThrow: () => true,
@@ -940,11 +940,8 @@ function createGame(
   const addFlying = (t: Omit<Throw, 'kind'> & { kind: BallKind }, own: boolean): void => {
     const mesh = throwFx.ball(t.kind);
     mesh.position.set(t.x, t.y, t.z);
-    flying.push({ p: { x: t.x, y: t.y, z: t.z, vx: t.vx, vy: t.vy, vz: t.vz, age: 0 }, mesh, kind: t.kind, own });
+    flying.push({ p: { x: t.x, y: t.y, z: t.z, vx: t.vx, vy: t.vy, vz: t.vz, age: 0 }, mesh, kind: t.kind, own, from: fleet.at(t.x, t.y, t.z) });
   };
-  /** Whether a point is inside a car, other than the driven one. */
-  const carAt = (x: number, y: number, z: number): boolean =>
-    fleet.within(x, z, LONGEST).some((c) => c.id !== drive?.id && y >= c.y && y <= c.y + vehicleLook(c.id).spec.height && distanceToCar(c, x, z) <= 0);
   const updateFlying = (dt: number): void => {
     throwTimer.update(dt);
     throwFx.update(dt);
@@ -955,7 +952,8 @@ function createGame(
       // Others' throws only show; their thrower decides hits.
       // Tank shots and the water jet do not go through cars (REQ-101).
       const fromCar = f.kind === 'shell' || f.kind === 'spray';
-      const burst = stepProjectile(f.p, dt, world, f.own ? targets : [], fromCar ? carAt : undefined);
+      const inCar = (x: number, y: number, z: number): boolean => fleet.at(x, y, z).some((id) => !f.from.includes(id));
+      const burst = stepProjectile(f.p, dt, world, f.own ? targets : [], fromCar ? inCar : undefined);
       f.mesh.position.set(f.p.x, f.p.y, f.p.z);
       if (!burst) continue;
       if (f.kind === 'shell') {

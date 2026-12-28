@@ -159,14 +159,14 @@ async function together(browser: Browser): Promise<void> {
   await until(host, 'the host gets out', () => globalThis.__goldbergDebug.getDriven() === null);
   // Still on that street: at the school gingerbread men pull drivers out.
   const tank = await host.evaluate((id) => globalThis.__goldbergDebug.getCars(60).find((c) => c.id === id)!, car.id);
-  const shooter = { ...tank, id: TANK, damage: 0 };
+  // Ahead of the car, whose last place may still arrive from the server.
+  const shooter = { ...tank, id: TANK, damage: 0, x: tank.x + 24 * Math.sin(tank.yaw), z: tank.z + 24 * Math.cos(tank.yaw) };
   for (const page of [host, guest]) {
-    await page.evaluate(({ tank, shooter }) => {
+    await page.evaluate((shooter) => {
       const d = globalThis.__goldbergDebug;
-      d.placeCar({ ...tank, x: tank.x + 60 });
       d.placeCar(shooter);
-      d.teleport(tank.x - 5 * Math.cos(tank.yaw), tank.z + 5 * Math.sin(tank.yaw));
-    }, { tank, shooter });
+      d.teleport(shooter.x - 5 * Math.cos(shooter.yaw), shooter.z + 5 * Math.sin(shooter.yaw));
+    }, shooter);
   }
   await until(host, 'the hint to get into the tank', () => document.body.classList.contains('nearCar'));
   await host.keyboard.press('c');
