@@ -1,7 +1,11 @@
-# Build the game and publish it as a static GitHub Pages site for browser
-# testing (REQ-033). Enable once under Settings → Pages → Source:
-# "GitHub Actions". Every check must pass before anything is deployed.
-name: Deploy test build to GitHub Pages
+# Build the game and publish it as a static GitHub Pages site (REQ-033).
+# Enable once under Settings → Pages → Source: "GitHub Actions". Every
+# check must pass before anything is deployed.
+#
+# The site always holds two versions (REQ-102): the last release at the
+# top, and the pre-release version, always the newest `main`, in preview/.
+# To release `main` to everyone: "Run workflow" with "release" ticked.
+name: Deploy site to GitHub Pages
 
 on:
   push:
@@ -9,11 +13,14 @@ on:
     paths-ignore: ['docs/**', '**.md']
     branches: [main]
   workflow_dispatch:
+    inputs:
+      release:
+        description: Release the current pre-release version to everyone
+        type: boolean
+        default: false
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 # One deployment at a time; let a running one finish.
 concurrency:
@@ -22,14 +29,46 @@ concurrency:
 
 jobs:
   build:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read
+    outputs:
+      # The tag to create once the site is online; empty: no release.
+      new_tag: ${{ steps.version.outputs.new_tag }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          # All tags, and the released commit to build it again.
+          fetch-depth: 0
 
       - uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: npm
+
+      # The highest tag vX.Y.Z is the released version. Without any, this
+      # run makes the first release.
+      - name: Choose the released version
+        id: version
+        env:
+          RELEASE: ${{ inputs.release || false }}
+        run: |
+          tag="v$(node -p "require('./package.json').version")"
+          last=$(git tag --list --sort=-version:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)
+          if [ "$RELEASE" = true ] || [ -z "$last" ]; then
+            if [ -n "$(git tag --list "$tag")" ]; then
+              echo "::error::$tag is already released. Raise the version in package.json first."
+              exit 1
+            fi
+            echo "ref=HEAD" >> "$GITHUB_OUTPUT"
+            echo "new_tag=$tag" >> "$GITHUB_OUTPUT"
+            echo "Releases $tag." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "ref=$last" >> "$GITHUB_OUTPUT"
+            echo "Pre-release $tag; released stays $last." >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Install locked dependencies
         run: npm ci
@@ -48,11 +87,12 @@ jobs:
           npm test
           npm run requirements:check
 
-      # Compiles the map (prebuild) and uses relative asset paths so the
+      # Compiles the maps (prebuild) and uses relative asset paths so the
       # site works under /<repo>/.
-      - name: Build
-        run: npm run build -- --base=./
+      - name: Build both versions
+        run: scripts/build-site.sh "$STABLE"
         env:
+          STABLE: ${{ steps.version.outputs.ref }}
           # The hosted multiplayer test server (REQ-084): repository
           # variable GAME_SERVER, e.g. wss://….onrender.com; may be empty.
           GAME_SERVER: ${{ vars.GAME_SERVER }}
@@ -67,14 +107,32 @@ jobs:
 
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: dist
+          path: site
 
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
         uses: actions/deploy-pages@v5
+
+  # Only after the site is online, so a failed run releases nothing.
+  release:
+    needs: [build, deploy]
+    if: needs.build.outputs.new_tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Create the tag and the GitHub release
+        run: gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" --generate-notes
+        env:
+          TAG: ${{ needs.build.outputs.new_tag }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
