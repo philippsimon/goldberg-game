@@ -19,6 +19,10 @@ const PAGE = 'http://localhost:4173/?season=summer&quality=low&gingerbread=0';
 const SERVER_PORT = 8787;
 /** A free stretch of the school's sports field, facing its fence. */
 const FIELD = { x: -60, y: 150, z: 50 };
+/** Vehicles that stand at the school (src/vehicles.ts). */
+const POLICE = 8;
+const FIRE = 9;
+const TANK = 10;
 
 /** The game's diagnostics hook, as far as it is used here. */
 interface Debug {
@@ -27,6 +31,7 @@ interface Debug {
   getCars(radius: number): CarPlace[];
   getDriven(): (CarPlace & { speed: number }) | null;
   getCamera(): { x: number; y: number; z: number };
+  getBlock(x: number, y: number, z: number): number;
   getPlayerState(): { x: number; y: number; z: number; rotX: number };
 }
 declare global {
@@ -46,7 +51,11 @@ async function open(browser: Browser, query = ''): Promise<Page> {
 
 /** Wait until `read` in the page gives something other than null or false. */
 async function until(page: Page, what: string, read: () => unknown): Promise<void> {
-  await page.waitForFunction(read, null, { timeout: 30_000 }).catch(() => assert.fail(`waited for: ${what}`));
+  await page.waitForFunction(read, null, { timeout: 30_000 }).catch(async () => {
+    await page.screenshot({ path: 'smoke/failed.png' });
+    const state = await page.evaluate(() => ({ car: globalThis.__goldbergDebug.getDriven(), me: globalThis.__goldbergDebug.getPlayerState() }));
+    assert.fail(`waited for: ${what} ${JSON.stringify(state)}`);
+  });
 }
 
 async function alone(browser: Browser): Promise<void> {
@@ -72,6 +81,57 @@ async function alone(browser: Browser): Promise<void> {
   await page.context().close();
 }
 
+/** Cells with bricks in front of the tank: a shot leaves fewer. */
+const bricksAhead = (at: { x: number; y: number; z: number; yaw: number }): number => {
+  const ground = Math.round(at.y / 0.4);
+  let count = 0;
+  for (let f = 8; f < 60; f++) {
+    for (let r = -4; r <= 4; r++) {
+      const x = Math.floor(at.x + f * Math.sin(at.yaw) + r * Math.cos(at.yaw));
+      const z = Math.floor(at.z + f * Math.cos(at.yaw) - r * Math.sin(at.yaw));
+      for (let y = ground - 9; y < ground + 9; y++) if (globalThis.__goldbergDebug.getBlock(x, y, z) !== 0) count++;
+    }
+  }
+  return count;
+};
+
+/** Wait until a tank shot took bricks away in front of `at`. */
+async function untilHole(page: Page, at: CarPlace, before: number): Promise<void> {
+  const deadline = Date.now() + 30_000;
+  while ((await page.evaluate(bricksAhead, at)) > before - 20) {
+    if (Date.now() > deadline) await until(page, 'a hole from the shot', () => false);
+    await page.waitForTimeout(200);
+  }
+}
+
+/** The tank, the fire engine and the police car (REQ-101). */
+async function special(browser: Browser): Promise<void> {
+  const page = await open(browser);
+  await page.locator('#menu button', { hasText: 'Einzelspieler' }).click();
+  for (const [id, name] of [[FIRE, 'fire'], [POLICE, 'police'], [TANK, 'tank']] as const) {
+    await page.evaluate(({ id, at }) => {
+      const d = globalThis.__goldbergDebug;
+      d.teleport(at.x - 4.5, at.z);
+      // The one before drives out of the way.
+      for (const c of d.getCars(400)) if (c.id >= 8 && c.id <= 10) d.placeCar({ ...c, x: at.x + 40 + 20 * (c.id - 8), z: at.z });
+      d.placeCar({ id, ...at, yaw: 0, driver: null, damage: 0 });
+    }, { id, at: FIELD });
+    await until(page, `the hint to get into ${name}`, () => document.body.classList.contains('nearCar'));
+    await page.keyboard.press('c');
+    await until(page, `the camera above ${name}`, () => globalThis.__goldbergDebug.getCamera().y > globalThis.__goldbergDebug.getPlayerState().y + 80);
+    const car = (await page.evaluate(() => globalThis.__goldbergDebug.getDriven()))!;
+    const before = await page.evaluate(bricksAhead, car);
+    await page.keyboard.down('t');
+    if (name === 'tank') await untilHole(page, car, before);
+    else await page.waitForTimeout(2500);
+    await page.screenshot({ path: `smoke/${name}.png` });
+    await page.keyboard.up('t');
+    await page.keyboard.press('c');
+    await until(page, `getting out of ${name}`, () => globalThis.__goldbergDebug.getDriven() === null);
+  }
+  await page.context().close();
+}
+
 async function together(browser: Browser): Promise<void> {
   const host = await open(browser);
   await host.locator('#menu button', { hasText: 'Gruppenspiel' }).click();
@@ -94,6 +154,30 @@ async function together(browser: Browser): Promise<void> {
   await host.keyboard.down('s');
   await until(host, 'two points for hitting the guest', () => document.getElementById('hud')!.innerText.includes('2 Punkte'));
   await host.keyboard.up('s');
+  // A tank shot of the host makes the same hole for the guest (REQ-101).
+  await host.keyboard.press('c');
+  await until(host, 'the host gets out', () => globalThis.__goldbergDebug.getDriven() === null);
+  // Still on that street: at the school gingerbread men pull drivers out.
+  const tank = await host.evaluate((id) => globalThis.__goldbergDebug.getCars(60).find((c) => c.id === id)!, car.id);
+  const shooter = { ...tank, id: TANK, damage: 0 };
+  for (const page of [host, guest]) {
+    await page.evaluate(({ tank, shooter }) => {
+      const d = globalThis.__goldbergDebug;
+      d.placeCar({ ...tank, x: tank.x + 60 });
+      d.placeCar(shooter);
+      d.teleport(tank.x - 5 * Math.cos(tank.yaw), tank.z + 5 * Math.sin(tank.yaw));
+    }, { tank, shooter });
+  }
+  await until(host, 'the hint to get into the tank', () => document.body.classList.contains('nearCar'));
+  await host.keyboard.press('c');
+  await until(host, 'the tank from the server', () => globalThis.__goldbergDebug.getDriven()?.id === 10);
+  await until(guest, 'the guest sees the tank', () => globalThis.__goldbergDebug.getCars(100).some((c) => c.id === 10 && c.driver !== null));
+  const before = await Promise.all([host, guest].map((page) => page.evaluate(bricksAhead, shooter)));
+  await host.keyboard.press('t');
+  await untilHole(host, shooter, before[0]!);
+  await untilHole(guest, shooter, before[1]!);
+  const after = await Promise.all([host, guest].map((page) => page.evaluate(bricksAhead, shooter)));
+  assert.equal(after[0], after[1], 'the same hole for both');
   await host.context().close();
   await until(guest, 'the car is free again', () => globalThis.__goldbergDebug.getCars(200).every((c) => c.driver === null));
 }
@@ -122,8 +206,10 @@ try {
   });
   await alone(browser);
   console.log('ok: single player, in a car, through a fence, out again');
+  await special(browser);
+  console.log('ok: water, throws and a tank shot that makes a hole');
   await together(browser);
-  console.log('ok: group game, shared car, points for a hit');
+  console.log('ok: group game, shared car, points for a hit, the same hole');
   assert.deepEqual(errors, [], 'no errors in the page');
 } finally {
   await browser?.close();

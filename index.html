@@ -243,7 +243,7 @@
       body.driving #picker,
       body.driving #crosshair,
       body.driving #touchPiece,
-      body.driving #touchActions [data-act='throw'],
+      body.driving:not(.geared) #touchActions [data-act='throw'],
       body.driving #touchActions [data-act='camera'],
       body.driving #touchActions [data-act='place'],
       body.driving #touchActions [data-act='break'] {
@@ -699,7 +699,7 @@
         <button data-act="break" aria-label="Abbauen / break">✕<small>Abbauen / break</small></button>
         <button data-act="jump" aria-label="Springen / jump">▲<small class="walking">Springen / jump</small><small class="braking">Bremse / brake</small></button>
         <button data-act="camera" aria-label="Kamera / camera">◉<small>Kamera / camera</small></button>
-        <button data-act="throw" aria-label="Werfen / throw">●<small>Werfen / throw</small></button>
+        <button data-act="throw" aria-label="Werfen / throw">●<small class="walking">Werfen / throw</small><small class="braking">Los / go</small></button>
         <button data-act="car" aria-label="Auto / car">🚗<small>Auto / car</small></button>
       </div>
     </div>

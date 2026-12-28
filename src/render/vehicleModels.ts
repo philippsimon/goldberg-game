@@ -311,6 +311,9 @@ function longCar(kind: 'coach' | 'fire', paint: Rgb): VehicleModel {
     b.box(-w + 0.05, 1.7, -l + 0.4, -w + 0.02, 2, l - 0.8, WHITE);
     b.box(w - 0.02, 1.7, -l + 0.4, w + 0.03, 2, l - 0.8, WHITE);
     blueLights(b, roof, l - 1.6, w);
+    // The water cannon on the front bumper (REQ-101).
+    b.box(-0.5, 2.4, l - 0.9, 0.5, 2.7, l - 0.2, CHROME);
+    b.box(-0.28, 2.65, l - 0.9, 0.28, 3.2, l, CHROME);
   }
   const seat = sunroof(b, roof, l - 3.1);
   lamps(b, l, w, 2.3);

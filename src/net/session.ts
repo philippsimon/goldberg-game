@@ -40,11 +40,12 @@ export interface SessionGame {
     selfId: () => number;
     mobPlayers: () => MobPlayer[];
     onMobEvents: (events: MobEvent[], states: MobState[]) => void;
-    onMobHit: (id: number) => void;
+    onMobHit: (id: number, smash: boolean) => void;
     onMobBroken: (by: number) => void;
     score: (delta: number) => void;
     requestCar: (car: CarPlace) => void;
     onCarExit: (car: CarPlace) => void;
+    onCarWrecked: (id: number) => void;
   };
   /** Cars (REQ-095). */
   cars: {
@@ -60,12 +61,14 @@ export interface SessionGame {
     drop: () => void;
     /** Where a car's driver stands. */
     seat: (car: CarPlace) => { x: number; y: number; z: number };
+    /** Water from another player's fire engine (REQ-101). */
+    spray: (car: CarPlace, speed: number, dt: number) => void;
   };
   /** Gingerbread men (REQ-087). */
   mobs: {
     setStates: (states: MobState[]) => void;
     load: (states: MobState[]) => void;
-    hit: (id: number, by: number) => void;
+    hit: (id: number, by: number, smash?: boolean) => void;
     hold: (seconds: number) => void;
     states: () => MobState[];
   };
@@ -179,11 +182,12 @@ export class Session {
         if (e.kind === 'hold') this.client.send({ t: 'hold', target: e.player, seconds: e.seconds });
       }
     };
-    h.onMobHit = (mob) => this.client.send({ t: 'mobhit', mob });
+    h.onMobHit = (mob, smash) => this.client.send({ t: 'mobhit', mob, ...(smash ? { smash } : {}) });
     h.onMobBroken = (by) => this.client.send({ t: 'mobbroken', by });
     // The server decides who gets a car (REQ-095).
     h.requestCar = (car) => this.client.send({ t: 'enter', car });
     h.onCarExit = (car) => this.client.send({ t: 'exit', car });
+    h.onCarWrecked = (car) => this.client.send({ t: 'wreck', car });
     // The server counts points in group games (REQ-091).
     h.score = () => undefined;
     // Back in the app (e.g. after sharing the link): a connection the
@@ -349,7 +353,7 @@ export class Session {
         if (!this.isHost()) this.game.mobs.setStates(msg.mobs);
         return;
       case 'mobhit':
-        if (this.isHost()) this.game.mobs.hit(msg.mob, msg.by);
+        if (this.isHost()) this.game.mobs.hit(msg.mob, msg.by, msg.smash);
         return;
       case 'score': {
         // Points come from the server (REQ-091).
@@ -500,6 +504,7 @@ export class Session {
         const car: CarPlace = { ...r.shown, id: t.car, driver: id, damage: t.damage ?? 0 };
         this.game.cars.place(car);
         at = this.game.cars.seat(car);
+        if (t.spray) this.game.cars.spray(car, t.speed, dt);
       }
       placeTeddy(r.teddy, at.x, at.y, at.z, r.shown.yaw);
       r.teddy.pose(teddyPose(motion, r.phase, r.clock));

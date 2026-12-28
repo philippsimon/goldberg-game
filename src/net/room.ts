@@ -162,7 +162,7 @@ export class Rooms {
         if (!game || game.endsAt === null || !Number.isInteger(msg.mob) || msg.mob >= 0) return [];
         const out = this.score(game, client, POINTS.hit);
         const host = game.players.find((p) => p.host);
-        if (host && host.id !== client) out.push({ to: host.id, msg: { t: 'mobhit', mob: msg.mob, by: client } });
+        if (host && host.id !== client) out.push({ to: host.id, msg: { t: 'mobhit', mob: msg.mob, by: client, ...(msg.smash === true ? { smash: true } : {}) } });
         return out;
       }
       case 'mobbroken': {
@@ -188,7 +188,8 @@ export class Rooms {
         if (known && known.driver !== null) return [{ to: client, msg: { t: 'car', car: known } }];
         if ([...game.cars.values()].some((c) => c.driver === client)) return [];
         if (!known && game.cars.size >= MAX_CARS) return [];
-        const taken = { ...(known ?? car), driver: client };
+        // Tank shots damage parked cars in every game (REQ-101).
+        const taken = { ...(known ?? car), damage: Math.max(known?.damage ?? 0, Math.min(car.damage, WRECKED - 1)), driver: client };
         game.cars.set(car.id, taken);
         return this.all(game, { t: 'car', car: taken });
       }
@@ -200,6 +201,11 @@ export class Rooms {
         if (car.damage >= WRECKED) game.cars.delete(car.id);
         else game.cars.set(car.id, car);
         return this.all(game, { t: 'car', car });
+      }
+      case 'wreck': {
+        // Its replacement is parked anew by every game, as after a crash.
+        if (game?.cars.get(msg.car)?.driver === null) game.cars.delete(msg.car);
+        return [];
       }
       case 'leave': {
         if (!game) return [];

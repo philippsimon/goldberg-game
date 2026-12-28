@@ -99,7 +99,9 @@ a gamepad) gets in and out, and while driving you see everything from
 above. `W`/`S` drive and reverse, `A`/`D` steer, the space bar is the
 handbrake. There are twelve kinds of vehicles, from the small car to the
 fire engine and the tank, and horses, cows and chickens to ride
-([REQ-098](docs/requirements/REQ-098.md)). Fast ones break walls, trees
+([REQ-098](docs/requirements/REQ-098.md)). With `T` the tank shoots holes,
+the fire engine sprays water and the police car throws
+([REQ-101](docs/requirements/REQ-101.md)). Fast ones break walls, trees
 and gingerbread men and fall apart after too many crashes
 ([REQ-096](docs/requirements/REQ-096.md),
 [REQ-097](docs/requirements/REQ-097.md)); who drives slowly is pulled out

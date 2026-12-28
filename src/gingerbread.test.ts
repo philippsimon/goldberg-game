@@ -142,3 +142,8 @@ test('a slow or standing car does not protect: the driver is pulled out (REQ-096
     assert.equal(horde.targets().length, 1, 'and it is not broken');
   }
 });
+
+test('a tank shot breaks a gingerbread man at once (REQ-101)', () => {
+  const horde = oneAt(yard(), -40, 0);
+  assert.equal(horde.hit(MOB_ID_BASE, true)?.kind, 'broken');
+});

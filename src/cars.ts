@@ -71,6 +71,16 @@ export function crashDamage(id: number, impact: number, brokeThrough: boolean): 
   return (brokeThrough ? 2 + impact * 0.1 : impact * 0.2) / vehicleLook(id).spec.toughness;
 }
 
+/** Damage of a tank shot to a car with toughness 1 (REQ-101, proposed). */
+const SHOT_DAMAGE = 60;
+
+/** Damage of a tank shot that bursts at a point, 0 when it is too far. */
+export function shotDamage(c: Placed, p: { x: number; y: number; z: number }, radius: number): number {
+  const { spec } = vehicleLook(c.id);
+  if (p.y < c.y - radius || p.y > c.y + spec.height + radius || distanceToCar(c, p.x, p.z) > radius) return 0;
+  return SHOT_DAMAGE / spec.toughness;
+}
+
 /** A hard crash while driving (REQ-097). */
 export interface Crash {
   /** Speed against the obstacle, studs per second. */
@@ -460,9 +470,12 @@ export function stickDrive(mx: number, mz: number, car: CarBody): { throttle: nu
   return { throttle: push, steer: Math.max(-1, Math.min(1, turn * 2)) };
 }
 
-/** Height of the camera above the car: farther up when faster (REQ-094). */
-export function topCameraHeight(speed: number): number {
-  return 68 + 0.75 * Math.abs(speed);
+/**
+ * Height of the camera above the car: farther up when faster (REQ-094),
+ * and `farther` for vehicles that shoot, to see where it lands (REQ-101).
+ */
+export function topCameraHeight(speed: number, farther = false): number {
+  return (farther ? 90 : 68) + 0.75 * Math.abs(speed);
 }
 
 /** How the body sits on uneven ground: height and nose-up angle. */

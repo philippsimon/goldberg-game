@@ -25,11 +25,14 @@ interface Drop {
   age: number;
 }
 
+/** The season's throws, tank shots and the fire engine's water (REQ-101). */
+export type BallKind = Season | 'shell' | 'spray';
+
 export interface ThrowFx {
-  /** A new throwable mesh of the season's kind. */
-  ball(kind: Season): InstancedMesh;
+  /** A new mesh for something flying. */
+  ball(kind: BallKind): InstancedMesh;
   /** A burst of drops or snow at a point. */
-  burst(kind: Season, x: number, y: number, z: number): void;
+  burst(kind: Season, x: number, y: number, z: number, count?: number): void;
   /** Move the drops; call every frame. */
   update(dt: number): void;
 }
@@ -53,7 +56,10 @@ export function createThrowFx(scene: Scene): ThrowFx {
   };
   const water = mat(scene, 'waterBomb', [70, 150, 235], 0.8);
   const snow = mat(scene, 'snowball', [246, 248, 252], 1);
-  const balls: Record<Season, Mesh> = {
+  const shell = mat(scene, 'tankShell', [52, 52, 58], 1);
+  const balls: Record<BallKind, Mesh> = {
+    shell: template('tankShellBall', 1.1, shell),
+    spray: template('sprayDrop', 1, water),
     summer: template('waterBombBall', 0.9, water, 0.85),
     winter: template('snowballBall', 0.8, snow),
   };
@@ -68,9 +74,9 @@ export function createThrowFx(scene: Scene): ThrowFx {
       m.isPickable = false;
       return m;
     },
-    burst(kind, x, y, z) {
-      for (let i = 0; i < DROPS; i++) {
-        const a = (i / DROPS) * Math.PI * 2 + Math.random() * 0.4;
+    burst(kind, x, y, z, count = DROPS) {
+      for (let i = 0; i < count; i++) {
+        const a = (i / count) * Math.PI * 2 + Math.random() * 0.4;
         const s = 4 + Math.random() * 5;
         const mesh = drops[kind].createInstance('drop');
         mesh.isPickable = false;

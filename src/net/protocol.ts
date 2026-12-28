@@ -14,7 +14,7 @@ export const DEFAULT_SERVER = 'ws://localhost:8787';
  * Version of the messages (REQ-092): raised whenever the server must
  * change too, so the game can tell when a hosted server is older.
  * 2: gingerbread men (REQ-087) and points (REQ-091).
- * 3: cars (REQ-095).
+ * 3: cars and what they can do (REQ-095, REQ-101).
  */
 export const PROTOCOL = 3;
 export const MIN_PLAYERS = 2;
@@ -68,7 +68,9 @@ export type Edit =
   | { op: 'place'; piece: Piece }
   | { op: 'break'; x: number; y: number; z: number }
   /** A car knocked down the tree with a trunk at this cell (REQ-097). */
-  | { op: 'fell'; x: number; y: number; z: number };
+  | { op: 'fell'; x: number; y: number; z: number }
+  /** A tank shot made a hole around this cell (REQ-101). */
+  | { op: 'blast'; x: number; y: number; z: number };
 
 export interface Pose {
   x: number;
@@ -82,10 +84,13 @@ export interface Pose {
   car?: number;
   /** That car's damage (REQ-097). */
   damage?: number;
+  /** The fire engine sprays water (REQ-101). */
+  spray?: boolean;
 }
 
 export interface Throw {
-  kind: Season;
+  /** 'shell': a tank shot (REQ-101). */
+  kind: Season | 'shell';
   x: number;
   y: number;
   z: number;
@@ -108,7 +113,7 @@ export type ClientMessage =
   /** Gingerbread men (REQ-087): the host runs them and sends their states. */
   | { t: 'mobs'; mobs: MobState[] }
   /** An own throw hit gingerbread man `mob`: a point; the host counts the damage. */
-  | { t: 'mobhit'; mob: number }
+  | { t: 'mobhit'; mob: number; /** Broken at once by a tank shot (REQ-101). */ smash?: boolean }
   /** The host: player `by` broke a gingerbread man (bonus point, REQ-091). */
   | { t: 'mobbroken'; by: number }
   /** The host: a gingerbread man holds player `target` (minus points, REQ-091). */
@@ -117,6 +122,8 @@ export type ClientMessage =
   | { t: 'enter'; car: CarPlace }
   /** Got out; the car stays at this place, or is broken (REQ-097). */
   | { t: 'exit'; car: CarPlace }
+  /** An own tank shot broke this parked car (REQ-101). */
+  | { t: 'wreck'; car: number }
   | { t: 'leave' };
 
 export type JoinError = 'unknown' | 'full' | 'started' | 'invalid' | 'version';
@@ -154,7 +161,7 @@ export type ServerMessage =
   | { t: 'score'; id: number; points: number }
   | { t: 'left'; id: number }
   | { t: 'mobs'; mobs: MobState[] }
-  | { t: 'mobhit'; mob: number; by: number }
+  | { t: 'mobhit'; mob: number; by: number; smash?: boolean }
   | { t: 'hold'; seconds: number }
   /** A car's place and driver changed (REQ-095). */
   | { t: 'car'; car: CarPlace };

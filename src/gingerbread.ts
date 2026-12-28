@@ -151,11 +151,14 @@ export class Horde {
     }
   }
 
-  /** A throw hit gingerbread man `id`; returns whether it broke. */
-  hit(id: number): MobEvent | null {
+  /**
+   * A throw hit gingerbread man `id`; returns whether it broke. A tank
+   * shot breaks it at once (`smash`, REQ-101).
+   */
+  hit(id: number, smash = false): MobEvent | null {
     const m = this.mobs.find((q) => q.id === id && q.alive);
     if (!m) return null;
-    m.hits++;
+    m.hits += smash ? HITS_TO_BREAK : 1;
     if (m.hits < HITS_TO_BREAK) return null;
     return this.crumble(m);
   }

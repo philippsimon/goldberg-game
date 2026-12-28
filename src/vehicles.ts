@@ -4,6 +4,8 @@
  * numbers are proposed.
  */
 
+import type { Gear } from './gear.ts';
+
 type Rgb = readonly [number, number, number];
 
 export interface VehicleSpec {
@@ -25,6 +27,8 @@ export interface VehicleSpec {
   offroad: number;
   /** How often it stands along the streets, against the others. */
   share: number;
+  /** What it can do (REQ-101). */
+  gear?: Gear;
   /** Fixed colour; the others come in every paint. */
   paint?: Rgb;
 }
@@ -41,9 +45,9 @@ export const VEHICLES = {
   racer: car({ label: 'Der Rennwagen / the racing car', length: 11, width: 5, height: 2.6, speed: 66, acceleration: 40, wheelbase: 7, toughness: 0.5, offroad: 0.5, share: 1.5 }),
   taxi: car({ label: 'Das Taxi / the taxi', length: 11, width: 5, height: 3.6, speed: 52, acceleration: 26, wheelbase: 6.4, toughness: 1, offroad: 0.65, share: 2, paint: [244, 206, 84] }),
   coach: car({ label: 'Der Linienbus / the coach', length: 18, width: 5.6, height: 5.4, speed: 38, acceleration: 15, wheelbase: 10, toughness: 3, offroad: 0.5, share: 1.5 }),
-  fire: car({ label: 'Das Feuerwehrauto / the fire engine', length: 16, width: 5.6, height: 5, speed: 46, acceleration: 20, wheelbase: 9, toughness: 3.5, offroad: 0.7, share: 1, paint: [206, 28, 30] }),
-  police: car({ label: 'Das Polizeiauto / the police car', length: 11, width: 5, height: 3.6, speed: 60, acceleration: 32, wheelbase: 6.4, toughness: 1.3, offroad: 0.7, share: 1, paint: [236, 238, 242] }),
-  tank: car({ label: 'Der Panzer / the tank', length: 13, width: 6.6, height: 4.4, speed: 30, acceleration: 16, wheelbase: 4, toughness: 8, offroad: 1, share: 0.8, paint: [104, 116, 66] }),
+  fire: car({ label: 'Das Feuerwehrauto / the fire engine', length: 16, width: 5.6, height: 5, speed: 46, acceleration: 20, wheelbase: 9, toughness: 3.5, offroad: 0.7, share: 1, gear: 'spray', paint: [206, 28, 30] }),
+  police: car({ label: 'Das Polizeiauto / the police car', length: 11, width: 5, height: 3.6, speed: 60, acceleration: 32, wheelbase: 6.4, toughness: 1.3, offroad: 0.7, share: 1, gear: 'balls', paint: [236, 238, 242] }),
+  tank: car({ label: 'Der Panzer / the tank', length: 13, width: 6.6, height: 4.4, speed: 30, acceleration: 16, wheelbase: 4, toughness: 8, offroad: 1, share: 0.8, gear: 'shell', paint: [104, 116, 66] }),
   tractor: car({ label: 'Der Traktor / the tractor', length: 9, width: 5.4, height: 4.6, speed: 26, acceleration: 18, wheelbase: 5, toughness: 2.5, offroad: 1, share: 1.5, paint: [44, 128, 52] }),
   horse: animal({ label: 'Das Pferd / the horse', length: 7.6, width: 2.6, height: 4.4, speed: 42, acceleration: 34, wheelbase: 3.4, toughness: 0.9, offroad: 1, share: 3 }),
   cow: animal({ label: 'Die Kuh / the cow', length: 7.4, width: 3.2, height: 4, speed: 26, acceleration: 18, wheelbase: 3.4, toughness: 1.8, offroad: 1, share: 3 }),
@@ -75,7 +79,7 @@ export const COATS: Partial<Record<VehicleKind, readonly Rgb[]>> = {
 };
 
 /** What stands at the school: a bit of everything (ids 0 and up). */
-export const YARD_KINDS: readonly VehicleKind[] = ['sport', 'horse', 'saloon', 'chicken', 'pickup', 'cow', 'mini', 'racer'];
+export const YARD_KINDS: readonly VehicleKind[] = ['sport', 'horse', 'saloon', 'chicken', 'pickup', 'cow', 'mini', 'racer', 'police', 'fire', 'tank'];
 
 /** A kind for a street vehicle by its share, `v` in [0, 1). */
 function kindAt(v: number): VehicleKind {

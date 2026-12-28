@@ -70,8 +70,15 @@ export function hitsTeddy(x: number, y: number, z: number, t: Target): boolean {
 /**
  * Move a throwable by `dt` seconds in small steps; returns where it
  * burst, or null while it flies on. `p` is updated in place.
+ * `inTheWay` adds things besides bricks and teddies, such as cars.
  */
-export function stepProjectile(p: Projectile, dt: number, world: VoxelWorld, targets: readonly Target[]): Burst | null {
+export function stepProjectile(
+  p: Projectile,
+  dt: number,
+  world: VoxelWorld,
+  targets: readonly Target[],
+  inTheWay?: (x: number, y: number, z: number) => boolean,
+): Burst | null {
   const steps = Math.max(1, Math.ceil((Math.hypot(p.vx, p.vy, p.vz) * dt) / 0.25));
   const h = dt / steps;
   for (let i = 0; i < steps; i++) {
@@ -85,7 +92,7 @@ export function stepProjectile(p: Projectile, dt: number, world: VoxelWorld, tar
       if (hitsTeddy(p.x, p.y, p.z, t)) return { kind: 'player', id: t.id, x: p.x, y: p.y, z: p.z };
     }
     const cell = getBlock(world, Math.floor(p.x), Math.floor(p.y / PLATE_HEIGHT), Math.floor(p.z));
-    if (stopsThrow(cell)) return { kind: 'block', x: p.x, y: p.y, z: p.z, air: before };
+    if (stopsThrow(cell) || inTheWay?.(p.x, p.y, p.z)) return { kind: 'block', x: p.x, y: p.y, z: p.z, air: before };
     if (p.age >= MAX_FLIGHT || p.y < -10) return { kind: 'gone', x: p.x, y: p.y, z: p.z };
   }
   return null;
