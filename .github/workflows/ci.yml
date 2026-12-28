@@ -90,7 +90,20 @@ jobs:
         with:
           path: public/maps
           key: ${{ steps.maps.outputs.cache-primary-key }}
-      - run: npx playwright install --with-deps --only-shell chromium
+      # The browser that belongs to the locked Playwright version. The
+      # system packages it needs are part of the runner image.
+      - uses: actions/cache/restore@v4
+        id: browser
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('node_modules/playwright-core/browsers.json') }}
+      - if: steps.browser.outputs.cache-hit != 'true'
+        run: npx playwright install --only-shell chromium
+      - uses: actions/cache/save@v4
+        if: steps.browser.outputs.cache-hit != 'true'
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ steps.browser.outputs.cache-primary-key }}
       - run: npm run smoke
       - uses: actions/upload-artifact@v4
         if: always()
