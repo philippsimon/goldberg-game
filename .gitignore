@@ -4,3 +4,6 @@ node_modules/
 
 # Local secrets, e.g. the Render deploy hook (REQ-093).
 .env.local
+
+# Screenshots of the browser smoke test (REQ-099).
+/smoke/

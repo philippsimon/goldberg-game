@@ -166,6 +166,10 @@ variables → Actions → Secrets). By hand:
 npm run server:deploy   # hook from RENDER_DEPLOY_HOOK_URL or .env.local
 ```
 
+Pull requests are checked by [the CI workflow](.github/workflows/ci.yml)
+([REQ-099](docs/requirements/REQ-099.md)), which also plays the built game
+in a browser (`npm run smoke` after `npm run build`).
+
 A GitHub Actions workflow ([.github/workflows/pages.yml](.github/workflows/pages.yml),
 [REQ-033](docs/requirements/REQ-033.md)) runs all checks and publishes the
 build as a GitHub Pages test site on every push to `main`. To turn it on,
