@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { newCode, PROTOCOL, RESUME_GRACE_MS, ranking, validCode } from './protocol.ts';
-import { type Outgoing, Rooms } from './room.ts';
+import { MAX_GAMES, MAX_WAITING_MS, type Outgoing, Rooms } from './room.ts';
 
 const joinedCode = (out: Outgoing[]): string => {
   const m = out.find((o) => o.msg.t === 'joined')!.msg;
@@ -289,4 +289,30 @@ test('a tank shot at a gingerbread man gives one point and tells the host to bre
   const out = rooms.handle(2, { t: 'mobhit', mob: -1, smash: true });
   assert.ok(out.some((o) => o.to === 1 && o.msg.t === 'mobhit' && o.msg.smash === true));
   assert.ok(out.some((o) => o.msg.t === 'score' && o.msg.id === 2 && o.msg.points === 1));
+});
+
+test('the server keeps and passes on only well-formed changes (REQ-103)', () => {
+  const rooms = new Rooms(() => 0);
+  const code = joinedCode(rooms.handle(1, { t: 'create', maxPlayers: 4, minutes: 5, season: 'summer' }));
+  rooms.handle(2, { t: 'join', code });
+  const broken = { op: 'break', x: 'far' } as never;
+  assert.deepEqual(rooms.handle(1, { t: 'edit', edit: broken }), []);
+  assert.deepEqual(rooms.handle(1, { t: 'pos', pose: null as never }), []);
+  assert.deepEqual(rooms.handle(1, { t: 'throw', throw: {} as never }), []);
+  const late = rooms.handle(3, { t: 'join', code })[0]!.msg;
+  assert.ok(late.t === 'joined' && late.edits.length === 0);
+});
+
+test('games are limited and do not wait for ever (REQ-103)', () => {
+  let now = 0;
+  const rooms = new Rooms(() => now);
+  const create = (id: number) => rooms.handle(id, { t: 'create', maxPlayers: 4, minutes: 5, season: 'summer' });
+  for (let id = 1; id <= MAX_GAMES; id++) create(id);
+  assert.deepEqual(create(999), [{ to: 999, msg: { t: 'error', reason: 'busy' } }]);
+  now = MAX_WAITING_MS;
+  const out = rooms.tick();
+  assert.equal(rooms.gameCount, 0);
+  assert.equal(out.length, MAX_GAMES);
+  assert.deepEqual(out[0], { to: 1, msg: { t: 'error', reason: 'gone' } });
+  assert.equal(create(1)[0]!.msg.t, 'joined', 'free for a new game');
 });

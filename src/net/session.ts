@@ -93,6 +93,7 @@ const JOIN_ERRORS: Record<JoinError, string> = {
   unknown: 'Diesen Code gibt es nicht. / There is no game with this code.',
   full: 'Das Spiel ist schon voll. / The game is full.',
   started: 'Die Runde hat schon begonnen. / The round has already started.',
+  busy: 'Gerade laufen zu viele Spiele. Versucht es später noch einmal. / Too many games are running. Please try again later.',
   invalid: 'Der Code hat 6 Ziffern. / The code has six digits.',
   version:
     'Dieses Spiel läuft mit einer anderen Version. Ladet alle das Spiel neu (Knopf oben links). / This game runs a different version. Everyone please reload the game (button at the top left).',
