@@ -1,0 +1,78 @@
+name: Project sync
+
+# Mirrors issue labels (status:*, priority:*) to the GitHub Project board.
+# Agents cannot use GraphQL, so labels are the source of truth.
+# Needs secret PROJECT_TOKEN (classic PAT: repo, project) and variable
+# PROJECT_NUMBER. Without them the job does nothing.
+
+on:
+  issues:
+    types: [opened, reopened, closed, labeled, unlabeled]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: read
+
+concurrency:
+  group: project-sync-${{ github.event.issue.number || 'all' }}
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v8
+        env:
+          PROJECT_NUMBER: ${{ vars.PROJECT_NUMBER }}
+          HAS_TOKEN: ${{ secrets.PROJECT_TOKEN != '' }}
+        with:
+          github-token: ${{ secrets.PROJECT_TOKEN || github.token }}
+          script: |
+            if (process.env.HAS_TOKEN !== 'true' || !process.env.PROJECT_NUMBER) {
+              core.notice('PROJECT_TOKEN or PROJECT_NUMBER not set; skipping board sync (see docs/workflow.md).')
+              return
+            }
+            const owner = context.repo.owner
+            const number = Number(process.env.PROJECT_NUMBER)
+            const fieldsFragment = `id fields(first: 50) { nodes { ... on ProjectV2SingleSelectField { id name options { id name } } } }`
+            let project
+            for (const kind of ['user', 'organization']) {
+              try {
+                const r = await github.graphql(`query($owner: String!, $number: Int!) { ${kind}(login: $owner) { projectV2(number: $number) { ${fieldsFragment} } } }`, { owner, number })
+                project = r[kind]?.projectV2
+                if (project) break
+              } catch (e) { core.debug(`${kind}: ${e.message}`) }
+            }
+            if (!project) { core.setFailed(`Project ${owner}#${number} not found`); return }
+            const field = (name) => project.fields.nodes.find((f) => f?.name?.toLowerCase() === name)
+            const option = (f, name) => f?.options.find((o) => o.name.toLowerCase() === name.toLowerCase())
+            const statusField = field('status')
+            const priorityField = field('priority')
+            const statusNames = { backlog: 'Backlog', ready: 'Ready', 'in-progress': 'In progress', 'in-review': 'In review', done: 'Done' }
+
+            async function setField(itemId, f, name) {
+              const o = option(f, name)
+              if (!f || !o) { core.warning(`No option "${name}" in field ${f?.name ?? '(missing)'}`); return }
+              await github.graphql(`mutation($p: ID!, $i: ID!, $f: ID!, $o: String!) { updateProjectV2ItemFieldValue(input: { projectId: $p, itemId: $i, fieldId: $f, value: { singleSelectOptionId: $o } }) { projectV2Item { id } } }`, { p: project.id, i: itemId, f: f.id, o: o.id })
+            }
+
+            async function sync(issue) {
+              if (issue.pull_request) return
+              const labels = issue.labels.map((l) => (typeof l === 'string' ? l : l.name))
+              const r = await github.graphql(`mutation($p: ID!, $c: ID!) { addProjectV2ItemById(input: { projectId: $p, contentId: $c }) { item { id } } }`, { p: project.id, c: issue.node_id })
+              const itemId = r.addProjectV2ItemById.item.id
+              const statusLabel = labels.find((l) => l.startsWith('status:'))?.slice(7)
+              const status = issue.state === 'closed' ? 'Done' : statusNames[statusLabel] ?? 'Backlog'
+              await setField(itemId, statusField, status)
+              const priority = labels.find((l) => l.startsWith('priority:'))?.slice(9)
+              if (priority) await setField(itemId, priorityField, priority)
+              core.info(`#${issue.number} -> ${status}${priority ? ', ' + priority : ''}`)
+            }
+
+            if (context.eventName === 'issues') {
+              await sync(context.payload.issue)
+            } else {
+              const issues = await github.paginate(github.rest.issues.listForRepo, { ...context.repo, state: 'all', per_page: 100 })
+              for (const issue of issues) await sync(issue)
+            }

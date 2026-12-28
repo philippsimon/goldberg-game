@@ -168,7 +168,8 @@ npm run server:deploy   # hook from RENDER_DEPLOY_HOOK_URL or .env.local
 
 Pull requests are checked by [the CI workflow](.github/workflows/ci.yml)
 ([REQ-099](docs/requirements/REQ-099.md)), which also plays the built game
-in a browser (`npm run smoke` after `npm run build`).
+in a browser (`npm run smoke` after `npm run build`). Tickets, milestones
+and the way to a merge are in [docs/workflow.md](docs/workflow.md).
 
 A GitHub Actions workflow ([.github/workflows/pages.yml](.github/workflows/pages.yml),
 [REQ-033](docs/requirements/REQ-033.md)) runs all checks and publishes the
