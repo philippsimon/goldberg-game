@@ -1,6 +1,7 @@
 # Checks every pull request (REQ-099), as in ai-disco: nothing is merged
-# into main before "CI OK" is green. Pushes to main are checked by the
-# Pages workflow before it deploys.
+# into main before "CI OK" is green. Only what the changed files can break
+# is checked (REQ-105); the Pages workflow runs all tests on main before it
+# deploys.
 name: CI
 
 on:
@@ -15,8 +16,35 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  scope:
+    name: Choose the checks
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.scope.outputs.code }}
+      tests: ${{ steps.scope.outputs.tests }}
+      play: ${{ steps.scope.outputs.play }}
+      requirements: ${{ steps.scope.outputs.requirements }}
+    steps:
+      # A pull request is checked out merged into its base, so its changes
+      # are those since the first parent, HEAD^1.
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - id: scope
+        run: |
+          set -o pipefail
+          node scripts/ci-scope.ts $BASE | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
+        env:
+          # Empty when started by hand: check everything.
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+
   check:
     name: Types, tests, requirements
+    needs: scope
+    if: needs.scope.outputs.code == 'true' || needs.scope.outputs.requirements == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -25,13 +53,20 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run requirements:check
+      - if: needs.scope.outputs.code == 'true'
+        run: npm run typecheck
+      - if: needs.scope.outputs.tests != ''
+        run: npx tsx --test $TESTS
+        env:
+          TESTS: ${{ needs.scope.outputs.tests }}
+      - if: needs.scope.outputs.requirements == 'true'
+        run: npm run requirements:check
 
   # The built game in a browser, alone and as a group game of two.
   play:
     name: Build and play in a browser
+    needs: scope
+    if: needs.scope.outputs.play == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -40,14 +75,22 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      # Compiled maps are reused while their sources are unchanged; the
-      # generator checks their hashes itself.
-      - uses: actions/cache@v4
+      # Compiling the maps takes minutes (REQ-104). An older copy helps too:
+      # the generator checks by hashes what it has to compile again.
+      - uses: actions/cache/restore@v4
+        id: maps
         with:
           path: public/maps
-          key: maps-${{ hashFiles('maps/**', 'src/map/**', 'scripts/build-map.ts', 'scripts/area-sources.ts') }}
+          key: maps-${{ hashFiles('maps/**', 'src/map/**', '!src/map/**/*.test.ts', 'scripts/*.ts') }}
+          restore-keys: maps-
       - run: npm run build -- --base=./
-      - run: npx playwright install --with-deps chromium
+      # Kept right after the build, also when the browser test fails.
+      - uses: actions/cache/save@v4
+        if: steps.maps.outputs.cache-hit != 'true'
+        with:
+          path: public/maps
+          key: ${{ steps.maps.outputs.cache-primary-key }}
+      - run: npx playwright install --with-deps --only-shell chromium
       - run: npm run smoke
       - uses: actions/upload-artifact@v4
         if: always()
@@ -57,11 +100,12 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # The one check a branch rule needs; add new jobs to `needs`.
+  # The one check a branch rule needs; add new jobs to `needs`. Skipped
+  # jobs are fine: nothing they check has changed.
   ci-ok:
     name: CI OK
     if: always()
-    needs: [check, play]
+    needs: [scope, check, play]
     runs-on: ubuntu-latest
     steps:
       - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')

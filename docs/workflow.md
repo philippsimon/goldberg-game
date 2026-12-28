@@ -30,7 +30,8 @@ the version is finished.
 3. Open a pull request that says `Closes #<ticket>` and set the ticket to
    `status:in-review`.
 4. The [CI workflow](../.github/workflows/ci.yml) checks types, tests,
-   requirements and the build, and plays the game in a browser. Merge
+   requirements and the build, and plays the game in a browser, as far as
+   the changes need it ([REQ-105](requirements/REQ-105.md)). Merge
    only when **CI OK** is green ([REQ-099](requirements/REQ-099.md)).
 5. A merge to `main` publishes the game and, if needed, the server.
 
