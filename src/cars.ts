@@ -699,6 +699,13 @@ export class Fleet {
     return [...this.cars.values()].filter((c) => Math.hypot(c.x - x, c.z - z) <= radius);
   }
 
+  /** Ids of the cars a point is inside of. */
+  at(x: number, y: number, z: number): number[] {
+    return this.within(x, z, LONGEST)
+      .filter((c) => y >= c.y && y <= c.y + vehicleLook(c.id).spec.height && distanceToCar(c, x, z) <= 0)
+      .map((c) => c.id);
+  }
+
   /** The free car a player at (x, y, z) can get into, the nearest one. */
   reachable(x: number, y: number, z: number): CarPlace | null {
     let best: CarPlace | null = null;
