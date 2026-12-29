@@ -32,6 +32,8 @@ interface Debug {
   getDriven(): (CarPlace & { speed: number }) | null;
   getCamera(): { x: number; y: number; z: number };
   getBlock(x: number, y: number, z: number): number;
+  /** How often each sound started (REQ-106). */
+  getSounds(): Record<string, number>;
   getPlayerState(): { x: number; y: number; z: number; rotX: number };
 }
 declare global {
@@ -58,6 +60,23 @@ async function until(page: Page, what: string, read: () => unknown): Promise<voi
   });
 }
 
+/** The mute button silences the game, also after loading it again (REQ-106). */
+async function muted(page: Page): Promise<void> {
+  const button = page.locator('#sound');
+  await button.click();
+  const before = await page.evaluate(() => globalThis.__goldbergDebug.getSounds());
+  await page.keyboard.press('t');
+  await page.waitForTimeout(500);
+  assert.deepEqual(await page.evaluate(() => globalThis.__goldbergDebug.getSounds()), before, 'no sound while muted');
+  await page.reload();
+  await page.waitForFunction(() => document.getElementById('sound')?.getAttribute('aria-pressed') === 'true', null, { timeout: 120_000 });
+  await page.screenshot({ path: 'smoke/muted.png' });
+  await button.click();
+  await page.locator('#menu button', { hasText: 'Einzelspieler' }).click();
+  await page.keyboard.press('t');
+  await until(page, 'a throw to sound again', () => globalThis.__goldbergDebug.getSounds().throw! > 0);
+}
+
 async function alone(browser: Browser): Promise<void> {
   const page = await open(browser);
   await page.locator('#menu button', { hasText: 'Einzelspieler' }).click();
@@ -72,12 +91,16 @@ async function alone(browser: Browser): Promise<void> {
     return d.getDriven() !== null && d.getPlayerState().rotX > 1.5 && d.getCamera().y > d.getPlayerState().y + 50;
   });
   await page.screenshot({ path: 'smoke/driving.png' });
+  await page.keyboard.press('h');
+  await until(page, 'engine and horn', () => globalThis.__goldbergDebug.getSounds().engine! > 0 && globalThis.__goldbergDebug.getSounds().horn! > 0);
   await page.keyboard.down('w');
   await until(page, 'damage from breaking the fence', () => (globalThis.__goldbergDebug.getDriven()?.damage ?? 0) > 0);
   await page.keyboard.up('w');
   await page.screenshot({ path: 'smoke/crash.png' });
+  await until(page, 'the crash and the bricks to sound', () => globalThis.__goldbergDebug.getSounds().crash! > 0 && globalThis.__goldbergDebug.getSounds().brick! > 0);
   await page.keyboard.press('c');
   await until(page, 'getting out', () => globalThis.__goldbergDebug.getDriven() === null);
+  await muted(page);
   await page.context().close();
 }
 
@@ -151,6 +174,11 @@ async function together(browser: Browser): Promise<void> {
   await host.keyboard.press('c');
   await until(host, 'the car from the server', () => globalThis.__goldbergDebug.getDriven() !== null);
   await until(guest, 'the guest sees the driver', () => globalThis.__goldbergDebug.getCars(100).some((c) => c.driver !== null));
+  // The guest hears a short tap on the horn (REQ-106). Browsers allow
+  // sound only after a first key press or tap.
+  await guest.keyboard.press('x');
+  await host.keyboard.press('h');
+  await until(guest, 'the horn of the other player', () => ['horn', 'bigHorn', 'siren', 'moo', 'neigh', 'cluck'].some((name) => globalThis.__goldbergDebug.getSounds()[name]! > 0));
   await host.keyboard.down('s');
   await until(host, 'two points for hitting the guest', () => document.getElementById('hud')!.innerText.includes('2 Punkte'));
   await host.keyboard.up('s');
@@ -215,7 +243,7 @@ try {
     args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-renderer-backgrounding'],
   });
   await alone(browser);
-  console.log('ok: single player, in a car, through a fence, out again');
+  console.log('ok: single player, in a car, through a fence, out again, sounds and mute');
   await special(browser);
   console.log('ok: water, throws and a tank shot that makes a hole');
   await together(browser);

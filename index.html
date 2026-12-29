@@ -233,6 +233,14 @@
       body.driving #touchActions [data-act='car'] {
         display: block;
       }
+      /* The horn takes the camera button's place in a car (REQ-106). */
+      #touchActions [data-act='horn'] {
+        grid-area: camera;
+        display: none;
+      }
+      body.driving #touchActions [data-act='horn'] {
+        display: block;
+      }
       #touch small.braking,
       body.driving #touch small.walking {
         display: none;
@@ -310,8 +318,9 @@
         touch-action: none;
         cursor: pointer;
       }
-      /* Back to the main menu (REQ-074), beside the fullscreen button. */
-      #home {
+      /* Back to the main menu (REQ-074) and sound (REQ-106), beside the fullscreen button. */
+      #home,
+      #sound {
         position: absolute;
         left: calc(58px + env(safe-area-inset-left));
         top: calc(10px + env(safe-area-inset-top));
@@ -326,6 +335,18 @@
         padding: 0;
         touch-action: none;
         cursor: pointer;
+      }
+      /* Above the menu, so it can be muted there too. */
+      #sound {
+        left: calc(106px + env(safe-area-inset-left));
+        z-index: 9;
+      }
+      /* On narrow phones the piece bar needs the place in the first row. */
+      @media (max-width: 600px) {
+        #sound {
+          left: calc(10px + env(safe-area-inset-left));
+          top: calc(58px + env(safe-area-inset-top));
+        }
       }
       body.inMenu #home {
         display: none;
@@ -670,12 +691,12 @@
       <span data-lang="de">
         Klicken zum Spielen – Laufen: W A S D, Rennen: Umschalt, Springen: Leertaste, Umsehen: Maus,
         Einsteigen: C, Abbauen: Linksklick, Setzen: Rechtsklick, Größe: 1–7, Duplo: 8–9, Schrägen: 0, Material: Q/E oder
-        Mausrad, Drehen: R, Kamera: V, Werfen: T oder mittlere Maustaste, Grafik: G, Vollbild: F, Debug: F3, Beenden: Esc
+        Mausrad, Drehen: R, Kamera: V, Werfen: T oder mittlere Maustaste, Grafik: G, Vollbild: F, Hupe: H, Ton: M, Debug: F3, Beenden: Esc
       </span>
       <span data-lang="en">
         Click to play – move: W A S D, run: Shift, jump: Space, look: mouse, get in a car: C, break: left
         click, place: right click, size: 1–7, Duplo: 8–9, slopes: 0, material: Q/E or wheel, rotate: R,
-        camera: V, throw: T or middle button, graphics: G, fullscreen: F, debug: F3, exit: Esc
+        camera: V, throw: T or middle button, graphics: G, fullscreen: F, horn: H, sound: M, debug: F3, exit: Esc
       </span>
     </div>
     <div id="picker"></div>
@@ -700,6 +721,7 @@
         <button data-act="jump" aria-label="Springen / jump">▲<small class="walking">Springen / jump</small><small class="braking">Bremse / brake</small></button>
         <button data-act="camera" aria-label="Kamera / camera">◉<small>Kamera / camera</small></button>
         <button data-act="throw" aria-label="Werfen / throw">●<small class="walking">Werfen / throw</small><small class="braking">Los / go</small></button>
+        <button data-act="horn" aria-label="Hupe / horn">📣<small>Hupe / horn</small></button>
         <button data-act="car" aria-label="Auto / car">🚗<small>Auto / car</small></button>
       </div>
     </div>
@@ -724,6 +746,14 @@
       title="Hauptmenü / main menu"
     >
       ⌂
+    </button>
+    <button
+      id="sound"
+      type="button"
+      aria-label="Ton aus / mute"
+      title="Ton an oder aus (M) / sound on or off (M)"
+    >
+      🔊
     </button>
     <div id="loading" role="status" aria-live="polite">
       <h1>Goldberg</h1>

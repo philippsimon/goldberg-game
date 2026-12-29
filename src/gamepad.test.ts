@@ -16,6 +16,9 @@ test('gamepad sticks: dead zone, forward is up, button A jumps (REQ-046)', () =>
   // From a car, X or the right trigger shoots (REQ-101).
   assert.equal(padInput([], [false, false, true]).fire, true);
   assert.equal(padInput([], []).fire, false);
+  // B is the horn (REQ-106).
+  assert.equal(padInput([], [false, true]).horn, true);
+  assert.equal(padInput([], []).horn, false);
 });
 
 test('running: Shift on keys, full stick push on analog input (REQ-046)', () => {

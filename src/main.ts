@@ -110,11 +110,19 @@ import { LONGEST, vehicleLook } from './vehicles.ts';
 import { CarView, CrashView } from './render/cars.ts';
 import { FELL_REACH, fellTree, smashable } from './map/felling.ts';
 import { BLOCK_SWATCH } from './render/textures.ts';
+import type { EffectName } from './sound/effects.ts';
+import { GameSound } from './sound/gameSound.ts';
+import { HEARING_RANGE, type Place } from './sound/hearing.ts';
+import { setUpMuteButton } from './sound/muteButton.ts';
+import { VehicleSounds } from './sound/vehicleSounds.ts';
 
 const MAX_PITCH = Math.PI / 2 - 0.01;
 
 /** Cars within this distance (studs) of the player are drawn. */
 const CAR_DISTANCE = 260;
+
+/** A tapped horn sounds at least this long (seconds), so others hear it too. */
+const SHORTEST_HORN = 0.4;
 
 /** The lowest piece cannot be broken so nobody falls out of the world. */
 const UNBREAKABLE_Y = 0;
@@ -196,6 +204,10 @@ interface Game {
     seat: (car: CarPlace) => { x: number; y: number; z: number };
     /** Water from another player's fire engine (REQ-101). */
     spray: (car: CarPlace, speed: number, dt: number) => void;
+    /** Another player's horn (REQ-106). */
+    horn: (car: CarPlace) => void;
+    /** Sound the own horn, however short the tap (REQ-106). */
+    honk: () => void;
     /** Every car within `radius` studs of the player. */
     near: (radius: number) => CarPlace[];
   };
@@ -484,7 +496,7 @@ function createGame(
   canvas: HTMLCanvasElement,
   world: VoxelWorld,
   onPickerChange: (picker: PiecePicker) => void,
-  touch: { mx: number; mz: number; jump: boolean; throwing: boolean },
+  touch: { mx: number; mz: number; jump: boolean; throwing: boolean; horn: boolean },
   surroundings: SurroundingsWorld | null,
   legoTiles: LegoTiles | null,
   /** Quality of the first picture (REQ-054). */
@@ -495,6 +507,7 @@ function createGame(
   snow: { amount: number; on: boolean },
   /** Water bombs in summer, snowballs in winter (REQ-063). */
   initialSeason: Season,
+  sound: GameSound,
 ): Game {
   let season = initialSeason;
   const first = QUALITY_SETTINGS[firstQuality];
@@ -666,9 +679,44 @@ function createGame(
   /** Other players' fire engines spray at the same pace. */
   const jets = new Map<number, Trigger>();
   let fireTap = false;
+  // Sounds (REQ-106).
+  const vehicleSounds = new VehicleSounds(sound);
+  /** Seconds the own horn still sounds. */
+  let hornLeft = 0;
+  /** Gingerbread men standing in the last frame. */
+  let mobsStanding = new Set<number>();
   let mouseFire = false;
   let spraying = false;
   const carHint = document.getElementById('carHint');
+  const inMenu = (): boolean => document.body.classList.contains('inMenu');
+  /** Something in the world sounds; behind the menu it is quiet. */
+  const hear = (name: EffectName, at?: Place): void => {
+    if (!inMenu()) sound.play(name, at);
+  };
+  /** A change to the bricks, own or another player's. */
+  const hearEdit = (e: Edit): void => {
+    if (e.op === 'place') {
+      // Puddles and snow come from throws, which splash already.
+      const wet = e.piece.id === BLOCK_IDS.water || e.piece.id === BLOCK_IDS.snowtile;
+      if (!wet) hear('place', e.piece);
+    } else hear(e.op === 'break' ? 'brick' : e.op === 'fell' ? 'tree' : 'blast', e);
+  };
+  const honk = (): void => {
+    if (drive && !inMenu()) hornLeft = SHORTEST_HORN;
+  };
+  /** Horns, engines and animals this frame. */
+  const updateSounds = (hornHeld: boolean, dt: number): void => {
+    sound.update(dt, { x: player.x, z: player.z, yaw: drive ? 0 : camera.rotation.y });
+    hornLeft = Math.max(0, hornLeft - dt);
+    if (hornHeld) honk();
+    if (inMenu()) return;
+    if (drive) {
+      vehicleSounds.drive({ id: drive.id, x: player.x, z: player.z, speed: forwardSpeed(drive.body) });
+      if (hornLeft > 0) vehicleSounds.horn({ id: drive.id, x: player.x, z: player.z });
+    }
+    for (const { x, z, car } of hooks.mobPlayers()) if (car) vehicleSounds.drive({ id: car.id, x, z, speed: car.speed });
+    vehicleSounds.idle(fleet.within(player.x, player.z, HEARING_RANGE).filter((c) => c.driver === null), dt);
+  };
   const drivenPlace = (): CarPlace | null =>
     drive && { id: drive.id, x: drive.body.x, y: drive.body.y, z: drive.body.z, yaw: drive.body.yaw, driver: hooks.selfId(), damage: drive.damage };
   const enterCar = (id: number): void => {
@@ -686,7 +734,9 @@ function createGame(
   };
   /** Move a car; one that is broken falls apart (REQ-097). */
   const placeCar = (car: CarPlace): void => {
-    if (fleet.place(car)) crashView.wreck(car);
+    if (!fleet.place(car)) return;
+    crashView.wreck(car);
+    hear('wreck', car);
   };
   /**
    * A hard crash (REQ-097): break the pieces in the way, each as an edit
@@ -705,6 +755,7 @@ function createGame(
       hooks.onEdit(edit);
       broke++;
     }
+    hear('crash', drive.body);
     drive.damage = Math.min(WRECKED, drive.damage + crashDamage(drive.id, crash.impact, broke > 0));
     return broke > 0;
   };
@@ -821,6 +872,7 @@ function createGame(
     // Pulled out of the car, which stays there (REQ-096).
     if (drive) leaveCar(exitSpot(world, drive.body) ?? drive.body);
     heldFor = Math.max(heldFor, seconds);
+    hear('caught');
     hooks.score(POINTS.held);
   };
   /** A throw by player `by` hit gingerbread man `id` run here. */
@@ -857,6 +909,9 @@ function createGame(
       mobStates = horde.states();
       hooks.onMobEvents(events, mobStates);
     }
+    const standing = new Set(mobStates.filter((m) => m.alive).map((m) => m.id));
+    for (const m of mobStates) if (!m.alive && mobsStanding.has(m.id)) hear('crumble', m);
+    mobsStanding = standing;
     gingerView.setVisible(mode !== 'off');
     if (mode !== 'off') gingerView.update(mobStates, dt);
     heldFor = Math.max(0, heldFor - dt);
@@ -921,6 +976,7 @@ function createGame(
     const on = gear !== null && (held || fireTap) && hooks.canThrow() && !document.body.classList.contains('inMenu');
     fireTap = false;
     spraying = on && gear === 'spray';
+    if (spraying && drive) vehicleSounds.jet({ id: drive.id, x: player.x, z: player.z });
     for (const n of trigger.update(gear, on, dt)) {
       if (!drive || !gear) break;
       const { body } = drive;
@@ -939,8 +995,14 @@ function createGame(
   };
   const addFlying = (t: Omit<Throw, 'kind'> & { kind: BallKind }, own: boolean): void => {
     const mesh = throwFx.ball(t.kind);
+    if (t.kind !== 'spray') hear(t.kind === 'shell' ? 'shot' : 'throw', t);
     mesh.position.set(t.x, t.y, t.z);
     flying.push({ p: { x: t.x, y: t.y, z: t.z, vx: t.vx, vy: t.vy, vz: t.vz, age: 0 }, mesh, kind: t.kind, own, from: fleet.at(t.x, t.y, t.z) });
+  };
+  /** A throw bursts; the water jet only drips. */
+  const burstBall = (wet: Season, at: { x: number; y: number; z: number }, drops?: number): void => {
+    throwFx.burst(wet, at.x, at.y, at.z, drops);
+    if (drops === undefined) hear(wet === 'winter' ? 'snow' : 'splash', at);
   };
   const updateFlying = (dt: number): void => {
     throwTimer.update(dt);
@@ -965,7 +1027,7 @@ function createGame(
       }
       const jet = f.kind === 'spray';
       const wet: Season = f.kind === 'winter' ? 'winter' : 'summer';
-      if (burst.kind !== 'gone') throwFx.burst(wet, burst.x, burst.y, burst.z, jet ? 3 : undefined);
+      if (burst.kind !== 'gone') burstBall(wet, burst, jet ? 3 : undefined);
       // Negative ids are gingerbread men (REQ-087).
       if (burst.kind === 'player' && burst.id < 0) {
         if (!jet || jetHits.counts(burst.id, JET_MOB_PAUSE)) ownMobHit(burst.id);
@@ -1181,6 +1243,7 @@ function createGame(
     frameStats.time('throws', () => updateFlying(dt));
     hooks.frame(dt);
     frameStats.time('cars', () => updateCars(dt));
+    updateSounds(pressed.has('KeyH') || touch.horn || (pad?.horn ?? false), dt);
     updateTarget();
     frameStats.time('meshes', () => renderer.update(player.x, player.z));
     frameStats.time('shadows', () => {
@@ -1214,7 +1277,9 @@ function createGame(
     if (!piece || piece.y <= UNBREAKABLE_Y) return false;
     removePiece(world, target.x, target.y, target.z, PLATES_PER_BRICK);
     duploEdited(piece);
-    hooks.onEdit({ op: 'break', x: piece.x, y: piece.y, z: piece.z });
+    const edit: Edit = { op: 'break', x: piece.x, y: piece.y, z: piece.z };
+    hooks.onEdit(edit);
+    hearEdit(edit);
     renderer.areaChanged(
       piece.x,
       piece.z,
@@ -1238,6 +1303,7 @@ function createGame(
       pendingEdits.push(e);
       return;
     }
+    hearEdit(e);
     if (e.op === 'fell') {
       const pieces = fellTree(world, e.x, e.y, e.z);
       pieces.forEach(duploEdited);
@@ -1282,7 +1348,9 @@ function createGame(
     if (!planned) return false;
     placePiece(world, planned);
     duploEdited(planned);
-    hooks.onEdit({ op: 'place', piece: planned });
+    const edit: Edit = { op: 'place', piece: planned };
+    hooks.onEdit(edit);
+    hearEdit(edit);
     renderer.areaChanged(
       planned.x,
       planned.z,
@@ -1365,7 +1433,7 @@ function createGame(
       return true;
     },
     showThrow: (t: Throw) => addFlying(t, false),
-    burstAt: (x: number, y: number, z: number) => throwFx.burst(season, x, y, z),
+    burstAt: (x: number, y: number, z: number) => burstBall(season, { x, y, z }),
     setSeason: (s: Season) => {
       season = s;
     },
@@ -1400,7 +1468,7 @@ function createGame(
       yaw: drive ? drive.body.yaw : camera.rotation.y,
       speed: motion.speed,
       air: !motion.onGround,
-      ...(drive ? { car: drive.id, damage: drive.damage, ...(spraying ? { spray: true } : {}) } : {}),
+      ...(drive ? { car: drive.id, damage: drive.damage, ...(spraying ? { spray: true } : {}), ...(hornLeft > 0 ? { horn: true } : {}) } : {}),
     }),
     setFur: (rgb) => teddy.setFur(rgb),
     hooks,
@@ -1429,12 +1497,15 @@ function createGame(
       },
       seat: (car) => carView.seat(car),
       spray: (car, speed, dt) => {
+        vehicleSounds.jet(car);
         let jet = jets.get(car.id);
         if (!jet) jets.set(car.id, (jet = new Trigger()));
         for (const n of jet.update('spray', true, dt)) {
           addFlying({ kind: 'spray', ...shoot(car, 'spray', n, Math.sin(car.yaw) * speed, Math.cos(car.yaw) * speed) }, false);
         }
       },
+      horn: (car) => vehicleSounds.horn(car),
+      honk,
       near: (radius) => fleet.within(player.x, player.z, radius),
     },
   };
@@ -1489,9 +1560,9 @@ function showHintError(message: string): void {
  * server (REQ-059, REQ-060). After a round the page reloads into the
  * menu, so the next round starts with an unchanged world.
  */
-function startMenu(game: Game, season: Season, settings: Settings, onSettings: (s: Settings) => void): void {
+function startMenu(game: Game, season: Season, settings: Settings, onSettings: (change: Partial<Settings>) => void, sound: GameSound): void {
   // Snowball or water bomb battle (REQ-063); winter preselects snowballs.
-  const menu = new Menu(season, settings);
+  const menu = new Menu(season, settings, sound);
   // A newer published version (REQ-074): the menu offers it, and going
   // back to the menu loads it. Checked now and every few minutes.
   let newer: string | null = null;
@@ -1595,6 +1666,7 @@ async function main(): Promise<void> {
   let settings = loadSettings(storage);
   setLang(settings.lang);
   translatePage(document.body);
+  const sound = new GameSound(!settings.sound);
   const hint = document.getElementById('hint');
   const crosshair = document.getElementById('crosshair');
 
@@ -1724,7 +1796,7 @@ async function main(): Promise<void> {
   // Touch overlay (REQ-034); its callbacks only fire after the game exists.
   let gameRef: Game | null = null;
   const touchOverlay = document.getElementById('touch');
-  const touchInput = { mx: 0, mz: 0, jump: false, throwing: false };
+  const touchInput = { mx: 0, mz: 0, jump: false, throwing: false, horn: false };
   const touch = touchOverlay
     ? new TouchControls(canvas, touchOverlay, {
         look: (yaw, pitch) => {
@@ -1744,6 +1816,7 @@ async function main(): Promise<void> {
           else if (act === 'camera') g.toggleCamera();
           else if (act === 'throw') g.throwBall();
           else if (act === 'car') g.cars.use();
+          else if (act === 'horn') g.cars.honk();
         },
         activated: () => {
           hint?.classList.add('hidden');
@@ -1766,6 +1839,7 @@ async function main(): Promise<void> {
     snowOnArrival,
     snow,
     winter ? 'winter' : 'summer',
+    sound,
   );
   gameRef = game;
   // World meshes keep no copy of their vertices (REQ-089): after a lost
@@ -1895,6 +1969,7 @@ async function main(): Promise<void> {
     if (e.code === 'KeyT' && !e.repeat) game.throwBall();
     // Into and out of a car (REQ-094).
     if (e.code === 'KeyC' && !e.repeat) game.cars.use();
+    if (e.code === 'KeyH' && !e.repeat) game.cars.honk();
   });
 
   // Debug overlay (REQ-032): off by default, F3 toggles, ?debug=1 starts on.
@@ -1960,8 +2035,9 @@ async function main(): Promise<void> {
   }
 
   // Start menu with the gear settings (REQ-061, REQ-067).
-  startMenu(game, winter ? 'winter' : 'summer', settings, (next) => {
+  startMenu(game, winter ? 'winter' : 'summer', settings, (change) => {
     const before = settings;
+    const next = { ...settings, ...change };
     settings = next;
     saveSettings(storage, settings);
     if (next.lang !== before.lang) {
@@ -1976,7 +2052,15 @@ async function main(): Promise<void> {
       autoQuality = next.quality === 'auto';
       if (next.quality !== 'auto') applyQuality(next.quality, true);
     }
-  });
+  }, sound);
+  const muteButton = document.getElementById('sound');
+  if (muteButton) {
+    setUpMuteButton(muteButton, settings.sound, (on) => {
+      settings = { ...settings, sound: on };
+      saveSettings(storage, settings);
+      sound.setMuted(!on);
+    });
+  }
 
   engine.runRenderLoop(() => {
     const t0 = performance.now();
@@ -2023,6 +2107,8 @@ async function main(): Promise<void> {
     useCar: () => game.cars.use(),
     /** Put a car or animal somewhere (debug, screenshot checks). */
     placeCar: (car: CarPlace) => game.cars.place(car),
+    /** How often each sound started (REQ-106). */
+    getSounds: () => ({ ...sound.started }),
     /** Frame statistics: lowest fps and the slowest frame (REQ-032). */
     frameStats: () => ({ minFps: frameStats.minFps(), slowest: frameStats.slowest() }),
     /** Record frames slower than `over` ms with their parts (measuring). */

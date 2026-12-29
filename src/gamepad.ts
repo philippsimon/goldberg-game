@@ -2,8 +2,8 @@
  * Game controller input (REQ-046) through the browser Gamepad API with the
  * standard mapping: left stick walks (full push runs), right stick looks,
  * button A (0) jumps (handbrake in a car), button Y (3) gets in and out,
- * button X (2) or the right trigger (7) shoots from a car. Pure so it can
- * be unit-tested.
+ * button X (2) or the right trigger (7) shoots from a car, button B (1)
+ * sounds its horn. Pure so it can be unit-tested.
  */
 
 /** Stick values below this are ignored (worn sticks rest off centre). */
@@ -23,6 +23,8 @@ export interface PadInput {
   car: boolean;
   /** Shoot, spray or throw from a car (REQ-101). */
   fire: boolean;
+  /** Sound the horn (REQ-106). */
+  horn: boolean;
 }
 
 /** One stick with a radial dead zone, rescaled so it starts at zero. */
@@ -38,7 +40,7 @@ export function padInput(axes: readonly number[], pressed: readonly boolean[]): 
   const [mx, my] = padStick(axes[0] ?? 0, axes[1] ?? 0);
   const [lookX, lookY] = padStick(axes[2] ?? 0, axes[3] ?? 0);
   // Screen y is down on the stick: pushing up walks forward.
-  return { mx, mz: -my, lookX, lookY, jump: pressed[0] ?? false, car: pressed[3] ?? false, fire: (pressed[2] ?? false) || (pressed[7] ?? false) };
+  return { mx, mz: -my, lookX, lookY, jump: pressed[0] ?? false, car: pressed[3] ?? false, fire: (pressed[2] ?? false) || (pressed[7] ?? false), horn: pressed[1] ?? false };
 }
 
 /** The first connected gamepad's input, or null without one. */

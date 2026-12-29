@@ -1,6 +1,6 @@
 /**
  * Player settings (REQ-067): language, debug display, graphics quality
- * and shadow strengths (REQ-080), kept in the browser's local storage on this device only (no
+ * shadow strengths (REQ-080) and sound (REQ-106), kept in the browser's local storage on this device only (no
  * personal data, REQ-008). Texts in the code are written "Deutsch /
  * English"; `tr` picks the chosen half (REQ-007: German by default).
  */
@@ -16,6 +16,8 @@ export interface Settings {
   cornerShade: number;
   /** Sun shadow strength in percent, 0 = off (REQ-080). */
   sunShade: number;
+  /** Sound on, or muted (REQ-106). */
+  sound: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -24,6 +26,7 @@ export const DEFAULT_SETTINGS: Settings = {
   quality: 'auto',
   cornerShade: 100,
   sunShade: 100,
+  sound: true,
 };
 
 /** A percentage from storage: whole, 0 to 100, else the default. */
@@ -48,6 +51,7 @@ export function loadSettings(store: Store | null): Settings {
       quality: raw.quality === 'high' || raw.quality === 'low' ? raw.quality : 'auto',
       cornerShade: percent(raw.cornerShade, DEFAULT_SETTINGS.cornerShade),
       sunShade: percent(raw.sunShade, DEFAULT_SETTINGS.sunShade),
+      sound: raw.sound !== false,
     };
   } catch {
     return { ...DEFAULT_SETTINGS };

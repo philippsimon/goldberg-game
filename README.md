@@ -107,6 +107,12 @@ and gingerbread men and fall apart after too many crashes
 [REQ-097](docs/requirements/REQ-097.md)); who drives slowly is pulled out
 by the gingerbread men.
 
+The game makes sounds ([REQ-106](docs/requirements/REQ-106.md)): `H`, or
+the 📣 button on touch screens, is the horn of a car, the siren or the
+animal's voice. The loudspeaker button at the top left, or `M`, mutes
+everything and is remembered on the device. All sounds are calculated in
+[src/sound/effects.ts](src/sound/effects.ts); there are no sound files.
+
 The gear button in the start menu opens the settings
 ([REQ-067](docs/requirements/REQ-067.md)): language (German or English),
 the debug display with the frame rate, the graphics quality
