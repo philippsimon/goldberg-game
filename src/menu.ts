@@ -17,6 +17,7 @@ import {
 } from './net/protocol.ts';
 import { inviteLink } from './net/client.ts';
 import { currentLang, type Lang, type QualityChoice, type Settings, t, tr } from './settings.ts';
+import type { Sounds } from './sound/gameSound.ts';
 import { APP_BUILT, APP_VERSION, IS_PREVIEW, otherCopyUrl, reloadUrl, versionLabel } from './version.ts';
 
 export interface MenuHandlers {
@@ -24,7 +25,7 @@ export interface MenuHandlers {
   create: (maxPlayers: number, minutes: number, battle: Season) => void;
   join: (code: string) => void;
   /** Settings changed in the gear menu (REQ-067). */
-  settings: (s: Settings) => void;
+  settings: (change: Partial<Settings>) => void;
 }
 
 /** The two battles (REQ-063): snowballs or water bombs. */
@@ -81,6 +82,8 @@ export class Menu {
   private newVersion: string | null = null;
   /** The version of the site's other copy (REQ-102), once known. */
   private otherCopy: string | null = null;
+  /** Points shown last: more of them ring (REQ-106). */
+  private points = 0;
   /** The start screen's handlers while it is shown, to redraw it. */
   private start: { h: MenuHandlers; message: string } | null = null;
 
@@ -88,6 +91,7 @@ export class Menu {
   constructor(
     private battle: Season,
     private settings: Settings,
+    private readonly sounds: Pick<Sounds, 'play'>,
   ) {
     this.root = document.getElementById('menu')!;
     this.hud = document.getElementById('hud')!;
@@ -290,7 +294,7 @@ export class Menu {
 
   private update(h: MenuHandlers, change: Partial<Settings>): void {
     this.settings = { ...this.settings, ...change };
-    h.settings(this.settings);
+    h.settings(change);
   }
 
   showMessage(text: string, back: () => void): void {
@@ -374,6 +378,8 @@ export class Menu {
    */
   showHud(remainingText: string, points: number): void {
     this.hud.classList.remove('hidden');
+    if (points > this.points) this.sounds.play('point');
+    this.points = points;
     const score = el('span', 'hits', pointsText(points));
     this.hud.replaceChildren(...(remainingText ? [el('span', 'time', remainingText)] : []), score);
   }
@@ -394,6 +400,7 @@ export class Menu {
   showRanking(ranking: ReadonlyArray<{ id: number; slot: number; points: number }>, you: number, back: () => void): void {
     this.hideHud();
     this.soak.classList.add('hidden');
+    this.sounds.play('fanfare');
     const box = this.panel('Runde vorbei! / Round over!');
     const list = el('ol', 'ranking');
     for (const r of ranking) {

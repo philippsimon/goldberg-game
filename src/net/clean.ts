@@ -86,6 +86,7 @@ export function cleanPose(raw: unknown): Pose | null {
   if (wholeBetween(car, 0, Number.MAX_SAFE_INTEGER)) pose.car = car;
   if (typeof damage === 'number') pose.damage = clamp(damage, 0, WRECKED);
   if (p.spray === true) pose.spray = true;
+  if (p.horn === true) pose.horn = true;
   return pose;
 }
 

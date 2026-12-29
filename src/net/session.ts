@@ -63,6 +63,8 @@ export interface SessionGame {
     seat: (car: CarPlace) => { x: number; y: number; z: number };
     /** Water from another player's fire engine (REQ-101). */
     spray: (car: CarPlace, speed: number, dt: number) => void;
+    /** Another player's horn (REQ-106). */
+    horn: (car: CarPlace) => void;
   };
   /** Gingerbread men (REQ-087). */
   mobs: {
@@ -506,6 +508,7 @@ export class Session {
         this.game.cars.place(car);
         at = this.game.cars.seat(car);
         if (t.spray) this.game.cars.spray(car, t.speed, dt);
+        if (t.horn) this.game.cars.horn(car);
       }
       placeTeddy(r.teddy, at.x, at.y, at.z, r.shown.yaw);
       r.teddy.pose(teddyPose(motion, r.phase, r.clock));

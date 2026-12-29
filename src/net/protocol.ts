@@ -86,6 +86,8 @@ export interface Pose {
   damage?: number;
   /** The fire engine sprays water (REQ-101). */
   spray?: boolean;
+  /** The horn, siren or animal voice sounds (REQ-106). */
+  horn?: boolean;
 }
 
 export interface Throw {

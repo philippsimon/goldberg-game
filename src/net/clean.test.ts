@@ -33,7 +33,7 @@ test('malformed edits are refused and unknown fields dropped (REQ-103)', () => {
 });
 
 test('poses and throws keep their fields, broken ones are refused (REQ-103)', () => {
-  const pose = { x: 1.5, y: 2, z: 3, yaw: -1, speed: 4, air: true, car: 7, damage: 2, spray: true };
+  const pose = { x: 1.5, y: 2, z: 3, yaw: -1, speed: 4, air: true, car: 7, damage: 2, spray: true, horn: true };
   assert.deepEqual(cleanPose(pose), pose);
   const walking = { x: 1, y: 2, z: 3, yaw: 0, speed: 0, air: false };
   assert.deepEqual(cleanPose({ ...walking, more: 1 }), walking);
