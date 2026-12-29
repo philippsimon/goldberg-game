@@ -10,7 +10,7 @@ export const OP_PING = 9;
 export const OP_PONG = 10;
 
 /** Largest frame accepted from a client (a message is small JSON). */
-export const MAX_FRAME = 1 << 20;
+export const MAX_FRAME = 1 << 14;
 
 export interface Frame {
   op: number;

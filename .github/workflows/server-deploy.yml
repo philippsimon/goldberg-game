@@ -9,10 +9,13 @@ on:
     branches: [main]
     paths:
       - scripts/server.ts
+      - src/net/clean.ts
+      - src/net/rateLimit.ts
       - src/net/room.ts
       - src/net/protocol.ts
       - src/net/wsframe.ts
       - src/map/snow.ts
+      - src/map/slopes.ts
       - .github/workflows/server-deploy.yml
   workflow_dispatch:
 
@@ -40,7 +43,7 @@ jobs:
       - name: Check the server
         run: |
           npm run typecheck
-          npx tsx --test src/net/room.test.ts src/net/wsframe.test.ts src/net/client.test.ts
+          npx tsx --test scripts/server.test.ts src/net/clean.test.ts src/net/rateLimit.test.ts src/net/room.test.ts src/net/wsframe.test.ts src/net/client.test.ts
 
       - name: Trigger the Render deploy
         env:

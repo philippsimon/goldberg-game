@@ -126,7 +126,7 @@ export type ClientMessage =
   | { t: 'wreck'; car: number }
   | { t: 'leave' };
 
-export type JoinError = 'unknown' | 'full' | 'started' | 'invalid' | 'version';
+export type JoinError = 'unknown' | 'full' | 'started' | 'invalid' | 'version' | 'busy';
 
 export type ServerMessage =
   | {
