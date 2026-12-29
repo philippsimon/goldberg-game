@@ -5,8 +5,8 @@
  */
 
 import type { CarPlace } from '../cars.ts';
-import type { MobState } from '../gingerbread.ts';
 import { clampSnow, SNOW_SHARE } from '../map/snow.ts';
+import { clamp, cleanCar, cleanEdit, cleanMobs, cleanPose, cleanThrow } from './clean.ts';
 import {
   type ClientMessage,
   type Edit,
@@ -45,6 +45,8 @@ interface Game {
   edits: Edit[];
   /** Cars someone has driven this round (REQ-095); the others are parked. */
   cars: Map<number, CarPlace>;
+  /** When the game was created (ms). */
+  createdAt: number;
   /** Round end time (ms) once started. */
   endsAt: number | null;
   /** Resume secret of each player (REQ-086). */
@@ -55,6 +57,10 @@ interface Game {
 
 /** Most edits kept per round, so a game cannot grow without bound. */
 const MAX_EDITS = 20000;
+/** Most games at a time; with MAX_EDITS this bounds the memory (REQ-103). */
+export const MAX_GAMES = 50;
+/** How long (ms) a game may wait for its start (REQ-103). */
+export const MAX_WAITING_MS = 60 * 60_000;
 
 export class Rooms {
   private games = new Map<string, Game>();
@@ -80,6 +86,7 @@ export class Rooms {
     switch (msg.t) {
       case 'create': {
         if (game) return [];
+        if (this.games.size >= MAX_GAMES) return [{ to: client, msg: { t: 'error', reason: 'busy' } }];
         const maxPlayers = clamp(Math.round(msg.maxPlayers), MIN_PLAYERS, MAX_PLAYERS);
         const minutes = clamp(Math.round(msg.minutes), MIN_MINUTES, MAX_MINUTES);
         const season: Season = msg.season === 'winter' ? 'winter' : 'summer';
@@ -96,6 +103,7 @@ export class Rooms {
           players: [],
           edits: [],
           cars: new Map(),
+          createdAt: this.now(),
           endsAt: null,
           tokens: new Map(),
           away: new Map(),
@@ -130,16 +138,22 @@ export class Rooms {
         for (const p of game.players) p.points = 0;
         return this.all(game, { t: 'started', remaining });
       }
-      case 'pos':
-        if (game) this.drove(game, client, msg.pose);
-        return game ? this.others(game, client, { t: 'pos', id: client, pose: msg.pose }) : [];
-      case 'edit': {
-        if (!game || game.edits.length >= MAX_EDITS) return [];
-        game.edits.push(msg.edit);
-        return this.others(game, client, { t: 'edit', id: client, edit: msg.edit });
+      case 'pos': {
+        const pose = cleanPose(msg.pose);
+        if (!game || !pose) return [];
+        this.drove(game, client, pose);
+        return this.others(game, client, { t: 'pos', id: client, pose });
       }
-      case 'throw':
-        return game ? this.others(game, client, { t: 'throw', id: client, throw: msg.throw }) : [];
+      case 'edit': {
+        const edit = cleanEdit(msg.edit);
+        if (!game || !edit || game.edits.length >= MAX_EDITS) return [];
+        game.edits.push(edit);
+        return this.others(game, client, { t: 'edit', id: client, edit });
+      }
+      case 'throw': {
+        const thrown = cleanThrow(msg.throw);
+        return game && thrown ? this.others(game, client, { t: 'throw', id: client, throw: thrown }) : [];
+      }
       case 'hit': {
         // Counted only in a running round; there are no lives, everyone
         // plays until the time is up (REQ-062).
@@ -153,9 +167,8 @@ export class Rooms {
       // Gingerbread men (REQ-087): the host runs them during a round; the
       // server passes on numbers only.
       case 'mobs': {
-        if (!game || game.endsAt === null || !this.isHost(game, client) || !Array.isArray(msg.mobs)) return [];
-        const mobs = msg.mobs.slice(0, MAX_MOBS).map(cleanMob);
-        return this.others(game, client, { t: 'mobs', mobs });
+        if (!game || game.endsAt === null || !this.isHost(game, client)) return [];
+        return this.others(game, client, { t: 'mobs', mobs: cleanMobs(msg.mobs) });
       }
       case 'mobhit': {
         // A point for the thrower (REQ-091); the host counts the damage.
@@ -262,7 +275,7 @@ export class Rooms {
 
   /** Remember where a driven car is, in case its driver drops out. */
   private drove(g: Game, client: number, pose: Pose): void {
-    const car = typeof pose?.car === 'number' ? g.cars.get(pose.car) : undefined;
+    const car = pose.car !== undefined ? g.cars.get(pose.car) : undefined;
     if (!car || car.driver !== client) return;
     const place = cleanCar({ ...car, x: pose.x, y: pose.y, z: pose.z, yaw: pose.yaw, damage: pose.damage ?? car.damage });
     if (place) g.cars.set(car.id, { ...place, driver: client });
@@ -297,13 +310,21 @@ export class Rooms {
         if (this.now() - since >= RESUME_GRACE_MS) out.push(...this.remove(game, id));
       }
       if (!this.games.has(game.code)) continue;
-      if (game.endsAt === null || this.now() < game.endsAt) continue;
-      out.push(...this.all(game, { t: 'ended', ranking: ranking(game.players) }));
-      // The round is over: its bricks and players are forgotten.
-      for (const p of game.players) this.gameOf.delete(p.id);
-      this.games.delete(game.code);
+      if (game.endsAt === null) {
+        if (this.now() - game.createdAt >= MAX_WAITING_MS) out.push(...this.close(game, { t: 'error', reason: 'gone' }));
+        continue;
+      }
+      if (this.now() < game.endsAt) continue;
+      out.push(...this.close(game, { t: 'ended', ranking: ranking(game.players) }));
     }
     return out;
+  }
+
+  /** The game is over: its bricks and players are forgotten. */
+  private close(game: Game, last: ServerMessage): Outgoing[] {
+    for (const p of game.players) this.gameOf.delete(p.id);
+    this.games.delete(game.code);
+    return this.all(game, last);
   }
 
   private add(g: Game, client: number, host: boolean): Outgoing[] {
@@ -362,33 +383,5 @@ export class Rooms {
 /** Most cars moved in one round (REQ-095). */
 const MAX_CARS = 1000;
 
-/** A parked car with numbers only, or null when it is none (REQ-095). */
-function cleanCar(c: CarPlace): CarPlace | null {
-  if (!Number.isInteger(c?.id) || c.id < 0) return null;
-  if (![c.x, c.y, c.z, c.yaw].every((v) => typeof v === 'number' && Number.isFinite(v))) return null;
-  return { id: c.id, x: c.x, y: c.y, z: c.z, yaw: c.yaw, driver: null, damage: clamp(Number(c.damage), 0, WRECKED) };
-}
-
-/** Most gingerbread men passed on, and the longest hold (REQ-087). */
-const MAX_MOBS = 16;
+/** Longest hold by a gingerbread man, seconds (REQ-087). */
 const MAX_HOLD = 10;
-
-/** A gingerbread man's state with numbers and flags only. */
-function cleanMob(m: MobState): MobState {
-  const n = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
-  return {
-    id: n(m?.id),
-    x: n(m?.x),
-    y: n(m?.y),
-    z: n(m?.z),
-    yaw: n(m?.yaw),
-    speed: n(m?.speed),
-    alive: m?.alive === true,
-    holding: m?.holding === true,
-    hits: n(m?.hits),
-  };
-}
-
-function clamp(v: number, lo: number, hi: number): number {
-  return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : lo;
-}

@@ -19,6 +19,8 @@ else
   tree=$(mktemp -d)
   trap 'git worktree remove --force "$tree"' EXIT
   git worktree add --detach "$tree" "$stable"
+  # Maps compiled before (REQ-104); the build replaces stale ones.
+  [ ! -d public/maps ] || cp -R public/maps "$tree/public/"
   (cd "$tree" && npm ci && GAME_CHANNEL=stable npm run build -- --base=./)
   cp -R "$tree/dist/." site/
 fi

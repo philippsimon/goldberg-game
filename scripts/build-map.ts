@@ -43,9 +43,12 @@ import { encodeWorld } from '../src/map/binary.ts';
 import { encodeTile as encodeLegoTile, legoMetaOf, legoTilesOf } from '../src/map/legoTiles.ts';
 import { compileMap, type MapDefinition } from '../src/map/compile.ts';
 import type { VoxelWorld } from '../src/map/model.ts';
+import { sourceFiles } from './source-files.ts';
 
 const OUT_DIR = 'public/maps';
 const check = process.argv.includes('--check');
+/** Everything compiled maps depend on besides their data (REQ-104). */
+const COMPILER = sourceFiles('scripts/build-map.ts');
 
 interface AreaDefinition {
   name: string;
@@ -127,11 +130,7 @@ function areaHash(source: string, def: AreaDefinition): string {
   hash.update(readFileSync(source));
   const files = [def.heights, def.features, def.buildingData, def.ground, def.photoTrees, def.region];
   for (const f of files) if (f) hash.update(readFileSync(`maps/${f}`));
-  const code = readdirSync('src/map')
-    .filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'))
-    .sort()
-    .map((f) => `src/map/${f}`);
-  for (const f of [...code, 'scripts/build-map.ts']) hash.update(readFileSync(f));
+  for (const f of COMPILER) hash.update(readFileSync(f));
   return hash.digest('hex');
 }
 
@@ -201,9 +200,7 @@ function compileSource(source: string): {
       datum = Math.floor(Math.min(innerMin, gridMinimum(grid)));
       const hash = createHash('sha256');
       for (const f of [sur.heights, sur.features, sur.buildings]) hash.update(readFileSync(`maps/${f}`));
-      for (const f of ['src/map/surroundings.ts', 'src/map/area.ts', 'src/map/scale.ts']) {
-        hash.update(readFileSync(f));
-      }
+      for (const f of COMPILER) hash.update(readFileSync(f));
       hash.update(JSON.stringify({ datum, depth: def.depth, sur, tower: def.waterTower }));
       pending.push({
         def: sur,

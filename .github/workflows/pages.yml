@@ -9,6 +9,8 @@ name: Deploy site to GitHub Pages
 
 on:
   push:
+    # Docs are not part of the site (REQ-105).
+    paths-ignore: ['docs/**', '**.md']
     branches: [main]
   workflow_dispatch:
     inputs:
@@ -71,6 +73,14 @@ jobs:
       - name: Install locked dependencies
         run: npm ci
 
+      # Compiled maps (REQ-104); pull requests start from this copy.
+      - uses: actions/cache/restore@v4
+        id: maps
+        with:
+          path: public/maps
+          key: maps-${{ hashFiles('maps/**', 'src/map/**', '!src/map/**/*.test.ts', 'scripts/*.ts') }}
+          restore-keys: maps-
+
       - name: Check
         run: |
           npm run typecheck
@@ -86,6 +96,12 @@ jobs:
           # The hosted multiplayer test server (REQ-084): repository
           # variable GAME_SERVER, e.g. wss://….onrender.com; may be empty.
           GAME_SERVER: ${{ vars.GAME_SERVER }}
+
+      - uses: actions/cache/save@v4
+        if: steps.maps.outputs.cache-hit != 'true'
+        with:
+          path: public/maps
+          key: ${{ steps.maps.outputs.cache-primary-key }}
 
       - uses: actions/configure-pages@v5
 
