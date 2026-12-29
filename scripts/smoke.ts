@@ -60,6 +60,16 @@ async function until(page: Page, what: string, read: () => unknown): Promise<voi
   });
 }
 
+/** Press `key` until one of `names` sounds in `listener`: a browser takes a moment to start the sound. */
+async function pressUntilHeard(page: Page, key: string, names: string[], listener = page): Promise<void> {
+  const deadline = Date.now() + 30_000;
+  while (!(await listener.evaluate((names) => names.some((name) => globalThis.__goldbergDebug.getSounds()[name]), names))) {
+    assert.ok(Date.now() < deadline, `${names.join(' or ')} sounds after pressing ${key}`);
+    await page.keyboard.press(key);
+    await page.waitForTimeout(500);
+  }
+}
+
 /** The mute button silences the game, also after loading it again (REQ-106). */
 async function muted(page: Page): Promise<void> {
   const button = page.locator('#sound');
@@ -73,8 +83,7 @@ async function muted(page: Page): Promise<void> {
   await page.screenshot({ path: 'smoke/muted.png' });
   await button.click();
   await page.locator('#menu button', { hasText: 'Einzelspieler' }).click();
-  await page.keyboard.press('t');
-  await until(page, 'a throw to sound again', () => globalThis.__goldbergDebug.getSounds().throw! > 0);
+  await pressUntilHeard(page, 't', ['throw']);
 }
 
 async function alone(browser: Browser): Promise<void> {
@@ -91,8 +100,8 @@ async function alone(browser: Browser): Promise<void> {
     return d.getDriven() !== null && d.getPlayerState().rotX > 1.5 && d.getCamera().y > d.getPlayerState().y + 50;
   });
   await page.screenshot({ path: 'smoke/driving.png' });
-  await page.keyboard.press('h');
-  await until(page, 'engine and horn', () => globalThis.__goldbergDebug.getSounds().engine! > 0 && globalThis.__goldbergDebug.getSounds().horn! > 0);
+  await pressUntilHeard(page, 'h', ['horn']);
+  await until(page, 'the engine', () => globalThis.__goldbergDebug.getSounds().engine! > 0);
   await page.keyboard.down('w');
   await until(page, 'damage from breaking the fence', () => (globalThis.__goldbergDebug.getDriven()?.damage ?? 0) > 0);
   await page.keyboard.up('w');
@@ -177,8 +186,7 @@ async function together(browser: Browser): Promise<void> {
   // The guest hears a short tap on the horn (REQ-106). Browsers allow
   // sound only after a first key press or tap.
   await guest.keyboard.press('x');
-  await host.keyboard.press('h');
-  await until(guest, 'the horn of the other player', () => ['horn', 'bigHorn', 'siren', 'moo', 'neigh', 'cluck'].some((name) => globalThis.__goldbergDebug.getSounds()[name]! > 0));
+  await pressUntilHeard(host, 'h', ['horn', 'bigHorn', 'siren', 'moo', 'neigh', 'cluck'], guest);
   await host.keyboard.down('s');
   await until(host, 'two points for hitting the guest', () => document.getElementById('hud')!.innerText.includes('2 Punkte'));
   await host.keyboard.up('s');
